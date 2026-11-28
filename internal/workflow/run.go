@@ -254,6 +254,8 @@ type runState struct {
 	// verifiedResume: resume vòng sửa vì kiểm chứng đầy đủ ở finalize hỏng khi lần kiểm chứng mới nhất đã qua đầy đủ trên
 	// đúng cây hiện tại (markVerifiedFixResume): vào thẳng finalize, không kiểm chứng lại.
 	verifiedResume bool
+	// goalResume: lượt này là resume từ trạng thái chờ người: goalFinal chạy lại cổng mục tiêu đã đỏ một lần dù cây không đổi.
+	goalResume bool
 	// last là bước vừa kết thúc trong lượt này (endStep ghi): cổng chờ người sau bước (markAwaitingHuman) dùng lại handle.
 	last *endedStep
 	// planCont: tác vụ planned đang chờ câu trả lời của b-req và planner cũ nối tiếp được (planContinuation): pickStep trả bước
@@ -536,6 +538,7 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 			return rs.res, err
 		}
 		r.applyResume(rs, o.Answer, o.FixRound, rs.reviewFixStep(rs.currentReview()))
+		rs.goalResume = true
 		if o.DropGoal {
 			r.dropGoal(rs)
 		}
@@ -2915,8 +2918,10 @@ func (r *Runner) blockFinalize(ctx context.Context, rs *runState, reason string)
 	// Nhớ dấu vân tay khi lần kiểm chứng cuối không qua (có thể do lý do ngoài mã), hoặc khi chưa có lần kiểm chứng nào VÀ
 	// lý do chặn chỉ là lệnh kiểm chứng chưa được xác nhận (cây đã qua review, chỉ thiếu bằng chứng). Chặn vì lý do khác
 	// (tiêu chí chưa đạt, lát chưa chốt, ngân sách/perf...) thì xoá dấu vân tay: resume vẫn review lại như cũ.
+	// Cổng mục tiêu đỏ (thường do sự cố ngoài mã: hạ tầng) cũng nhớ dấu vân tay: resume trên cùng cây vào thẳng finalize, goalFinal chạy lại cổng.
 	fp := ""
-	if v := rs.t.State.LastVerification(); (v != nil && !v.Passed) || (v == nil && r.blockedOnlyByUnconfirmedVerify(rs)) {
+	g := rs.t.State.LastGoalCheck()
+	if v := rs.t.State.LastVerification(); (v != nil && !v.Passed) || (v == nil && r.blockedOnlyByUnconfirmedVerify(rs)) || (g != nil && !g.Passed && !g.Voided) {
 		if root, err := r.RootFor(rs.t); err == nil {
 			fp = task.WorktreeFingerprint(ctx, root)
 		}

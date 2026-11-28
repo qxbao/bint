@@ -382,7 +382,8 @@ func redVerification(t *task.Task) *task.Verification {
 		return v
 	}
 	// Cổng mục tiêu riêng (kiểm tra mục tiêu đóng băng) đỏ sau bước implement: cùng cách xử lý (review thấy, vòng sửa, không finalize).
-	if g := t.State.LastGoalCheck(); g != nil && !g.Passed && !g.Voided && g.Reason == "" && g.RunID != "" {
+	// Đỏ do lỗi hạ tầng (redInfra, đã tự chạy lại một lần) thì không mở vòng sửa: finalize chặn với lý do hạ tầng, resume chạy lại cổng.
+	if g := t.State.LastGoalCheck(); g != nil && !g.Passed && !g.Voided && g.Reason == "" && g.RunID != "" && g.RedClass != redInfra {
 		return g
 	}
 	// Ngân sách diff (budget.go) đỏ sau bước b-feat: cùng cách xử lý.

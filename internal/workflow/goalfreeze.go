@@ -441,9 +441,46 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 		return false
 	}
 	cmd := r.goalCommand(t, root)
+	sig, ok := r.goalRunOnce(ctx, rs, root, cmd, reason)
+	if !ok || sig == "" {
+		return ok
+	}
+	// Đỏ với dấu hiệu lỗi hạ tầng (redInfra): chạy lại đúng một lần trên cùng cây. Dùng chung công tắc và lịch chờ của workflow.external_retry
+	// (lỗi ngoại cảnh của bước agent, autoretry.go); driver session không chờ trong tiến trình nên chạy lại ngay.
+	sched := r.Cfg.Workflow.ExternalRetrySchedule()
+	if len(sched) == 0 {
+		rs.res.Notes = append(rs.res.Notes, "cổng mục tiêu đỏ với dấu hiệu lỗi hạ tầng ("+sig+"); workflow.external_retry rỗng nên không tự chạy lại")
+		return true
+	}
+	wait := sched[0]
+	if rs.session {
+		wait = 0
+	}
+	msg := fmt.Sprintf("cổng mục tiêu đỏ với dấu hiệu lỗi hạ tầng (%s): tự chạy lại một lần", sig)
+	if wait > 0 {
+		msg += " sau " + wait.String()
+	}
+	r.logf("⏳ %s", msg)
+	rs.res.Notes = append(rs.res.Notes, msg)
+	r.RecordError(rs.t.State.ID, "goal", "tự thử lại: "+msg)
+	if wait > 0 && !r.sleepFor(ctx, wait) {
+		r.interrupt(rs, "người dùng huỷ trong lúc chờ chạy lại cổng mục tiêu")
+		return false
+	}
+	sig, ok = r.goalRunOnce(ctx, rs, root, cmd, reason)
+	if ok && sig == "" && rs.t.State.LastGoalCheck().Passed {
+		rs.res.Notes = append(rs.res.Notes, "cổng mục tiêu xanh khi chạy lại: lần đỏ trước là lỗi hạ tầng, không mở vòng sửa")
+	}
+	return ok
+}
+
+// goalRunOnce chạy lệnh cổng mục tiêu một lần (log goal-N.log) và ghi kết quả vào State.GoalChecks. Lần đỏ (trừ lần đo mốc sau b-goal, vốn phải
+// đỏ) mà log có dấu hiệu lỗi hạ tầng được đánh RedClass=redInfra; sig là dòng log khớp (rỗng khi không phải). ok=false khi workflow phải dừng.
+func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd, reason string) (sig string, ok bool) {
+	t := rs.t
 	lock, ok := r.lockStep(ctx, rs, "goal", LockExclusive)
 	if !ok {
-		return false
+		return "", false
 	}
 	n := len(t.State.GoalChecks) + 1
 	log := t.LogPath(fmt.Sprintf("goal-%d.log", n))
@@ -459,21 +496,30 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 	lock.Release()
 	if res.Err != nil && ctx.Err() != nil {
 		r.interrupt(rs, "người dùng huỷ khi chạy cổng mục tiêu")
-		return false
+		return "", false
 	}
 	v := task.Verification{At: r.at(), Command: cmd, Confirmed: true, ExitCode: res.ExitCode, Passed: res.OK(), TimedOut: res.TimedOut, Log: log,
 		Worktree: task.WorktreeFingerprint(ctx, root), By: r.actor(), RunID: r.RunID, Reason: reason}
+	if !v.Passed && !v.TimedOut && reason != goalReasonBaseline {
+		if sig = infraSignature(log); sig != "" {
+			v.RedClass = redInfra
+		}
+	}
 	nt, err := r.Tasks.Update(t.State.ID, r.now(), func(t *task.Task) error {
 		t.State.GoalChecks = append(t.State.GoalChecks, v)
 		return nil
 	})
 	if err != nil {
 		r.fail(rs, "goal", err.Error())
-		return false
+		return "", false
 	}
 	rs.t = nt
-	r.logf("  cổng mục tiêu%s: %s → %s", reasonSuffix(reason), cmd, passWord(v.Passed))
-	return true
+	infra := ""
+	if sig != "" {
+		infra = " (dấu hiệu lỗi hạ tầng)"
+	}
+	r.logf("  cổng mục tiêu%s: %s → %s%s", reasonSuffix(reason), cmd, passWord(v.Passed), infra)
+	return sig, true
 }
 
 // goalFinal áp cổng mục tiêu trước khi done: lần chạy gần nhất phải qua trên đúng cây hiện tại. Cây đã đổi kể từ lần chạy (finalize tự
@@ -487,15 +533,29 @@ func (r *Runner) goalFinal(ctx context.Context, rs *runState) bool {
 		return true
 	}
 	g := rs.t.State.LastGoalCheck()
-	if g == nil || g.Voided || g.Worktree != task.WorktreeFingerprint(ctx, root) {
+	stale := g == nil || g.Voided || g.Worktree != task.WorktreeFingerprint(ctx, root)
+	// Người resume sau khi cổng đỏ (sự cố ngoài mã đã khắc phục, hoặc chấp nhận kết quả): chạy lại cổng một lần dù cây không đổi. Thiếu bước này
+	// thì lần đỏ cũ chặn mãi (phiếu cestlavie phase 3 mục 1: log dừng ở goal-4.log, không có goal-5.log).
+	rerun := !stale && !g.Passed && rs.goalResume
+	rs.goalResume = false
+	if stale || rerun {
+		if rerun {
+			r.logf("  resume sau khi cổng mục tiêu đỏ: chạy lại cổng trên cây hiện tại")
+		}
 		if !r.goalGate(ctx, rs, goalReasonFinalize) {
 			return false
 		}
 		g = rs.t.State.LastGoalCheck()
 	}
 	if g != nil && !g.Passed {
+		resume := r.resumeCmd(rs)
+		if sig := infraSignature(g.Log); g.RedClass == redInfra && sig != "" {
+			r.blockFinalize(ctx, rs, fmt.Sprintf("cổng mục tiêu đỏ nhiều khả năng do lỗi hạ tầng, không phải do mã (`%s`, mã thoát %d, log %s: %s); "+
+				"khắc phục hạ tầng (Docker daemon, container, kéo image…) rồi `%s`: resume chạy lại cổng mục tiêu", g.Command, g.ExitCode, g.Log, sig, resume))
+			return false
+		}
 		r.blockFinalize(ctx, rs, fmt.Sprintf("cổng mục tiêu không qua (`%s`, mã thoát %d, log %s): tác vụ chưa đạt kiểm tra mục tiêu đóng băng; "+
-			"xử lý xong thì `%s`", g.Command, g.ExitCode, g.Log, r.resumeCmd(rs)))
+			"xử lý xong thì `%s` (resume chạy lại cổng mục tiêu)", g.Command, g.ExitCode, g.Log, resume))
 		return false
 	}
 	return true

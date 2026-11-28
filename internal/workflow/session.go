@@ -523,6 +523,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 			return stop()
 		}
 		r.applyResume(rs, o.Answer, o.FixRound, rs.reviewFixStep(rs.currentReview()))
+		rs.goalResume = true
 		if o.Accept {
 			rs.acceptReview, rs.accepted = true, true
 		} else {

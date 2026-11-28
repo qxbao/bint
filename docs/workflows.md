@@ -187,8 +187,9 @@ review lại như cũ. Dấu vân tay bị xoá khi lần kiểm chứng chạy 
 Dấu vân tay chỉ được nhớ khi lần kiểm chứng cuối không qua, hoặc **chưa có lần kiểm chứng nào** VÀ lý do chặn duy nhất là lệnh kiểm
 chứng chưa được người xác nhận (Bint không chạy; `blockedOnlyByUnconfirmedVerify` trong `run.go`): sau `bint task approve` rồi
 `bint run resume`, cây không đổi thì Bint chạy `verify.command` đúng một lần và không mở lượt b-review mới (không tính thêm vòng
-review). Chặn vì lý do khác (tiêu chí `unmet`, lát còn mở, đường dẫn chờ duyệt, ngân sách diff/perf đỏ, cổng mục tiêu) thì xoá dấu vân
-tay và resume review lại như cũ.
+review). Cổng mục tiêu đỏ cũng nhớ dấu vân tay: resume trên cùng cây vào thẳng finalize, và mọi lần `resume` (kể cả `--accept`) chạy lại
+cổng mục tiêu đã đỏ đúng một lần dù cây không đổi (sự cố ngoài mã đã khắc phục), thay vì chặn mãi theo lần đỏ cũ. Chặn vì lý do khác
+(tiêu chí `unmet`, lát còn mở, đường dẫn chờ duyệt, ngân sách diff/perf đỏ) thì xoá dấu vân tay và resume review lại như cũ.
 
 **Kiểm chứng đầy đủ ở finalize quá giờ.** Tác vụ **blocked** kèm log, không mở vòng sửa (hết giờ không phải lỗi mã). Lý do gợi ý
 tăng `workflow.verify_timeout_minutes` rồi chạy lại `bint run resume <id>`, hoặc người xác nhận bỏ qua bằng `bint task land <id> --force`.
@@ -592,6 +593,11 @@ bước hết hạn thuê, hay khi cây đổi trong lúc chờ. Hết lượt t
   `bint run next` trước `retry_at` vẫn trả `wait` (gọi sớm an toàn, `--resume`/`--fresh` bỏ chờ), sau `retry_at` trả bước nối tiếp
   (`continue_agent_id`, SendMessage). Skill `b-do` hướng dẫn chờ rồi gọi lại. `bint task show` / `bint run status` in "tự thử lại lần k lúc …"
   ở dòng "Bước dừng".
+
+**Cổng mục tiêu đỏ vì lỗi hạ tầng.** Cổng mục tiêu dùng chung công tắc `workflow.external_retry`: lần đỏ mà log có dấu hiệu lỗi hạ tầng (Docker/testcontainers `No such container`, không nối được Docker
+daemon, kéo image hết giờ/bị giới hạn, cổng đã bị chiếm; `infraRe` trong `redtriage.go`) được đánh `red_class: infra` và chạy lại **một lần**
+trên cùng cây sau phần tử đầu của lịch (driver session chạy lại ngay). Lần đỏ hạ tầng không mở vòng sửa; còn đỏ thì finalize chặn với lý do
+"cổng mục tiêu đỏ nhiều khả năng do lỗi hạ tầng…" kèm dòng log khớp, khắc phục xong `bint run resume <id>` chạy lại cổng.
 
 **Điểm verify xanh (`last_green`).** Mỗi lần kiểm chứng qua (không tính scope `none`) mà có ảnh chụp cây (`Verification.Tree`, tác vụ có theo
 dõi tệp riêng) thì Bint ghim ảnh chụp bằng ref `refs/bint/tasks/<id>/green` (commit-tree, như base-tree) để `git gc` không dọn; ref xoá cùng

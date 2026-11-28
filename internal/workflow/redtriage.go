@@ -3,7 +3,9 @@ package workflow
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -28,7 +30,62 @@ const (
 	// redUnstable: đỏ cả khi chạy lại ở mốc, nhưng cây mốc từng có lần kiểm chứng xanh phủ các gói đó (baseWasGreen): lần chạy lại ở mốc
 	// trùng lúc máy tải nặng. Không mở vòng sửa; cổng done chạy lại tuần tự lúc máy rảnh (doneRerun).
 	redUnstable = "unstable"
+	// redInfra: lần cổng mục tiêu đỏ mà log có dấu hiệu lỗi hạ tầng (Docker/testcontainers, kéo image: infraSignature), không phải do mã. Không mở
+	// vòng sửa; goalGate tự chạy lại một lần, còn đỏ thì finalize chặn với lý do nêu rõ lỗi hạ tầng và resume chạy lại cổng.
+	redInfra = "infra"
 )
+
+// infraRe là các dấu hiệu lỗi hạ tầng trong đầu ra lệnh kiểm (phiếu cestlavie phase 3 mục 2: testcontainers mất container ryuk làm cổng mục tiêu
+// đỏ). Chỉ khớp thông báo của Docker daemon/registry/testcontainers: "connection refused" trần (test tự dựng máy chủ) không tính.
+var infraRe = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	`no such container`,
+	`cannot connect to the docker daemon`,
+	`error during connect:[^\n]{0,200}docker`,
+	`(?:docker\.sock|docker_engine|docker daemon)[^\n]{0,200}(?:connection refused|connection reset|broken pipe|i/o timeout)`,
+	`connection refused[^\n]{0,200}(?:docker|daemon)`,
+	`(?:pull(?:ing)?|image)[^\n]{0,200}(?:i/o timeout|tls handshake timeout|deadline exceeded|timed out|toomanyrequests)`,
+	`toomanyrequests: you have reached your pull rate limit`,
+	`(?:creating|create|starting|start) (?:container|reaper)[^\n]{0,200}(?:failed|error)`,
+	`\bryuk\b[^\n]{0,200}(?:failed|error|timeout|refused|no such)`,
+	`port is already allocated`,
+}, "|"))
+
+// infraLogTail: chỉ đọc phần cuối log (lệnh kiểm in rất nhiều; lỗi hạ tầng nằm cạnh chỗ hỏng).
+const infraLogTail = 1 << 20
+
+// infraSignature trả dòng log đầu tiên khớp dấu hiệu lỗi hạ tầng (đã cắt ngắn); rỗng khi không có hoặc không đọc được log.
+func infraSignature(log string) string {
+	if log == "" {
+		return ""
+	}
+	f, err := os.Open(log)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > infraLogTail {
+		f.Seek(st.Size()-infraLogTail, io.SeekStart)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, infraLogTail))
+	if err != nil {
+		return ""
+	}
+	return infraLine(string(data))
+}
+
+// infraLine là phần thuần của infraSignature: dòng đầu tiên của out khớp infraRe (cắt ngắn), rỗng nếu không có.
+func infraLine(out string) string {
+	loc := infraRe.FindStringIndex(out)
+	if loc == nil {
+		return ""
+	}
+	start := strings.LastIndexByte(out[:loc[0]], '\n') + 1
+	end := len(out)
+	if i := strings.IndexByte(out[loc[0]:], '\n'); i >= 0 {
+		end = loc[0] + i
+	}
+	return truncate(strings.TrimSpace(out[start:end]), 160)
+}
 
 // triageMaxTests: đỏ nhiều test hơn thế thì gần như chắc là do mã; không chạy lại.
 const triageMaxTests = 20
