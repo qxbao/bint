@@ -33,6 +33,19 @@ type Input struct {
 	// Only: nếu khác rỗng, chỉ giữ các đơn vị test chứa một trong các tệp này (cổng mục tiêu chạy riêng test đóng băng). Không đơn vị nào
 	// khớp thì scope full (người gọi chạy lệnh của phiếu).
 	Only []string
+	// Dynamic: lớp dynamic của bgraph (workflow.verify.dynamic): "on" bật, "off" tắt, rỗng hoặc "auto" theo bgraph.toml [dynamic_layer].
+	Dynamic string
+}
+
+// dynamicMode đổi giá trị workflow.verify.dynamic sang chế độ của bgraph.
+func dynamicMode(v string) bgraph.DynamicMode {
+	switch v {
+	case "on":
+		return bgraph.DynamicOn
+	case "off":
+		return bgraph.DynamicOff
+	}
+	return bgraph.DynamicDefault
 }
 
 // Select tính phần chọn. Không bao giờ trả lỗi: lỗi hạ tầng (git không chạy, repo hỏng) thành scope full kèm lý do.
@@ -49,7 +62,8 @@ func Select(ctx context.Context, in Input) affected.Selection {
 		return full(affected.ReasonSourceUnavailable, err.Error())
 	}
 	defer ix.Close()
-	ch := bgraph.Change{Base: in.Base, Head: in.Head, Worktree: in.Head == "", PreviouslyFailed: in.PreviouslyFailed, Exclude: in.Exclude}
+	ch := bgraph.Change{Base: in.Base, Head: in.Head, Worktree: in.Head == "", PreviouslyFailed: in.PreviouslyFailed, Exclude: in.Exclude,
+		Dynamic: dynamicMode(in.Dynamic)}
 	bs, err := ix.Select(ctx, ch)
 	if err != nil {
 		return full(affected.ReasonSourceUnavailable, err.Error())

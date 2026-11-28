@@ -442,3 +442,23 @@ func TestDeprecatedVerifyKeysStillLoad(t *testing.T) {
 		t.Fatalf("khoá cũ = %v, muốn đủ 3", keys)
 	}
 }
+
+// workflow.verify.dynamic chỉ nhận auto/on/off (rỗng = auto); giá trị lạ là lỗi cấu hình, không lặng lẽ thành auto.
+func TestValidateVerifyDynamic(t *testing.T) {
+	for _, v := range []string{"", "auto", "on", "off"} {
+		c := Default()
+		c.Workflow.Verify.Dynamic = v
+		if err := c.Validate(); err != nil {
+			t.Errorf("dynamic %q: %v", v, err)
+		}
+	}
+	c := Default()
+	c.Workflow.Verify.Dynamic = "yes"
+	if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "workflow.verify.dynamic") {
+		t.Fatalf("dynamic \"yes\" phải bị từ chối, got %v", err)
+	}
+	cfg := Default()
+	if err := Decode(strings.NewReader("version: 1\nworkflow:\n  verify:\n    dynamic: off\n"), &cfg); err != nil || cfg.Workflow.Verify.Dynamic != VerifyDynamicOff {
+		t.Fatalf("Decode dynamic: off → %q, %v", cfg.Workflow.Verify.Dynamic, err)
+	}
+}

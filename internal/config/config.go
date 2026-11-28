@@ -532,12 +532,23 @@ type WorkflowVerify struct {
 	// kiểm rộng có thể chạy khác nhau. Runner go không có khoá thì Bint tự chép cờ từ verify.command khi đó là `go test …` thuần; đặt
 	// `go: []` để tắt việc đó.
 	RunnerArgs map[string][]string `yaml:"runner_args"`
+	// Dynamic: lớp dynamic của bgraph (bản ghi theo từng test thu hẹp thêm các đơn vị bị nới, xem docs/dynamic-layer.md của bgraph): auto hoặc
+	// rỗng (mặc định) theo `[dynamic_layer] ecosystems` của bgraph.toml; on bật cho mọi hệ sinh thái có lớp dynamic; off tắt kể cả khi bgraph.toml bật.
+	// Lớp này chỉ thu hẹp khi đã có bản ghi (`bgraph record`).
+	Dynamic string `yaml:"dynamic,omitempty"`
 	// Scope, SuggestedAffectedCommand, Done: khoá của bộ chọn cũ, đã bỏ. Còn đọc được để cấu hình cũ nạp không lỗi; Bint không dùng
 	// (DeprecatedVerifyKeys liệt kê khoá còn đặt).
 	Scope                    string  `yaml:"scope,omitempty"`
 	SuggestedAffectedCommand *string `yaml:"suggested_affected_command,omitempty"`
 	Done                     string  `yaml:"done,omitempty"`
 }
+
+// Giá trị của workflow.verify.dynamic.
+const (
+	VerifyDynamicAuto = "auto" // theo bgraph.toml [dynamic_layer]; rỗng cũng là auto
+	VerifyDynamicOn   = "on"
+	VerifyDynamicOff  = "off"
+)
 
 // DeprecatedVerifyKeys trả các khoá đã bỏ của workflow.verify còn đặt trong cấu hình.
 func (v WorkflowVerify) DeprecatedVerifyKeys() []string {
@@ -1321,6 +1332,11 @@ func (c Config) Validate() error {
 	}
 	if c.Workflow.MaxDiffLines < 0 {
 		add("workflow.max_diff_lines: phải >= 0 (0 = tắt ngân sách diff)")
+	}
+	switch c.Workflow.Verify.Dynamic {
+	case "", VerifyDynamicAuto, VerifyDynamicOn, VerifyDynamicOff:
+	default:
+		add("workflow.verify.dynamic: phải là auto, on hoặc off (đang %q)", c.Workflow.Verify.Dynamic)
 	}
 	for r, args := range c.Workflow.Verify.RunnerArgs {
 		if strings.TrimSpace(r) == "" || strings.ContainsAny(r, " \t") {

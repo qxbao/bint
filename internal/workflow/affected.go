@@ -27,6 +27,8 @@ type SelectOpts struct {
 	Only []string
 	// PreviouslyFailed: test đỏ ở lần trước, luôn chạy lại.
 	PreviouslyFailed []string
+	// Dynamic: workflow.verify.dynamic (lớp dynamic của bgraph: auto/rỗng, on, off).
+	Dynamic string
 }
 
 // SelectAffected chọn test bị ảnh hưởng bởi thay đổi của cây làm việc ở root (hoặc commit o.Head) so với base, bằng bgraph. Sổ phiếu
@@ -36,7 +38,8 @@ func SelectAffected(ctx context.Context, root, base string, o SelectOpts) affect
 	if !o.BintConfigFull {
 		ex = append(ex, ".bint/**")
 	}
-	in := testsel.Input{Root: root, Base: base, Head: o.Head, Exclude: ex, Only: o.Only, PreviouslyFailed: o.PreviouslyFailed}
+	in := testsel.Input{Root: root, Base: base, Head: o.Head, Exclude: ex, Only: o.Only, PreviouslyFailed: o.PreviouslyFailed,
+		Dynamic: o.Dynamic}
 	if o.TasksDir != "" {
 		in.StateDir = bgraphDirFor(o.TasksDir)
 	}
@@ -54,7 +57,8 @@ func (e *Env) selectFor(ctx context.Context, t *task.Task, root, base string, on
 	if base == "" {
 		base = t.State.Base
 	}
-	return SelectAffected(ctx, root, base, SelectOpts{BintConfigFull: e.Cfg.Workflow.Verify.BintConfigFull, TasksDir: e.Tasks.Dir, Only: only})
+	return SelectAffected(ctx, root, base, SelectOpts{BintConfigFull: e.Cfg.Workflow.Verify.BintConfigFull, TasksDir: e.Tasks.Dir, Only: only,
+		Dynamic: e.Cfg.Workflow.Verify.Dynamic})
 }
 
 // testRun là lệnh chạy cho một phần chọn: script của bgraph (kèm cờ go test của verify.command và workflow.verify.runner_args, xem

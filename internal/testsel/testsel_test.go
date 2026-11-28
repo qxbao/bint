@@ -10,6 +10,8 @@ import (
 
 	"bint/internal/affected"
 	"bint/internal/testutil"
+
+	"github.com/qxbao/bgraph"
 )
 
 func TestMain(m *testing.M) { testutil.Main(m) }
@@ -112,5 +114,14 @@ func TestSelectNode(t *testing.T) {
 	}
 	if s := sel.Script(); !strings.Contains(s, "tests/a.spec.ts") || strings.Contains(s, "b.spec") {
 		t.Fatalf("lệnh = %q", s)
+	}
+}
+
+// workflow.verify.dynamic → bgraph.Change.Dynamic: on/off ép bật/tắt; rỗng, auto (và giá trị khác, đã bị Validate chặn) theo bgraph.toml.
+func TestDynamicMode(t *testing.T) {
+	for in, want := range map[string]bgraph.DynamicMode{"": bgraph.DynamicDefault, "auto": bgraph.DynamicDefault, "on": bgraph.DynamicOn, "off": bgraph.DynamicOff} {
+		if got := dynamicMode(in); got != want {
+			t.Errorf("dynamicMode(%q) = %q, muốn %q", in, got, want)
+		}
 	}
 }

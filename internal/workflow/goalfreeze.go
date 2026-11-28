@@ -351,7 +351,8 @@ func (r *Runner) goalCommand(t *task.Task, root string) (cmd string, narrow *aff
 	cmd = strings.TrimSpace(t.Ticket.Verify.Command)
 	if root != "" {
 		sel := SelectAffected(context.Background(), root, t.State.Base,
-			SelectOpts{BintConfigFull: r.Cfg.Workflow.Verify.BintConfigFull, TasksDir: r.Tasks.Dir, Only: t.State.GoalTest.Paths()})
+			SelectOpts{BintConfigFull: r.Cfg.Workflow.Verify.BintConfigFull, TasksDir: r.Tasks.Dir, Only: t.State.GoalTest.Paths(),
+				Dynamic: r.Cfg.Workflow.Verify.Dynamic})
 		bgraphFull := sel.Scope == affected.TierFull
 		if !bgraphFull {
 			// testRun nới sel ra full khi không đọc được cờ go test của lệnh gốc: khi đó chạy lệnh gốc, không dùng affected_command.
