@@ -10,10 +10,10 @@ scope:
 evidence:
   - path: internal/app/knowledge.go
     lines: 18-42
-    fingerprint: lines:d757a07cafc55751
+    fingerprint: lines:a4a8fe692842bcf6
   - path: internal/testutil/git.go
     lines: 52-78
-    fingerprint: lines:36935ef6954954c1
+    fingerprint: lines:e0234d09f1230de4
   - path: internal/cli/knowledge_e2e_test.go
     lines: 17-21
     fingerprint: lines:18e0cb9af0b4c246
@@ -32,12 +32,12 @@ origin:
     - internal/app/context_test.go
 author: Duong Quan Bao <dquanbao@gmail.com>
 reviewed_by: orca <dquanbao@gmail.com>
-reviewed_at: "2026-11-23T12:57:36Z"
+reviewed_at: "2026-11-28T22:12:36Z"
 confidence: high
 version: 1
 created_at: "2026-11-11T02:23:55Z"
 updated_at: "2026-11-12T02:15:26Z"
-verified_at: "2026-11-23T12:57:36Z"
+verified_at: "2026-11-28T22:12:36Z"
 status_reason: người duyệt chấp nhận
 ---
 

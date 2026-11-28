@@ -14,7 +14,7 @@ evidence:
     fingerprint: lines:c70a128d762c5cd2
   - path: internal/app/hook.go
     lines: 19-31
-    fingerprint: lines:a89fd436e83e0814
+    fingerprint: lines:9ff65feeccf6018a
   - path: internal/cli/commands.go
     lines: 240-243
     fingerprint: lines:bca66967c0d90458
@@ -29,12 +29,12 @@ origin:
     - internal/harness/claude/hook.go
 author: Duong Quan Bao <dquanbao@gmail.com>
 reviewed_by: orca <dquanbao@gmail.com>
-reviewed_at: "2026-11-21T03:52:19Z"
+reviewed_at: "2026-11-28T22:12:28Z"
 confidence: high
 version: 1
 created_at: "2026-11-11T02:23:28Z"
 updated_at: "2026-11-11T02:27:38Z"
-verified_at: "2026-11-21T03:52:19Z"
+verified_at: "2026-11-28T22:12:28Z"
 status_reason: người duyệt chấp nhận
 ---
 

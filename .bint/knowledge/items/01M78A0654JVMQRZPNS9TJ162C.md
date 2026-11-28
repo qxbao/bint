@@ -10,7 +10,7 @@ scope:
 evidence:
   - path: internal/tui/app/tasks_fixture_test.go
     lines: 166-198
-    fingerprint: lines:080567441bcae81f
+    fingerprint: lines:1138784c27c6fb8f
   - path: internal/tui/app/lifecycle_test.go
     lines: 475-477
     fingerprint: lines:67dc502014ddcda3
@@ -19,11 +19,11 @@ origin:
   commit: fb1cc877c9e2b2dcd643c17e24d62cdda64d501a
 author: honggduc <148782719+Leekiri1234@users.noreply.github.com>
 reviewed_by: orca <dquanbao@gmail.com>
-reviewed_at: "2026-11-21T03:54:03Z"
+reviewed_at: "2026-11-28T22:13:06Z"
 version: 1
 created_at: "2026-11-12T16:38:35Z"
 updated_at: "2026-11-13T07:57:39Z"
-verified_at: "2026-11-21T03:54:03Z"
+verified_at: "2026-11-28T22:13:06Z"
 status_reason: người duyệt chấp nhận
 ---
 
