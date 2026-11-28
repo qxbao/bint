@@ -17,7 +17,7 @@ func RunShellLive(ctx context.Context, dir, command string, timeout time.Duratio
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
-	prog, args := shellCommand(command)
+	prog, args := runCommand(command, env)
 	cmd := exec.CommandContext(ctx, prog, args...)
 	cmd.Dir = dir
 	if env != nil {

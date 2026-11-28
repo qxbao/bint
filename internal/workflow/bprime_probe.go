@@ -189,7 +189,7 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 	}
 	child := ulid.New()
 	rs.probeDir = wt
-	prompt := r.prompt(ctx, rs, StepGoal, child, false)
+	prompt := r.prompt(ctx, rs, StepGoal, child, false, nil)
 	rs.probeDir = ""
 	env := []string{EnvRunID + "=" + child, EnvTaskID + "=" + t.State.ID, "BINT_AGENT=1",
 		task.EnvRunnerPID + "=" + fmt.Sprint(os.Getpid()),

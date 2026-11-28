@@ -144,7 +144,7 @@ giữ thì chờ tối đa workflow.timeout_minutes, --no-wait để dừng ngay
 	c.Flags().BoolVar(&o.Rerun, "rerun", false, "cùng --resume: bỏ kết quả bước chỉ đọc đang giữ và chạy lại bước đó")
 	c.Flags().BoolVar(&o.NoWait, "no-wait", false, "khoá worktree đang bị bước khác giữ thì dừng ngay (blocked) thay vì chờ")
 	c.Flags().BoolVar(&o.Fresh, "fresh", false, "bỏ nối tiếp phiên cũ: nhận đề bài đầy đủ cho agent mới (bước nối tiếp đang dở được đổi tại chỗ)")
-	c.Flags().StringVar(&o.Answer, "answer", "", "cùng --resume: trả lời b-feat đang chờ (câu hỏi --question hoặc b-feat không đổi tệp); b-feat chạy lại với nguyên văn câu hỏi và câu trả lời")
+	c.Flags().StringVar(&o.Answer, "answer", "", "cùng --resume: trả lời b-feat đang chờ (câu hỏi --question hoặc b-feat không đổi tệp), hoặc chỉ dẫn thêm khi tác vụ dừng ở cổng khác; b-feat chạy lại với nguyên văn lời này")
 	c.Flags().BoolVar(&o.Accept, "accept", false, "cùng --resume, sau khi hết vòng sửa review: chấp nhận kết quả như hiện tại, vào thẳng bước hoàn tất (chỉ người dùng)")
 	c.Flags().BoolVar(&o.FixRound, "fix-round", false, "cùng --resume, sau khi hết vòng sửa review: cho sửa thêm đúng một vòng (chỉ người dùng)")
 	c.Flags().BoolVar(&asJSON, "json", false, "in kết quả dạng JSON")

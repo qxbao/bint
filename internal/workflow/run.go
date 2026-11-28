@@ -420,7 +420,7 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 		if !o.Resume && (o.Answer != "" || o.Accept || o.FixRound || o.DropGoal || o.RefreezeGoal) {
 			return nil, errors.New("--answer/--accept/--fix-round/--drop-goal/--refreeze-goal chỉ dùng khi tiếp tục tác vụ (bint run resume <id>)")
 		}
-		if err := checkResumeFlags(t, o.Answer, o.Accept, o.FixRound); err != nil {
+		if err := checkResumeFlags(t, o.Answer, o.Accept, o.FixRound, r.Cfg.Workflow.MaxReviewRounds); err != nil {
 			return nil, err
 		}
 		if err := checkDropGoal(t, o.DropGoal); err != nil {
@@ -535,11 +535,12 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 
 	// Paused → tiếp tục từ trạng thái trước đó.
 	if task.Paused(rs.t.State.Status) {
-		to, why := r.resumeTarget(rs, o.Accept, o.FixRound)
+		note := noteResume(rs.t, o.Answer)
+		to, why := r.resumeTarget(rs, o.Accept, o.FixRound, note)
 		if err := r.transition(rs, to, why); err != nil {
 			return rs.res, err
 		}
-		r.applyResume(rs, o.Answer, o.FixRound, rs.reviewFixStep(rs.currentReview()))
+		r.applyResume(rs, o.Answer, o.FixRound, note, rs.reviewFixStep(rs.currentReview()))
 		rs.goalResume = true
 		if o.DropGoal {
 			r.dropGoal(rs)
@@ -549,7 +550,7 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 		}
 		if o.Accept {
 			rs.acceptReview, rs.accepted = true, true
-		} else {
+		} else if !note { // chỉ dẫn cho b-feat: chạy lại b-feat, không vào thẳng finalize hay bỏ vòng sửa
 			r.markFinalizeResume(ctx, rs, to, o.Rerun)
 			r.markVerifiedFixResume(ctx, rs, to, o.Rerun)
 		}
@@ -1496,7 +1497,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 		rs.t = nt
 	}
 
-	sr.prompt = r.prompt(ctx, rs, step, sr.child, session)
+	sr.prompt = r.prompt(ctx, rs, step, sr.child, session, sr.agent)
 	sr.stepLog = rs.t.LogPath(step + "-" + sr.child + ".log")
 	r.logf("▶ %s [%s] (lượt %s)…", step, who, sr.child)
 	if r.OnStep != nil {
@@ -3117,8 +3118,9 @@ func (r *Runner) stepSkill(name string) (skills.Skill, error) {
 	return cs.AsSkill(), nil
 }
 
-// prompt dựng đề bài cho một bước: nội dung skill (gốc + lớp phủ) và khối tác vụ.
-func (r *Runner) prompt(ctx context.Context, rs *runState, step, child string, session bool) string {
+// prompt dựng đề bài cho một bước: nội dung skill (gốc + lớp phủ) và khối tác vụ. agent là agent của tiến trình sẽ chạy bước (nil ở driver
+// session và thăm dò B′): bước implement do Codex chạy trong sandbox nhận thêm khối giới hạn sandbox (codexSandboxBlock).
+func (r *Runner) prompt(ctx context.Context, rs *runState, step, child string, session bool, agent eval.Agent) string {
 	t := rs.t
 	stepDef, _ := rs.flow.StepByID(step)
 	skill := stepDef.Skill
@@ -3232,6 +3234,7 @@ func (r *Runner) prompt(ctx context.Context, rs *runState, step, child string, s
 			fmt.Fprintf(&b, "\nCâu hỏi đã trả lời trong requirement.md (nguyên văn; đây là quyết định của người dùng, làm theo):\n%s\n", strings.Join(qs, "\n"))
 		}
 		b.WriteString(goalCheckBlock(t))
+		b.WriteString(codexSandboxBlock(agent))
 		b.WriteString(r.bprimeImplementBlocks(rs))
 		if !session {
 			b.WriteString(sliceBlock(t)) // kế hoạch lớn chạy theo lát: lần này chỉ một nhóm (slice.go)
@@ -3261,6 +3264,36 @@ func (r *Runner) prompt(ctx context.Context, rs *runState, step, child string, s
 		}
 	}
 	return b.String()
+}
+
+// codexSandboxBlock là khối nêu giới hạn sandbox của Codex cho b-feat (phase 3 cestlavie mục 14): `codex exec --sandbox workspace-write` không có
+// mạng ra ngoài (npm/pnpm registry, proxy gói) và không có trình duyệt, nên agent thử cài dependency hay mở giao diện rồi hỏng lặp lại. Rỗng khi agent
+// không phải Codex hoặc extra_args tắt sandbox.
+func codexSandboxBlock(agent eval.Agent) string {
+	a, ok := agent.(*eval.CodexAgent)
+	if !ok || !codexSandboxed(a.ExtraArgs) {
+		return ""
+	}
+	return "\nGiới hạn sandbox Codex của bước này: KHÔNG có mạng ra ngoài (không tải được gói từ npm/pnpm/yarn registry, pip, proxy module…) và " +
+		"KHÔNG có trình duyệt. Đừng thử cài dependency hay mở trình duyệt rồi thử lại khi hỏng:\n" +
+		"- Cần dependency mới mà chưa có sẵn (node_modules, kho gói cục bộ): nếu không làm tiếp được thì ghi `bint task error <id> --step b-feat " +
+		"--question \"<cần cài: lệnh cài chính xác>\"` rồi dừng để người cài ngoài sandbox; làm tiếp được thì nêu lệnh cài trong báo cáo cuối bước.\n" +
+		"- Cần kiểm giao diện trên trình duyệt: ghi các bước kiểm tay (trang, thao tác, kết quả mong đợi) vào báo cáo cuối bước cho người kiểm; " +
+		"tiêu chí chỉ kiểm được bằng trình duyệt thì để chưa ghi và nêu lý do, đừng ghi `unmet` vì giới hạn này.\n"
+}
+
+// codexSandboxed: extra_args của harness Codex không tắt sandbox (--dangerously-bypass-approvals-and-sandbox, --sandbox danger-full-access).
+func codexSandboxed(extra []string) bool {
+	for i, a := range extra {
+		switch {
+		case a == "--dangerously-bypass-approvals-and-sandbox", a == "--yolo",
+			a == "--sandbox=danger-full-access", a == "-s=danger-full-access":
+			return false
+		case (a == "--sandbox" || a == "-s") && i+1 < len(extra) && extra[i+1] == "danger-full-access":
+			return false
+		}
+	}
+	return true
 }
 
 // cmpStr trả a nếu khác rỗng, nếu không b (lệnh thực chạy so với lệnh của phiếu).

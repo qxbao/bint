@@ -398,7 +398,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	if !o.Resume && (o.Answer != "" || o.Accept || o.FixRound) {
 		return nil, fmt.Errorf("--answer/--accept/--fix-round chỉ dùng cùng --resume (bint run next %s --resume …)", id)
 	}
-	if err := checkResumeFlags(t, o.Answer, o.Accept, o.FixRound); err != nil {
+	if err := checkResumeFlags(t, o.Answer, o.Accept, o.FixRound, r.Cfg.Workflow.MaxReviewRounds); err != nil {
 		return nil, err
 	}
 	switch t.State.Status {
@@ -480,10 +480,11 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	var pre *ContinueDecision // quyết định nối tiếp tính trước chuyển trạng thái (câu hỏi b-req đã trả lời)
 	var contNotes []string
 	if task.Paused(rs.t.State.Status) { // chỉ tới đây khi o.Resume
-		to, why := r.resumeTarget(rs, o.Accept, o.FixRound)
+		note := noteResume(rs.t, o.Answer)
+		to, why := r.resumeTarget(rs, o.Accept, o.FixRound, note)
 		// Câu hỏi mở của b-req đã được trả lời: nối tiếp planner cũ (mở lại bước plan từ created) thay vì vào thẳng b-feat. Không
 		// nối tiếp được (không handle, cây đổi, --fresh) thì giữ hành vi cũ: to = ResumeFrom, vào thẳng bước sau plan.
-		if cd, ok := r.planContinuation(ctx, rs, o.Fresh, true, rs.t.State.ResumeFrom); ok && !o.Accept && !o.FixRound {
+		if cd, ok := r.planContinuation(ctx, rs, o.Fresh, true, rs.t.State.ResumeFrom); ok && !o.Accept && !o.FixRound && !note {
 			if cd.Continue {
 				to, pre = task.StatusCreated, &cd
 			} else if cd.Why != "" {
@@ -522,11 +523,11 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 		if err := r.transition(rs, to, why); err != nil {
 			return stop()
 		}
-		r.applyResume(rs, o.Answer, o.FixRound, rs.reviewFixStep(rs.currentReview()))
+		r.applyResume(rs, o.Answer, o.FixRound, note, rs.reviewFixStep(rs.currentReview()))
 		rs.goalResume = true
 		if o.Accept {
 			rs.acceptReview, rs.accepted = true, true
-		} else {
+		} else if !note { // chỉ dẫn cho b-feat: chạy lại b-feat, không vào thẳng finalize hay bỏ vòng sửa
 			r.markFinalizeResume(ctx, rs, to, o.Rerun)
 			r.markVerifiedFixResume(ctx, rs, to, o.Rerun)
 		}

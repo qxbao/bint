@@ -53,6 +53,17 @@ func bgRedNote(t *task.Task) string {
 		t.State.ID + " --step b-feat \"<lỗi môi trường checkout sạch>\"` và đi tiếp."
 }
 
+// checkRunShell chạy lệnh kiểm hẹp (seam cho test: giả lỗi sh không khởi động được trong sandbox).
+var checkRunShell = eval.RunShell
+
+// shellStartNote là chỉ dẫn cho agent khi shell không khởi động được (sh của Git for Windows trong sandbox Codex chết với "CreateFileMapping … Win32
+// error 5"): lỗi môi trường, không phải mã; chạy thẳng lệnh test rồi đi tiếp thay vì dừng hỏi người.
+func shellStartNote(root, ran, log string) string {
+	return "không khởi động được shell để chạy lệnh kiểm (sh của Git for Windows chết trước khi chạy lệnh, thường do sandbox chặn: " +
+		"\"CreateFileMapping … Win32 error 5\"; log " + log + "). Đây là giới hạn môi trường, không phải lỗi mã, đừng dừng hỏi người: " +
+		"chạy trực tiếp lệnh test trong " + root + ":\n    " + ran + "\nrồi đi tiếp; Bint vẫn tự kiểm chứng ngoài sandbox sau lượt b-feat."
+}
+
 // lastRanCheck là lần kiểm hẹp gần nhất có chạy (không bị bỏ qua); nil nếu chưa có.
 func lastRanCheck(t *task.Task) *task.Verification {
 	for i := len(t.State.Checks) - 1; i >= 0; i-- {
@@ -134,17 +145,21 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 		}
 		done := e.beginActivity(t.State.ID, task.ActivityCheck, ran, log)
 		timeout := time.Duration(e.Cfg.Workflow.VerifyTimeoutMinutes) * verifyTimeoutUnit
-		r = eval.RunShell(ctx, root, ran, timeout, log, env)
+		r = checkRunShell(ctx, root, ran, timeout, log, env)
 		if ran != cmd && r.OK() && ctx.Err() == nil && coverGap(root, &sel, cmd, ra, log) {
 			// Lần thu hẹp không phủ gói có test chỉ build với tag của lệnh gốc: chạy lại đúng lệnh gốc.
 			reason += " (nới ra cả bộ: " + fullReason(sel) + ")"
 			ran = cmd
-			r = eval.RunShell(ctx, root, ran, timeout, log, env)
+			r = checkRunShell(ctx, root, ran, timeout, log, env)
 		}
 		done()
 		cleanup()
 		if r.Err != nil && ctx.Err() != nil {
 			return t, res, ctx.Err()
+		}
+		if eval.ShellStartFailed(r) {
+			// Không phải lần kiểm đỏ: lệnh chưa chạy. Ghi là bỏ qua để không thành mốc đỏ (narrowSelection) và agent không dừng hỏi người.
+			return skip(shellStartNote(root, ran, log), nil)
 		}
 	} else {
 		log = ""

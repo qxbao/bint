@@ -45,16 +45,109 @@ func shellCommand(command string) (string, []string) {
 	return "/bin/sh", []string{"-c", command}
 }
 
+// runCommand như shellCommand cho lệnh kiểm chứng/kiểm hẹp: trên Windows, lệnh đơn giản (directArgv) gọi thẳng tệp .exe tìm theo PATH của env, không
+// qua sh. sh của Git for Windows (runtime MSYS2) có thể không khởi động được trong sandbox (Codex: "CreateFileMapping … Win32 error 5"), trong khi
+// `go test ./...` chẳng cần shell. Lệnh có ký tự đặc biệt của shell, lệnh dựng sẵn của shell, hay chương trình không phải .exe (.cmd/.bat, kịch bản)
+// vẫn chạy qua shell như cũ. Linux/macOS không đổi.
+func runCommand(command string, env []string) (string, []string) {
+	if runtime.GOOS == "windows" {
+		if argv, ok := directArgv(command); ok {
+			if exe := lookExeIn(argv[0], env); exe != "" {
+				return exe, argv[1:]
+			}
+		}
+	}
+	return shellCommand(command)
+}
+
+// shellBuiltins là lệnh dựng sẵn/từ khoá của sh: chạy thẳng tệp cùng tên (nếu có) sẽ khác nghĩa.
+var shellBuiltins = map[string]bool{
+	"cd": true, "exit": true, "export": true, "set": true, "unset": true, "exec": true, "eval": true, "source": true, ".": true,
+	"alias": true, "type": true, "command": true, "read": true, "shift": true, "trap": true, "wait": true, "ulimit": true, "umask": true,
+	"return": true, "local": true, "if": true, "for": true, "while": true, "until": true, "case": true, "function": true, "time": true,
+}
+
+// directArgv tách command thành argv khi nó chỉ là một lệnh đơn giản: các từ cách nhau bằng khoảng trắng, không có ký tự mà sh diễn giải
+// (dấu nháy, biến, glob, chuyển hướng, ống, nhiều lệnh, chú thích, dấu \), từ đầu không phải gán biến hay lệnh dựng sẵn và không chứa đường dẫn.
+// Khi đó sh -c chỉ tách từ rồi chạy chương trình, nên chạy thẳng argv cho cùng kết quả.
+func directArgv(command string) ([]string, bool) {
+	if strings.ContainsAny(command, "|&;<>()$`\\\"'*?[]{}~#%!^\n\r") {
+		return nil, false
+	}
+	argv := strings.Fields(command)
+	if len(argv) == 0 {
+		return nil, false
+	}
+	first := argv[0]
+	if strings.ContainsAny(first, "=/:") || shellBuiltins[first] {
+		return nil, false
+	}
+	return argv, true
+}
+
+// lookExeIn tìm name.exe (hoặc name nếu đã có đuôi .exe) trong các thư mục PATH của env (env nil: môi trường tiến trình), như sh tìm lệnh theo
+// PATH của tiến trình con. Không thấy thì trả rỗng.
+func lookExeIn(name string, env []string) string {
+	path, found := "", false
+	if env == nil {
+		path, found = os.LookupEnv("PATH")
+	} else {
+		for _, kv := range env {
+			if k, v, ok := strings.Cut(kv, "="); ok && strings.EqualFold(k, "PATH") {
+				path, found = v, true
+			}
+		}
+	}
+	if !found {
+		return ""
+	}
+	file := name
+	if !strings.EqualFold(filepath.Ext(name), ".exe") {
+		file += ".exe"
+	}
+	for _, dir := range filepath.SplitList(path) {
+		if dir == "" || !filepath.IsAbs(dir) {
+			continue
+		}
+		p := filepath.Join(dir, file)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p
+		}
+	}
+	return ""
+}
+
+// shellStartMarkers là dấu hiệu runtime MSYS2/Cygwin (sh của Git for Windows) chết trước khi chạy lệnh, thường trong sandbox chặn bộ nhớ chia sẻ.
+var shellStartMarkers = []string{"CreateFileMapping", "*** fatal error", "Win32 error 5"}
+
+// ShellStartFailed cho biết lần chạy r hỏng vì không khởi động được shell (sh của Git for Windows chết với "CreateFileMapping … Win32 error 5"
+// hay "*** fatal error" của MSYS2, hoặc Windows từ chối tạo tiến trình) chứ không phải vì lệnh đỏ. Khi đó kết quả không nói gì về mã.
+func ShellStartFailed(r CmdResult) bool {
+	if r.OK() || r.TimedOut {
+		return false
+	}
+	text := r.Tail
+	if r.Err != nil {
+		text += "\n" + r.Err.Error()
+	}
+	for _, m := range shellStartMarkers {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // RunShell chạy command trong dir với giới hạn thời gian. Toàn bộ đầu ra được ghi
 // vào logPath (nếu khác rỗng). Hết giờ thì giết cả cây tiến trình.
 func RunShell(ctx context.Context, dir, command string, timeout time.Duration, logPath string, env []string) CmdResult {
-	prog, args := shellCommand(command)
+	prog, args := runCommand(command, env)
 	return runProcess(ctx, dir, prog, args, timeout, logPath, env, nil, nil)
 }
 
 // RunShellWatch như RunShell; watch nhận thêm một bản sao đầu ra (stdout+stderr) trong lúc lệnh chạy (đọc tín hiệu sớm như gói test đầu tiên đỏ).
 func RunShellWatch(ctx context.Context, dir, command string, timeout time.Duration, logPath string, env []string, watch io.Writer) CmdResult {
-	prog, args := shellCommand(command)
+	prog, args := runCommand(command, env)
 	return runProcessIdle(ctx, dir, prog, args, timeout, 0, logPath, env, nil, nil, watch)
 }
 

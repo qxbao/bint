@@ -132,7 +132,7 @@ func (r *Runner) implementGate(rs *runState, step string, lastImpl bool) bool {
 
 // resumeTarget trả trạng thái đích của lần tiếp tục (ResumeFrom, hoặc in_progress với --fix-round) và lý do ghi vào lịch sử
 // (--accept ghi số phát hiện còn lại được người chấp nhận).
-func (r *Runner) resumeTarget(rs *runState, accept, fixRound bool) (to, reason string) {
+func (r *Runner) resumeTarget(rs *runState, accept, fixRound, note bool) (to, reason string) {
 	to = rs.t.State.ResumeFrom
 	if to == "" {
 		to = task.StatusCreated
@@ -153,36 +153,75 @@ func (r *Runner) resumeTarget(rs *runState, accept, fixRound bool) (to, reason s
 	case fixRound:
 		to = task.StatusInProgress
 		reason = "người cho thêm một vòng sửa (--fix-round)"
+	case note:
+		to = task.StatusInProgress
+		reason = "tiếp tục kèm chỉ dẫn cho b-feat (--answer): chạy lại bước implement"
 	}
 	return to, reason
 }
 
-// checkResumeFlags kiểm điều kiện của --answer / --accept / --fix-round trên phiếu t trước khi nhận quyền điều phối.
-func checkResumeFlags(t *task.Task, answer string, accept, fixRound bool) error {
+// checkResumeFlags kiểm điều kiện của --answer / --accept / --fix-round trên phiếu t trước khi nhận quyền điều phối. maxRounds là
+// workflow.max_review_rounds (để nhận ra tác vụ đã hết vòng sửa sau kiểm chứng đầy đủ hỏng ở finalize).
+//
+// --answer khi b-feat KHÔNG chờ câu trả lời (noteResume: tác vụ dừng ở cổng khác, ví dụ finalize thiếu bằng chứng) là chỉ dẫn thêm cho b-feat:
+// b-feat chạy lại kèm nguyên văn lời đó rồi đi lại kiểm chứng, review, finalize như thường. Không dùng được để vượt cổng chỉ-dành-cho-người:
+// hết vòng sửa (--accept/--fix-round), lát đang giữ (--slice), tác vụ chỉ còn đưa về cây gốc; cổng tệp đóng băng và đường dẫn chờ duyệt vẫn
+// chặn ở lượt b-feat chạy lại (freezeGate, cổng phạm vi).
+func checkResumeFlags(t *task.Task, answer string, accept, fixRound bool, maxRounds int) error {
 	if accept && fixRound {
 		return errors.New("--accept và --fix-round loại trừ nhau")
 	}
-	paused := task.Paused(t.State.Status)
-	if (accept || fixRound) && !(paused && t.State.ReviewExhausted) {
-		return fmt.Errorf("--accept/--fix-round chỉ dùng khi tác vụ %s đang chờ người sau khi hết vòng sửa review (bint task show %s)", t.State.ID, t.State.ID)
+	st := &t.State
+	paused := task.Paused(st.Status)
+	if (accept || fixRound) && !(paused && st.ReviewExhausted) {
+		return fmt.Errorf("--accept/--fix-round chỉ dùng khi tác vụ %s đang chờ người sau khi hết vòng sửa review (bint task show %s)", st.ID, st.ID)
 	}
-	if strings.TrimSpace(answer) != "" && !(paused && t.State.AwaitingAnswer) {
-		return fmt.Errorf("--answer chỉ dùng khi tác vụ %s đang chờ câu trả lời cho b-feat (câu hỏi `bint task error --question` hoặc b-feat không đổi tệp nào); "+
-			"đang %s", t.State.ID, t.State.Status)
+	if strings.TrimSpace(answer) == "" || (paused && st.AwaitingAnswer) {
+		return nil
+	}
+	switch {
+	case !paused || (st.ResumeFrom != task.StatusInProgress && st.ResumeFrom != task.StatusInReview):
+		return fmt.Errorf("--answer chỉ dùng khi tác vụ %s đang dừng (blocked/interrupted) sau khi b-feat đã chạy, để chạy lại b-feat kèm chỉ dẫn; "+
+			"đang %s", st.ID, st.Status)
+	case accept:
+		return errors.New("--answer không đi cùng --accept: --accept vào thẳng bước hoàn tất, không chạy lại b-feat")
+	case fixRound:
+		return nil // người cho thêm một vòng sửa: chỉ dẫn đi kèm vòng sửa đó
+	case st.ReviewExhausted || fullVerifyFailRounds(t) > maxRounds+st.ExtraFixRounds:
+		return fmt.Errorf("--answer: tác vụ %s đã hết vòng sửa; chạy lại b-feat là thêm một vòng sửa nên chỉ người dùng quyết: "+
+			"--fix-round (kèm --answer để chuyển chỉ dẫn cho vòng sửa) hoặc --accept", st.ID)
+	case st.HeldSlice() != nil:
+		return fmt.Errorf("--answer: tác vụ %s đang giữ một lát chờ người chọn --slice keep|discard|more", st.ID)
+	case st.AwaitingLand || st.Landed != nil:
+		return fmt.Errorf("--answer: tác vụ %s đã qua cổng hoàn thành, chỉ còn đưa về cây gốc; b-feat không chạy lại", st.ID)
 	}
 	return nil
 }
 
+// noteResume: --answer trên tác vụ dừng mà b-feat không chờ câu trả lời (checkResumeFlags đã cho phép): lời đó là chỉ dẫn thêm và b-feat chạy lại.
+// Phải xét trước khi chuyển trạng thái (applyResume xoá AwaitingAnswer).
+func noteResume(t *task.Task, answer string) bool {
+	return strings.TrimSpace(answer) != "" && task.Paused(t.State.Status) && !t.State.AwaitingAnswer
+}
+
 // applyResume ghi câu trả lời, đặt số vòng sửa thêm và xoá các cờ chờ người của lần dừng trước. fix là bước sửa của
-// --fix-round (đặt thành FlowStep).
-func (r *Runner) applyResume(rs *runState, answer string, fixRound bool, fix string) {
+// --fix-round (đặt thành FlowStep). note (noteResume): đưa tác vụ về bước implement cuối để b-feat chạy lại kèm chỉ dẫn (không chỉ cổng sau
+// bước, không vào thẳng finalize).
+func (r *Runner) applyResume(rs *runState, answer string, fixRound, note bool, fix string) {
 	id := rs.t.State.ID
 	if a := strings.TrimSpace(answer); a != "" {
 		step := rs.currentImplement().ID
-		if ls := rs.t.State.LastStep; ls != nil && rs.kindOf(ls.Step) == flow.KindImplement {
-			step = ls.Step
-		} else if oq := rs.t.State.OpenQuestions(""); len(oq) > 0 {
-			step = oq[0].Step
+		switch {
+		case fixRound:
+			step = fix
+		case note && rs.lastImplement().ID != "":
+			step = rs.lastImplement().ID
+		default:
+			if ls := rs.t.State.LastStep; ls != nil && rs.kindOf(ls.Step) == flow.KindImplement {
+				step = ls.Step
+			} else if oq := rs.t.State.OpenQuestions(""); len(oq) > 0 {
+				step = oq[0].Step
+			}
 		}
 		if t, err := r.answerQuestions(id, step, a); err == nil {
 			rs.t = t
@@ -195,6 +234,11 @@ func (r *Runner) applyResume(rs *runState, answer string, fixRound bool, fix str
 			t.State.FlowStep = fix
 			// Rời đường nhanh: vòng sửa này đi tiếp b-review (đúng nhãn "b-feat rồi b-review lại"); các vòng sau theo luật thường.
 			t.State.FastFixed = false
+		} else if note {
+			if impl := rs.lastImplement().ID; impl != "" {
+				t.State.FlowStep = impl
+			}
+			t.State.AwaitingCheck, t.State.FinalizeFP = false, ""
 		}
 		return nil
 	}); err == nil {
@@ -417,7 +461,14 @@ func (r *Runner) continuationExtra(rs *runState, l *task.StepStop) string {
 	case l.StopClass == StopAwaitingHuman && rs.kindOf(l.Step) == flow.KindImplement:
 		return qaBlock(rs.t.State.AnsweredQuestions(l.Step))
 	case l.StopClass == StopReviewFix:
-		return blockingFindingsBlock(rs.t) + unmetCriteriaBlock(rs.t)
+		// Chỉ dẫn người/điều phối gửi kèm --answer sau lúc dừng (noteResume, hoặc --fix-round --answer) cũng phải tới phiên được nối tiếp.
+		var fresh []task.StepQuestion
+		for _, q := range rs.t.State.AnsweredQuestions(l.Step) {
+			if q.AnsweredAt >= l.At {
+				fresh = append(fresh, q)
+			}
+		}
+		return blockingFindingsBlock(rs.t) + unmetCriteriaBlock(rs.t) + qaBlock(fresh)
 	}
 	return ""
 }

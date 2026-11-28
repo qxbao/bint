@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"bint/internal/eval"
 	"bint/internal/task"
 )
 
@@ -79,6 +80,40 @@ func TestTaskCheckNarrow(t *testing.T) {
 			t.Fatalf("muốn bỏ qua vì chưa xác nhận: %+v %v", res, err)
 		}
 	})
+}
+
+// Mục 8 (phase 3 cestlavie): trong sandbox Codex trên Windows, sh của Git for Windows chết trước khi chạy lệnh ("CreateFileMapping … Win32 error 5").
+// Kiểm hẹp không được coi đó là lần đỏ; nó báo rõ là lỗi môi trường và in đúng lệnh test để agent chạy thẳng thay vì dừng hỏi người.
+func TestTaskCheckShellStartFailure(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	e := h.runner().Env
+	ctx := context.Background()
+
+	var ran string
+	old := checkRunShell
+	checkRunShell = func(_ context.Context, _, command string, _ time.Duration, _ string, _ []string) eval.CmdResult {
+		ran = command
+		return eval.CmdResult{ExitCode: 256, Tail: "      0 [main] sh (4242) C:\\Program Files\\Git\\usr\\bin\\sh.exe: *** fatal error - CreateFileMapping Global\\cygwin1S5, Win32 error 5.  Terminating.\n"}
+	}
+	t.Cleanup(func() { checkRunShell = old })
+
+	h.write("a/a.go", "package a\n\nfunc A() int { return 2 }\n")
+	before := len(h.load(id).State.Checks)
+	tk, res, err := e.Check(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran == "" {
+		t.Fatal("kiểm hẹp phải gọi lệnh test")
+	}
+	if !strings.Contains(res.Skipped, "không khởi động được shell") || !strings.Contains(res.Skipped, ran) || !strings.Contains(res.Skipped, "chạy trực tiếp") {
+		t.Fatalf("phải báo lỗi môi trường kèm đúng lệnh test (%q): %q", ran, res.Skipped)
+	}
+	if len(tk.State.Checks) != before+1 || tk.State.Checks[before].Skipped == "" || tk.State.Checks[before].Passed {
+		t.Fatalf("lần hỏng shell phải ghi là bỏ qua, không phải lần đỏ: %+v", tk.State.Checks[before:])
+	}
 }
 
 // Tầng hẹp thật (đợt 7: "gói bị chạm" so với mốc tác vụ là 39 gói mỗi lần): sau một kiểm hẹp xanh, lần sau chỉ chạy gói có tệp đổi kể từ

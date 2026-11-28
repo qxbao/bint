@@ -296,7 +296,9 @@ blocked và kết quả bước được giữ; resume áp kết quả đó (kh�
 
 Tác vụ dừng vì b-feat hỏi người (bint task error --question) hoặc b-feat kết thúc mà không đổi tệp nào: trả lời hay nói rõ thêm bằng
 --answer "<nội dung>" — b-feat chạy lại trên chính tác vụ này (nối tiếp phiên cũ khi nối tiếp được) và nhận nguyên văn câu hỏi
-cùng câu trả lời.
+cùng câu trả lời. Tác vụ dừng ở cổng khác sau khi b-feat đã chạy (ví dụ finalize thiếu bằng chứng; resume không cờ chỉ kiểm lại
+cổng): --answer là chỉ dẫn thêm, b-feat chạy lại kèm nguyên văn lời đó rồi kiểm chứng, review, hoàn tất như thường. Hết vòng sửa
+thì --answer phải đi cùng --fix-round (chỉ người dùng); lát đang giữ cần --slice.
 
 Tác vụ dừng sau khi hết vòng sửa review (workflow.max_review_rounds là số vòng sửa tối đa) in ba lựa chọn: --accept chấp nhận kết
 quả như hiện tại (vào thẳng bước hoàn tất, bỏ qua phát hiện còn lại), --fix-round cho sửa thêm đúng một vòng (b-feat rồi b-review),
@@ -320,7 +322,7 @@ cây của lát (không tự quay về điểm xanh) và in ba lựa chọn: --s
 	}
 	addRunFlags(c, &rf, false)
 	c.Flags().BoolVar(&rf.rerun, "rerun", false, "bỏ kết quả bước chỉ đọc đang giữ và chạy lại bước đó (thay vì áp kết quả đã giữ)")
-	c.Flags().StringVar(&rf.answer, "answer", "", "trả lời b-feat đang chờ (câu hỏi --question hoặc b-feat không đổi tệp): b-feat chạy lại với nguyên văn câu hỏi và câu trả lời")
+	c.Flags().StringVar(&rf.answer, "answer", "", "trả lời b-feat đang chờ (câu hỏi --question hoặc b-feat không đổi tệp), hoặc chỉ dẫn thêm khi tác vụ dừng ở cổng khác: b-feat chạy lại với nguyên văn lời này")
 	c.Flags().StringVar(&rf.slice, "slice", "", "lát đang giữ chờ người: keep (chốt cây hiện tại) | discard (đưa tệp của tác vụ về điểm xanh) | more (chạy lại lát từ cây hiện tại); chỉ người dùng")
 	c.Flags().BoolVar(&rf.accept, "accept", false, "sau khi hết vòng sửa review: chấp nhận kết quả như hiện tại, vào thẳng bước hoàn tất (chỉ người dùng)")
 	c.Flags().BoolVar(&rf.fixRound, "fix-round", false, "sau khi hết vòng sửa review: cho sửa thêm đúng một vòng (b-feat rồi b-review; chỉ người dùng)")
