@@ -140,3 +140,29 @@ func TestWorktreeRemoveLockedSymlink(t *testing.T) {
 		})
 	}
 }
+
+// Đường dẫn vượt MAX_PATH (node_modules của pnpm): git trên Windows không có core.longpaths xoá dở, bỏ mục quản trị
+// mà để sót thư mục. WorktreeRemove phải xoá hết.
+func TestWorktreeRemoveLongPaths(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepo(t)
+	head := gitIn(t, repo, "rev-parse", "HEAD")
+	wt := filepath.Join(filepath.Dir(repo), "wt")
+	if err := WorktreeAdd(ctx, repo, wt, "bint/LONG", head); err != nil {
+		t.Fatal(err)
+	}
+	seg := strings.Repeat("a", 60)
+	deep := filepath.Join(wt, "node_modules", seg, seg, seg, seg, seg)
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deep, "f.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WorktreeRemove(ctx, repo, wt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(wt); err == nil {
+		t.Fatal("thư mục worktree còn sót")
+	}
+}

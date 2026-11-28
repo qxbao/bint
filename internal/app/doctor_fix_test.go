@@ -105,6 +105,43 @@ func TestDoctorFixEmptyLeftoverDir(t *testing.T) {
 	}
 }
 
+// Thư mục còn nội dung sau khi git bỏ worktree (git xoá dở vì "Filename too long" trong node_modules): f dọn được,
+// không báo "xoá tay".
+func TestDoctorFixLeftoverDirWithContent(t *testing.T) {
+	ws, root, _ := taskRepo(t)
+	p := addOrphanWorktree(t, ws, root, "01LEFT")
+	if err := os.Remove(filepath.Join(p, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, root, "worktree", "prune")
+	seg := strings.Repeat("a", 60)
+	deep := filepath.Join(p, "web", "node_modules", seg, seg, seg, seg)
+	if err := os.MkdirAll(deep, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deep, "f.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := orphanCheck(t, root)
+	if c == nil || c.Fix == nil {
+		t.Fatalf("%+v", c)
+	}
+	o := DoctorFixOptions{Kind: FixWorktree, Path: c.Fix.Path, TaskID: c.Fix.TaskID}
+	steps, err := DescribeDoctorFix(context.Background(), root, o)
+	if err != nil || !strings.Contains(strings.Join(steps, "\n"), "xoá thư mục "+p) {
+		t.Fatalf("mô tả phải nêu việc xoá thư mục: %v %v", steps, err)
+	}
+	if _, err := FixDoctor(context.Background(), root, o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(p); err == nil {
+		t.Fatal("thư mục còn sót")
+	}
+	if branchExists(t, root, "bint/01LEFT") || orphanCheck(t, root) != nil {
+		t.Fatal("chưa dọn sạch")
+	}
+}
+
 func TestDoctorFixRefusesUnsafeTargets(t *testing.T) {
 	ws, root, id := taskRepo(t)
 	ctx := context.Background()

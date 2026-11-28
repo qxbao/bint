@@ -215,7 +215,9 @@ func WorktreeAdd(ctx context.Context, dir, path, branch, commit string) error {
 
 // WorktreeRemove gỡ worktree path (kể cả khi còn thay đổi chưa commit), rồi dọn mục đã mất.
 func WorktreeRemove(ctx context.Context, dir, path string) error {
-	_, err := Run(ctx, dir, "worktree", "remove", "--force", path)
+	// core.longpaths: node_modules của pnpm vượt MAX_PATH; thiếu nó git trên Windows bỏ dở giữa chừng ("Filename too
+	// long") nhưng vẫn xoá mục quản trị, để lại thư mục không còn là worktree.
+	_, err := Run(ctx, dir, "-c", "core.longpaths=true", "worktree", "remove", "--force", path)
 	if err != nil {
 		// Thư mục đã mất khỏi đĩa: chỉ còn mục quản trị trong .git/worktrees.
 		if _, perr := Run(ctx, dir, "worktree", "prune"); perr == nil {

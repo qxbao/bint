@@ -442,6 +442,11 @@ func (e *Env) cleanupWorktree(ctx context.Context, id, origin, wt string) []stri
 			} else {
 				manual("gỡ worktree "+wt, err)
 			}
+		} else if _, serr := os.Lstat(wt); serr == nil && isUnder(e.worktreesDir(), wt) {
+			// git đã bỏ worktree nhưng để sót thư mục (xoá dở giữa chừng): phần còn lại là của worktree đã gỡ.
+			if rerr := os.RemoveAll(wt); rerr != nil {
+				manual("xoá phần còn lại của worktree "+wt, rerr)
+			}
 		}
 	}
 	gitrepo.Run(ctx, origin, "worktree", "prune")

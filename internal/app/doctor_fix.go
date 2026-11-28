@@ -57,7 +57,15 @@ func DescribeDoctorFix(ctx context.Context, dir string, o DoctorFixOptions) ([]s
 	if err != nil {
 		return nil, err
 	}
-	return env.CleanupCommands(*orph), nil
+	steps := env.CleanupCommands(*orph)
+	if _, err := os.Lstat(filepath.Join(orph.Path, ".git")); err != nil {
+		if _, err := os.Lstat(orph.Path); err == nil {
+			steps = append(steps, "xoá thư mục "+orph.Path+" (không còn là worktree git: phần sót lại sau lần gỡ trước)")
+		}
+	} else {
+		steps = append(steps, "xoá phần còn sót trong "+orph.Path+" nếu git không xoá hết (tệp bị bỏ qua như node_modules)")
+	}
+	return steps, nil
 }
 
 // FixDoctor thực hiện một việc sửa. Với worktree mồ côi, trạng thái được tính lại lúc chạy (không tin báo cáo cũ).
@@ -91,10 +99,13 @@ func FixDoctor(ctx context.Context, dir string, o DoctorFixOptions) (DoctorFixRe
 	if err := gitrepo.WorktreeRemove(ctx, env.Root, orph.Path); err != nil {
 		return res, fmt.Errorf("gỡ worktree %s: %w", orph.Path, err)
 	}
-	// git có thể để lại thư mục rỗng (trên Windows không rmdir được khi còn handle, hoặc thư mục rỗng sót từ trước):
-	// os.Remove chỉ xoá được thư mục rỗng nên an toàn; còn nội dung thì người dùng phải tự xem.
-	if _, err := os.Stat(orph.Path); err == nil && os.Remove(orph.Path) != nil {
-		return res, fmt.Errorf("worktree %s đã được git bỏ nhưng thư mục vẫn còn: xoá tay sau khi kiểm tra nội dung", orph.Path)
+	// git có thể để sót thư mục: xoá dở giữa chừng (vd. "Filename too long" trong node_modules), thư mục rỗng còn
+	// handle, hoặc phần sót từ lần gỡ trước. orphanFixBlocker đã chặn tác vụ chưa kết thúc, tệp chưa commit và commit
+	// chưa gộp, và người đã xác nhận danh sách việc (DescribeDoctorFix nêu bước này) nên xoá nốt phần còn lại.
+	if _, err := os.Lstat(orph.Path); err == nil {
+		if err := os.RemoveAll(orph.Path); err != nil {
+			return res, fmt.Errorf("worktree %s đã được git bỏ nhưng không xoá được phần thư mục còn lại: %w", orph.Path, err)
+		}
 	}
 	res.Actions = append(res.Actions, "đã gỡ worktree "+orph.Path)
 	if orph.TaskID != "" {
