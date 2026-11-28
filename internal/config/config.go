@@ -605,6 +605,19 @@ type WorkflowWorktree struct {
 	Copy []string `yaml:"copy"`
 	// SetupCommand chạy trong worktree mới tạo (vd. npm ci); lỗi thì tác vụ failed. Rỗng = không chạy.
 	SetupCommand string `yaml:"setup_command"`
+	// Regenerate khai báo tệp sinh tự động và lệnh sinh lại chúng. Khi đưa về (bint task land) mà xung đột thật chỉ
+	// nằm ở tệp khớp Paths, Bint giữ bản ở cây gốc cho các tệp đó, đưa phần còn lại về rồi chạy Command ở cây gốc
+	// (security.require_approval_for_commands bật, mặc định: chỉ nhắc lệnh, không tự chạy). Khoá bật tay: mẫu chỉ
+	// ghi chú thích để binary cũ vẫn nạp được cấu hình.
+	Regenerate []WorktreeRegenerate `yaml:"regenerate"`
+}
+
+// WorktreeRegenerate là một nhóm tệp sinh tự động cùng lệnh sinh lại chúng (workflow.worktree.regenerate).
+type WorktreeRegenerate struct {
+	// Paths là glob (tương đối với gốc repo) của tệp sinh, ví dụ ["gen/**", "testdata/golden.json"].
+	Paths []string `yaml:"paths"`
+	// Command chạy bằng shell ở cây gốc, ví dụ "make gen".
+	Command string `yaml:"command"`
 }
 
 // WorkflowAgent là tham số gọi harness cho các bước workflow.
@@ -1333,10 +1346,21 @@ func (c Config) Validate() error {
 		add("workflow.driver: phải là %s", strings.Join(DriverModes, " | "))
 	}
 	for i, g := range c.Workflow.Worktree.Copy {
-		g = strings.ReplaceAll(g, `\`, "/")
-		if strings.TrimSpace(g) == "" || filepath.IsAbs(g) || strings.HasPrefix(g, "/") || strings.HasPrefix(g, "../") ||
-			g == ".." || strings.Contains(g, "/../") || strings.HasSuffix(g, "/..") {
+		if !relGlob(g) {
 			add("workflow.worktree.copy[%d]: mẫu %q phải là đường dẫn tương đối trong repository (không tuyệt đối, không '..')", i, g)
+		}
+	}
+	for i, rg := range c.Workflow.Worktree.Regenerate {
+		if len(rg.Paths) == 0 {
+			add("workflow.worktree.regenerate[%d].paths: cần ít nhất một glob của tệp sinh", i)
+		}
+		for j, g := range rg.Paths {
+			if !relGlob(g) {
+				add("workflow.worktree.regenerate[%d].paths[%d]: mẫu %q phải là đường dẫn tương đối trong repository (không tuyệt đối, không '..')", i, j, g)
+			}
+		}
+		if strings.TrimSpace(rg.Command) == "" {
+			add("workflow.worktree.regenerate[%d].command: cần lệnh sinh lại tệp", i)
 		}
 	}
 	if !slices.Contains([]string{"acceptEdits", "auto", "dontAsk", "bypassPermissions"}, c.Workflow.Agent.PermissionMode) {
@@ -1469,4 +1493,11 @@ type ValidationError struct{ Problems []string }
 
 func (e *ValidationError) Error() string {
 	return "cấu hình không hợp lệ:\n  - " + strings.Join(e.Problems, "\n  - ")
+}
+
+// relGlob: g là mẫu đường dẫn tương đối nằm trong repository (không rỗng, không tuyệt đối, không '..').
+func relGlob(g string) bool {
+	g = strings.ReplaceAll(g, `\`, "/")
+	return strings.TrimSpace(g) != "" && !filepath.IsAbs(g) && !strings.HasPrefix(g, "/") && !strings.HasPrefix(g, "../") &&
+		g != ".." && !strings.Contains(g, "/../") && !strings.HasSuffix(g, "/..")
 }

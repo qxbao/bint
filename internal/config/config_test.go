@@ -180,6 +180,15 @@ func TestWorkflowIsolationDefaultsAndValidate(t *testing.T) {
 		{"glob .. giữa", func(c *Config) { c.Workflow.Worktree.Copy = []string{"a/../../b"} }, "workflow.worktree.copy[0]"},
 		{"glob .. kiểu Windows", func(c *Config) { c.Workflow.Worktree.Copy = []string{`..\x`} }, "workflow.worktree.copy[0]"},
 		{"glob rỗng", func(c *Config) { c.Workflow.Worktree.Copy = []string{" "} }, "workflow.worktree.copy[0]"},
+		{"regenerate thiếu paths", func(c *Config) {
+			c.Workflow.Worktree.Regenerate = []WorktreeRegenerate{{Command: "make gen"}}
+		}, "workflow.worktree.regenerate[0].paths"},
+		{"regenerate glob ..", func(c *Config) {
+			c.Workflow.Worktree.Regenerate = []WorktreeRegenerate{{Paths: []string{"gen/**", "../x"}, Command: "make gen"}}
+		}, "workflow.worktree.regenerate[0].paths[1]"},
+		{"regenerate thiếu lệnh", func(c *Config) {
+			c.Workflow.Worktree.Regenerate = []WorktreeRegenerate{{Paths: []string{"gen/**"}, Command: " "}}
+		}, "workflow.worktree.regenerate[0].command"},
 	}
 	for _, tc := range bad {
 		c := Default()
@@ -192,6 +201,22 @@ func TestWorkflowIsolationDefaultsAndValidate(t *testing.T) {
 	c = Default()
 	c.Workflow.Worktree.Copy = []string{".env", "config/*.local.json", "a..b/c"}
 	c.Workflow.Worktree.SetupCommand = "npm ci"
+	c.Workflow.Worktree.Regenerate = []WorktreeRegenerate{{Paths: []string{"gen/**", "testdata/golden.json"}, Command: "make gen"}}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// workflow.worktree.regenerate nạp được từ YAML theo dạng ghi trong mẫu cấu hình.
+func TestWorktreeRegenerateDecodes(t *testing.T) {
+	c := Default()
+	src := "version: 1\nworkflow:\n  worktree:\n    regenerate: [{paths: [\"gen/**\"], command: \"make gen\"}]\n"
+	if err := Decode(strings.NewReader(src), &c); err != nil {
+		t.Fatal(err)
+	}
+	if rg := c.Workflow.Worktree.Regenerate; len(rg) != 1 || rg[0].Command != "make gen" || len(rg[0].Paths) != 1 || rg[0].Paths[0] != "gen/**" {
+		t.Fatalf("regenerate: %+v", rg)
+	}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

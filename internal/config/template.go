@@ -202,6 +202,7 @@ workflow:                   # workflow gốc do Bint điều phối (bint run)
   worktree:                # chỉ dùng khi tác vụ chạy trong worktree riêng
     copy: []                # glob (tương đối với gốc repo) của tệp bị gitignore cần chép vào worktree, ví dụ [".env", "config/*.local.json"]
     setup_command: ""       # chạy trong worktree mới tạo, ví dụ "npm ci"; lỗi thì tác vụ failed
+    # regenerate: []        # (bật tay) tệp sinh tự động + lệnh sinh lại, vd. [{paths: ["gen/**", "testdata/golden.json"], command: "make gen"}]: đưa về mà xung đột chỉ còn ở các tệp này thì giữ bản cây gốc, đưa phần còn lại về rồi chạy lệnh ở cây gốc (chỉ khi security.require_approval_for_commands: false; bật thì chỉ nhắc lệnh)
   agent:
     model: null
     permission_mode: acceptEdits

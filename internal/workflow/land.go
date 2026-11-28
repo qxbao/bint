@@ -15,7 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"bint/internal/eval"
 	"bint/internal/gitrepo"
+	"bint/internal/pathglob"
 	"bint/internal/spool"
 	"bint/internal/state"
 	"bint/internal/task"
@@ -56,17 +58,27 @@ type LandResult struct {
 	Notes   []string
 }
 
-// LandConflictError: bản vá không áp sạch lên cây gốc. Cây gốc không bị đụng.
+// LandConflictError: bản vá không áp sạch lên cây gốc và gộp 3-way với Base vẫn còn xung đột thật (hoặc tệp không
+// trộn được). Cây gốc không bị đụng.
 type LandConflictError struct {
-	TaskID string
-	Files  []string
-	Detail string
+	TaskID   string
+	Worktree string
+	Files    []string
+	Detail   string
 }
 
 func (e *LandConflictError) Error() string {
+	wt := "worktree của tác vụ"
+	if e.Worktree != "" {
+		wt = "worktree " + e.Worktree
+	}
+	// Cây gốc thường có commit khác chạm cùng tệp (tác vụ song song) nên không thể "sửa cây gốc cho khớp" worktree;
+	// cách gỡ làm được: đưa hai phía về cùng một nội dung (tệp giống hệt ở cây gốc được bỏ qua khi đưa về).
 	return "xung đột khi đưa về: " + strings.Join(e.Files, ", ") +
-		" (cây gốc không bị đụng; sửa các tệp đó ở cây gốc cho khớp rồi `bint task land " + e.TaskID +
-		"`, hoặc người chạy `bint task land " + e.TaskID + " --3way` để lại dấu xung đột trong tệp cần gỡ)"
+		" (gộp 3-way với mốc của tác vụ vẫn xung đột: cây gốc và tác vụ cùng sửa một chỗ, hoặc tệp bị xoá/nhị phân; cây gốc không bị đụng). " +
+		"Gỡ: chép bản ở cây gốc của các tệp đó vào " + wt + ", thêm lại thay đổi của tác vụ, kiểm chứng lại, rồi chép chúng đè lên cây gốc và chạy `bint task land " +
+		e.TaskID + "` (tệp đã giống hệt ở cây gốc được bỏ qua); hoặc người chạy `bint task land " + e.TaskID +
+		" --3way` để lại dấu xung đột trong tệp ở cây gốc cần gỡ. Tệp sinh tự động: khai báo ở workflow.worktree.regenerate để Bint giữ bản cây gốc rồi sinh lại"
 }
 
 // ErrDiscardRequired: tác vụ còn thay đổi chưa đưa về, cần --discard để huỷ.
@@ -246,7 +258,8 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 		}
 		return nil, err
 	}
-	var conflicts, unmerged, identical []string
+	var ap *landApply
+	var regenNotes, regenFailed []string
 	func() {
 		defer lock.Release()
 		// Nạp lại dưới khoá: một lượt land khác (tay hoặc finalize của bint run resume) có thể đã đưa về trong lúc
@@ -260,21 +273,35 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 		case task.Terminal(cur.State.Status):
 			err = fmt.Errorf("tác vụ %s đã %s", st.ID, cur.State.Status)
 		default:
-			identical, conflicts, unmerged, err = e.applyLanding(ctx, origin, wt, st.Base, snap, files, o.ThreeWay)
+			ap, err = e.applyLanding(ctx, origin, wt, st.Base, snap, files, o.ThreeWay)
+			if err == nil && len(ap.Generated) > 0 {
+				// Còn giữ khoá: lệnh sinh ghi vào cây gốc.
+				regenNotes, regenFailed = e.regenerate(ctx, t, origin, ap.Generated)
+			}
 		}
 	}()
 	if err != nil {
 		var ce *LandConflictError
 		if errors.As(err, &ce) {
-			ce.TaskID = st.ID
+			ce.TaskID, ce.Worktree = st.ID, wt
 		}
 		return nil, err
 	}
+	conflicts, unmerged := ap.Conflicts, ap.Unmerged
 	res.Conflicts, res.Unmerged = conflicts, unmerged
-	if len(identical) > 0 {
+	if len(ap.Identical) > 0 {
 		res.Notes = append(res.Notes, fmt.Sprintf("bỏ qua %d tệp đã giống hệt ở cây gốc (thay đổi đã có sẵn, ví dụ cherry-pick từ cây gốc): %s",
-			len(identical), strings.Join(identical, ", ")))
+			len(ap.Identical), strings.Join(ap.Identical, ", ")))
 	}
+	if len(ap.Merged) > 0 {
+		res.Notes = append(res.Notes, fmt.Sprintf("gộp 3-way sạch với mốc của tác vụ (cây gốc đã đổi gần chỗ tác vụ sửa nên bản vá không áp thẳng được): %s",
+			strings.Join(ap.Merged, ", ")))
+	}
+	if len(ap.Present) > 0 {
+		res.Notes = append(res.Notes, fmt.Sprintf("thay đổi của tác vụ đã có sẵn ở cây gốc (gộp 3-way ra đúng tệp hiện có), không ghi: %s",
+			strings.Join(ap.Present, ", ")))
+	}
+	res.Notes = append(res.Notes, regenNotes...)
 	// Tệp không trộn được: bản của tác vụ chỉ còn trong worktree (tree object của ảnh chụp không có ref nào giữ)
 	// nên không gỡ worktree dù không có --keep.
 	keep := o.Keep || len(unmerged) > 0
@@ -283,8 +310,11 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 	if o.Force {
 		landing.Forced, landing.ForceReason, landing.Bypassed = true, strings.TrimSpace(o.Reason), bypassed
 	}
+	if len(regenFailed) > 0 {
+		landing.Note = strings.Join(regenFailed, "; ")
+	}
 	if len(unmerged) > 0 && !o.Keep {
-		landing.Note = "giữ worktree vì không trộn được: " + strings.Join(unmerged, ", ")
+		landing.Note = joinNonEmpty("; ", landing.Note, "giữ worktree vì không trộn được: "+strings.Join(unmerged, ", "))
 		res.Notes = append(res.Notes, fmt.Sprintf("không trộn được %s (cây gốc giữ nguyên): bản của tác vụ còn ở worktree %s "+
 			"(lấy bằng `git -C %s show %s:<tệp>`); worktree được giữ lại", strings.Join(unmerged, ", "), wt, shellQuote(wt), snap))
 	}
@@ -302,7 +332,7 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 		if notes := e.cleanupWorktree(ctx, st.ID, origin, wt); len(notes) > 0 {
 			res.Notes = append(res.Notes, "gỡ worktree lỗi: "+strings.Join(notes, "; "))
 			if nt, err := e.Tasks.Update(st.ID, e.now(), func(t *task.Task) error {
-				t.State.Landed.Note = strings.Join(notes, "; ")
+				t.State.Landed.Note = joinNonEmpty("; ", t.State.Landed.Note, strings.Join(notes, "; "))
 				return nil
 			}); err == nil {
 				t = nt
@@ -321,38 +351,171 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 	return res, nil
 }
 
+// landApply là kết quả áp thay đổi của tác vụ lên cây gốc (applyLanding).
+type landApply struct {
+	// Identical: cây gốc đã có đúng bản của ảnh chụp: bỏ qua.
+	Identical []string
+	// Merged: bản vá không áp thẳng được (cây gốc đã đổi gần đó) nhưng gộp 3-way với Base sạch: ghi kết quả gộp.
+	Merged []string
+	// Present: gộp 3-way ra đúng tệp đang có ở cây gốc (thay đổi của tác vụ đã có sẵn): không ghi.
+	Present []string
+	// Generated: tệp sinh (workflow.worktree.regenerate) xung đột thật: giữ bản ở cây gốc, chờ lệnh sinh lại.
+	Generated []string
+	// Conflicts (--3way): tệp có dấu xung đột hoặc không trộn được; Unmerged ⊂ Conflicts: không trộn được, cây gốc giữ nguyên.
+	Conflicts []string
+	Unmerged  []string
+}
+
 // applyLanding áp bản vá Base→snap (giới hạn trong files) lên cây gốc origin, dưới khoá độc quyền của người gọi.
-// Tệp mà cây gốc đã có đúng nội dung của ảnh chụp (kể cả cả hai phía cùng xoá) không phải xung đột: bỏ qua và trả về
-// trong identical, phần còn lại vẫn áp.
-// Trả các tệp còn xung đột (--3way): conflicts gồm tệp có dấu xung đột và tệp không trộn được; unmerged chỉ
-// gồm tệp không trộn được. Không áp sạch và không --3way: *LandConflictError, cây gốc không đổi.
-func (e *Env) applyLanding(ctx context.Context, origin, wt, base, snap string, files []string, threeWay bool) (identical, conflicts, unmerged []string, err error) {
+// Tệp mà cây gốc đã có đúng nội dung của ảnh chụp (kể cả cả hai phía cùng xoá) không phải xung đột: bỏ qua.
+// Bản vá không áp sạch thì gộp 3-way từng tệp không áp được (ours = tệp ở cây gốc, base = blob ở Base, theirs = blob ở
+// ảnh chụp) TRONG BỘ NHỚ trước, chưa ghi gì: mọi tệp gộp sạch (hoặc là tệp sinh, giữ bản cây gốc) thì đưa về không cần
+// --3way; còn xung đột thật mà không --3way thì *LandConflictError, cây gốc không đổi. --3way ghi dấu xung đột vào tệp.
+// Không dùng `git apply --3way` vì nó ngầm ghi chỉ mục của người dùng.
+func (e *Env) applyLanding(ctx context.Context, origin, wt, base, snap string, files []string, threeWay bool) (*landApply, error) {
+	out := &landApply{}
 	var todo []string
 	for _, f := range files {
 		if sameAsSnapshot(ctx, origin, snap, f) {
-			identical = append(identical, f)
+			out.Identical = append(out.Identical, f)
 		} else {
 			todo = append(todo, f)
 		}
 	}
-	files = todo
-	if len(files) == 0 {
-		return identical, nil, nil, nil
+	if len(todo) == 0 {
+		return out, nil
 	}
-	patch, err := landPatch(ctx, wt, base, snap, files)
+	patch, err := landPatch(ctx, wt, base, snap, todo)
 	if err != nil {
-		return identical, nil, nil, err
+		return nil, err
 	}
-	check := func(p string) error { return gitApply(ctx, origin, p, "--check") }
-	if err := check(patch); err == nil {
-		return identical, nil, nil, gitApply(ctx, origin, patch)
-	} else if !threeWay {
-		bad := conflictFiles(err.Error(), files)
-		return identical, nil, nil, &LandConflictError{Files: bad, Detail: err.Error()}
-	} else {
-		conflicts, unmerged, err = e.threeWayLanding(ctx, origin, wt, base, snap, files, conflictFiles(err.Error(), files))
-		return identical, conflicts, unmerged, err
+	checkErr := gitApply(ctx, origin, patch, "--check")
+	if checkErr == nil {
+		return out, gitApply(ctx, origin, patch)
 	}
+	bad := conflictFiles(checkErr.Error(), todo)
+	type write struct {
+		rel  string
+		body []byte
+	}
+	var writes []write
+	var real []string
+	for _, f := range bad {
+		body, outcome := mergeInMemory(ctx, origin, base, snap, f)
+		switch {
+		case outcome == mergeClean && body == nil:
+			out.Present = append(out.Present, f)
+		case outcome == mergeClean:
+			out.Merged = append(out.Merged, f)
+			writes = append(writes, write{f, body})
+		case e.generatedFile(f):
+			out.Generated = append(out.Generated, f)
+		case outcome == mergeMarkers:
+			real = append(real, f)
+			out.Conflicts = append(out.Conflicts, f)
+			writes = append(writes, write{f, body})
+		default:
+			real = append(real, f)
+			out.Conflicts = append(out.Conflicts, f)
+			out.Unmerged = append(out.Unmerged, f)
+		}
+	}
+	if len(real) > 0 && !threeWay {
+		return nil, &LandConflictError{Files: real, Detail: checkErr.Error()}
+	}
+	var clean []string
+	for _, f := range todo {
+		if !slices.Contains(bad, f) {
+			clean = append(clean, f)
+		}
+	}
+	if len(clean) > 0 {
+		patch, err := landPatch(ctx, wt, base, snap, clean)
+		if err != nil {
+			return nil, err
+		}
+		if err := gitApply(ctx, origin, patch, "--check"); err != nil {
+			return nil, &LandConflictError{Files: todo, Detail: err.Error()}
+		}
+		if err := gitApply(ctx, origin, patch); err != nil {
+			return nil, err
+		}
+	}
+	for _, w := range writes {
+		// Ghi đè tại chỗ (giữ quyền tệp) như `git merge-file` không -p vẫn làm.
+		if err := os.WriteFile(filepath.Join(origin, filepath.FromSlash(w.rel)), w.body, 0o644); err != nil {
+			return nil, fmt.Errorf("ghi kết quả gộp %s vào cây gốc: %w", w.rel, err)
+		}
+	}
+	return out, nil
+}
+
+// generatedFile: rel khớp một nhóm tệp sinh của workflow.worktree.regenerate.
+func (e *Env) generatedFile(rel string) bool {
+	for _, rg := range e.Cfg.Workflow.Worktree.Regenerate {
+		if pathglob.MatchAny(rg.Paths, rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// regenerate chạy lệnh sinh (workflow.worktree.regenerate) ở cây gốc cho các nhóm có tệp sinh vừa giữ bản cây gốc vì
+// xung đột. Lệnh lấy từ cấu hình chạy với quyền của người dùng mà chưa ai xác nhận (.bint/config.yml không nằm trong
+// đường dẫn bảo vệ mặc định, agent sửa được): khi security.require_approval_for_commands bật (mặc định) Bint không tự
+// chạy, chỉ nhắc đúng lệnh cần chạy ở cây gốc. notes là ghi chú cho kết quả; failed là các lệnh lỗi (ghi vào Landing.Note).
+func (e *Env) regenerate(ctx context.Context, t *task.Task, origin string, gen []string) (notes, failed []string) {
+	for i, rg := range e.Cfg.Workflow.Worktree.Regenerate {
+		var hit []string
+		for _, f := range gen {
+			if pathglob.MatchAny(rg.Paths, f) {
+				hit = append(hit, f)
+			}
+		}
+		cmd := strings.TrimSpace(rg.Command)
+		if len(hit) == 0 || cmd == "" {
+			continue
+		}
+		kept := "tệp sinh xung đột " + strings.Join(hit, ", ") + ": giữ bản ở cây gốc"
+		if e.Cfg.Security.RequireApprovalForCommands {
+			notes = append(notes, fmt.Sprintf("%s; cần chạy lại lệnh sinh ở cây gốc %s: `%s` (security.require_approval_for_commands bật: Bint không tự chạy lệnh lấy từ cấu hình)",
+				kept, origin, cmd))
+			continue
+		}
+		log := t.LogPath(fmt.Sprintf("land-regenerate-%d.log", i+1))
+		_ = os.MkdirAll(filepath.Dir(log), 0o700)
+		if e.Out != nil {
+			fmt.Fprintf(e.Out, "đưa về: sinh lại %s bằng `%s`\n", strings.Join(hit, ", "), cmd)
+		}
+		r := eval.RunShell(ctx, origin, cmd, time.Duration(e.Cfg.Workflow.TimeoutMinutes)*time.Minute, log, nil)
+		if r.OK() {
+			notes = append(notes, fmt.Sprintf("%s rồi sinh lại bằng `%s` ở cây gốc (nhật ký: %s)", kept, cmd, log))
+			continue
+		}
+		why := fmt.Sprintf("mã %d", r.ExitCode)
+		switch {
+		case r.TimedOut:
+			why = fmt.Sprintf("quá workflow.timeout_minutes (%d phút)", e.Cfg.Workflow.TimeoutMinutes)
+		case r.Err != nil:
+			why = r.Err.Error()
+		}
+		msg := fmt.Sprintf("lệnh sinh `%s` lỗi (%s) ở cây gốc %s: %s vẫn là bản cũ của cây gốc, sửa lỗi rồi chạy lại tay (nhật ký: %s)",
+			cmd, why, origin, strings.Join(hit, ", "), log)
+		notes = append(notes, "⚠ "+msg)
+		failed = append(failed, msg)
+	}
+	return notes, failed
+}
+
+// joinNonEmpty nối các chuỗi khác rỗng bằng sep.
+func joinNonEmpty(sep string, parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, sep)
 }
 
 // sameAsSnapshot cho biết tệp rel ở cây làm việc của origin đã giống hệt bản của ảnh chụp snap: cùng nội dung (so mã
@@ -393,95 +556,66 @@ func fileModeTracked(ctx context.Context, dir string) bool {
 	return err != nil || strings.TrimSpace(out) != "false"
 }
 
-// threeWayLanding: áp phần sạch bằng `git apply`, trộn từng tệp xung đột bằng `git merge-file` (ours = tệp ở cây
-// gốc, base = blob ở Base, theirs = blob ở ảnh chụp worktree). Không dùng `git apply --3way` vì nó ngầm ghi chỉ
-// mục của người dùng. Tệp nhị phân hoặc bị xoá/sửa ở một phía thì giữ nguyên ở cây gốc và được liệt kê.
-func (e *Env) threeWayLanding(ctx context.Context, origin, wt, base, snap string, files, bad []string) (conflicts, unmerged []string, err error) {
-	badSet := map[string]bool{}
-	for _, f := range bad {
-		badSet[f] = true
-	}
-	var clean []string
-	for _, f := range files {
-		if !badSet[f] {
-			clean = append(clean, f)
-		}
-	}
-	if len(clean) > 0 {
-		patch, err := landPatch(ctx, wt, base, snap, clean)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := gitApply(ctx, origin, patch, "--check"); err != nil {
-			return nil, nil, &LandConflictError{Files: files, Detail: err.Error()}
-		}
-		if err := gitApply(ctx, origin, patch); err != nil {
-			return nil, nil, err
-		}
-	}
-	for _, f := range bad {
-		switch mergeOne(ctx, origin, base, snap, f) {
-		case mergeMarkers:
-			conflicts = append(conflicts, f)
-		case mergeSkipped:
-			conflicts = append(conflicts, f)
-			unmerged = append(unmerged, f)
-		}
-	}
-	return conflicts, unmerged, nil
-}
-
 type mergeOutcome int
 
 const (
 	mergeClean   mergeOutcome = iota // trộn sạch, không còn dấu xung đột
-	mergeMarkers                     // tệp ở cây gốc có dấu xung đột để người gỡ
+	mergeMarkers                     // kết quả có dấu xung đột để người gỡ
 	mergeSkipped                     // không trộn được: tệp ở cây gốc giữ nguyên
 )
 
-// mergeOne trộn một tệp bằng git merge-file: mergeClean khi trộn sạch, mergeMarkers khi để lại dấu xung đột,
-// mergeSkipped khi không trộn được (tệp ở cây gốc giữ nguyên).
-func mergeOne(ctx context.Context, origin, base, snap, rel string) mergeOutcome {
+// mergeInMemory trộn một tệp bằng `git merge-file -p` (ours = tệp ở cây gốc, base = blob ở Base, theirs = blob ở ảnh
+// chụp; blob đọc qua `git cat-file --filters` để cùng dạng byte với cây làm việc) mà KHÔNG ghi vào cây gốc. Trả nội
+// dung kết quả (mergeClean / mergeMarkers); mergeClean với body nil nghĩa là kết quả chính là tệp đang có ở cây gốc.
+// mergeSkipped: không trộn được (tệp bị xoá một phía, nhị phân, lỗi git).
+func mergeInMemory(ctx context.Context, origin, base, snap, rel string) ([]byte, mergeOutcome) {
 	ours := filepath.Join(origin, filepath.FromSlash(rel))
 	if fi, err := os.Lstat(ours); err != nil || !fi.Mode().IsRegular() {
-		return mergeSkipped // người đã xoá tệp ở cây gốc
+		return nil, mergeSkipped // người đã xoá tệp ở cây gốc
 	}
-	theirs, err := gitrepo.Run(ctx, origin, "--literal-pathspecs", "show", snap+":"+rel)
-	if err != nil {
-		return mergeSkipped // worktree xoá tệp mà cây gốc có sửa
+	cur, err := os.ReadFile(ours)
+	if err != nil || bytes.IndexByte(cur, 0) >= 0 {
+		return nil, mergeSkipped
 	}
-	baseBlob, err := gitrepo.Run(ctx, origin, "--literal-pathspecs", "show", base+":"+rel)
-	if err != nil {
-		baseBlob = "" // cả hai phía cùng thêm tệp
+	theirs, ok := blobWorktreeBytes(ctx, origin, snap, rel)
+	if !ok {
+		return nil, mergeSkipped // worktree xoá tệp mà cây gốc có sửa
 	}
-	if strings.ContainsRune(theirs, 0) || strings.ContainsRune(baseBlob, 0) {
-		return mergeSkipped
+	baseBlob, ok := blobWorktreeBytes(ctx, origin, base, rel)
+	if !ok {
+		baseBlob = nil // cả hai phía cùng thêm tệp
 	}
-	if cur, err := os.ReadFile(ours); err != nil || bytes.IndexByte(cur, 0) >= 0 {
-		return mergeSkipped
-	} else if string(cur) == theirs {
-		return mergeClean // hai phía đã cùng một nội dung
+	if bytes.IndexByte(theirs, 0) >= 0 || bytes.IndexByte(baseBlob, 0) >= 0 {
+		return nil, mergeSkipped
+	}
+	if bytes.Equal(cur, theirs) {
+		return nil, mergeClean // hai phía đã cùng một nội dung
 	}
 	dir, err := os.MkdirTemp("", "bint-merge-*")
 	if err != nil {
-		return mergeSkipped
+		return nil, mergeSkipped
 	}
 	defer os.RemoveAll(dir)
 	bp, tp := filepath.Join(dir, "base"), filepath.Join(dir, "theirs")
-	if os.WriteFile(bp, []byte(baseBlob), 0o600) != nil || os.WriteFile(tp, []byte(theirs), 0o600) != nil {
-		return mergeSkipped
+	if os.WriteFile(bp, baseBlob, 0o600) != nil || os.WriteFile(tp, theirs, 0o600) != nil {
+		return nil, mergeSkipped
 	}
-	cmd := gitrepo.CommandContext(ctx, "-C", origin, "merge-file", "-L", mergeLabelOrigin, "-L", mergeLabelBase, "-L", mergeLabelWorktree, ours, bp, tp)
+	cmd := gitrepo.CommandContext(ctx, "-C", origin, "merge-file", "-p", "-L", mergeLabelOrigin, "-L", mergeLabelBase, "-L", mergeLabelWorktree, ours, bp, tp)
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
 	err = cmd.Run()
 	if err == nil {
-		return mergeClean
+		if bytes.Equal(stdout.Bytes(), cur) {
+			return nil, mergeClean // thay đổi của tác vụ đã có sẵn ở cây gốc
+		}
+		return stdout.Bytes(), mergeClean
 	}
-	// Mã thoát 1..127: số xung đột (đã ghi dấu vào tệp); lỗi khác (mã âm/255, không chạy được): tệp không bị ghi.
+	// Mã thoát 1..127: số xung đột (kết quả có dấu); lỗi khác (mã âm/255, không chạy được): không trộn được.
 	var ee *exec.ExitError
 	if errors.As(err, &ee) && ee.ExitCode() >= 1 && ee.ExitCode() <= 127 {
-		return mergeMarkers
+		return stdout.Bytes(), mergeMarkers
 	}
-	return mergeSkipped
+	return nil, mergeSkipped
 }
 
 // landPatch dựng bản vá nhị phân Base→snap giới hạn trong files (chia lô pathspec rồi nối: mỗi lô là bản vá hợp lệ).
@@ -556,7 +690,7 @@ func conflictFiles(stderr string, files []string) []string {
 	return out
 }
 
-// Nhãn dấu xung đột do mergeOne ghi (git merge-file -L): chỉ dấu mang nhãn này mới là xung đột của land, dòng
+// Nhãn dấu xung đột do mergeInMemory ghi (git merge-file -L): chỉ dấu mang nhãn này mới là xung đột của land, dòng
 // "<<<<<<< " có sẵn trong tệp (fixture, tài liệu về git) không chặn done.
 const (
 	mergeLabelOrigin   = "cây gốc"

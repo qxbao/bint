@@ -807,7 +807,7 @@ Mỗi phát hiện medium có một test tái hiện (đã kiểm đột biến:
   (`ops.go`); chỉ còn `land` hoặc `cancel --discard`. Doctor: `OrphanWorktree.Unlanded` (tác vụ `done` mà `Landed == nil`, ví
   dụ phiếu do bản cũ `--force`) không gợi ý `worktree remove --force`/`branch -D`, chỉ `git status`/`git diff HEAD` ở worktree.
   Test: `TestDoneForceCannotSkipLand`, `TestOrphanUnlandedDoneNotSuggestedForRemoval`.
-- **.2 `--3way` gỡ worktree dù có tệp không trộn được** — `mergeOne` trả `mergeClean/mergeMarkers/mergeSkipped`;
+- **.2 `--3way` gỡ worktree dù có tệp không trộn được** — `mergeInMemory` (trước đây `mergeOne`) trả `mergeClean/mergeMarkers/mergeSkipped`;
   `Landing.Unmerged` (⊂ `Conflicts`) ghi tệp không trộn được; có chúng thì worktree được giữ (`Landed.Kept`, `Note`), nhánh
   `bint/<id>` còn, `LandResult.Notes` nêu cách lấy bản của tác vụ; doctor báo kèm lý do. Test: `TestLandThreeWayUnmergedKeepsWorktree`.
 - **.3 resume → done khi còn dấu xung đột** — `DoneInput.LandConflicts` (tính bởi `landConflictsLeft` từ `Landed.Conflicts`: tệp
@@ -840,7 +840,7 @@ Người dùng yêu cầu orchestrator sửa trực tiếp (không qua b-feat). 
   thì trả `ErrDiscardRequired` liệt kê các tệp đó; chỉ người `--discard` mới gỡ được. Test: `TestCancelKeepsWorktreeWithUnmergedFiles`.
 - **.9 Land không kiểm lại `Landed` dưới khoá** — sau khi lấy khoá độc quyền cây gốc, `Land` nạp lại phiếu; đã đưa về hoặc đã kết
   thúc thì trả lỗi "đã đưa về"/"đã <trạng thái>" thay vì áp lần hai (hoặc báo xung đột giả). Test: `TestLandRechecksLandedUnderLock`.
-- **.10 dấu xung đột** — `landConflictsLeft` chỉ khớp dòng `<<<<<<< cây gốc` (nhãn do `mergeOne` ghi, hằng `mergeLabelOrigin`);
+- **.10 dấu xung đột** — `landConflictsLeft` chỉ khớp dòng `<<<<<<< cây gốc` (nhãn do `mergeInMemory` ghi, hằng `mergeLabelOrigin`);
   dòng `<<<<<<< ` có sẵn trong tệp không chặn done. Test: `TestLandConflictsLeftMatchesOwnLabel`.
 - **.11 doctor gợi ý xoá worktree đang chờ ghép** — `OrphanWorktree.AwaitingMerge` (giữ vì `Unmerged`, tác vụ chưa kết thúc):
   `CleanupCommands` và doctor chỉ in lệnh xem, như `Unlanded`. Test: `TestOrphanAwaitingMergeNotSuggestedForRemoval`.

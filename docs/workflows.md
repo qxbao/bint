@@ -1307,8 +1307,14 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
     trong tệp của tác vụ (`touched`; phiếu không theo dõi thì mọi thay đổi so với base), lấy **khoá độc quyền của
     cây gốc** (chờ như Runner), `git apply --check` rồi `git apply` **không `--index`**: HEAD và chỉ mục của bạn
     không đổi. Chỉ đưa về khi điều kiện `done` (trừ chính việc đưa về) đã đủ — kiểm ở worktree vì sau khi gỡ không
-    còn chỗ chạy kiểm chứng — và tác vụ không đang được `bint run` khác điều phối. Không áp sạch ⇒ cây gốc **không
-    bị đụng**, lỗi liệt kê tệp xung đột. `--3way` (**chỉ người**, `ErrAgentForbidden`): phần sạch vẫn áp, tệp xung
+    còn chỗ chạy kiểm chứng — và tác vụ không đang được `bint run` khác điều phối. Bản vá không áp thẳng được (thường
+    gặp khi tác vụ song song đã commit thay đổi gần đó vào cùng tệp) ⇒ Bint tự gộp 3-way từng tệp đó **trong bộ nhớ**
+    (`git merge-file -p`: cây gốc / base / worktree, blob đọc qua `git cat-file --filters`): mọi tệp gộp sạch thì đưa
+    về luôn, không cần `--3way` (kết quả gộp đúng bằng tệp ở cây gốc nghĩa là thay đổi đã có sẵn: không ghi); tệp sinh
+    khai báo ở `workflow.worktree.regenerate` mà xung đột thật thì giữ bản cây gốc rồi chạy lệnh sinh ở cây gốc (chỉ khi
+    `security.require_approval_for_commands: false`; bật thì chỉ nhắc lệnh, lệnh lỗi được ghi vào `Landed.Note`). Còn
+    xung đột thật ⇒ cây gốc **không bị đụng**, lỗi liệt kê đúng các tệp xung đột thật kèm cách gỡ (đưa tệp ở worktree
+    và ở cây gốc về cùng một nội dung đã gộp tay: tệp giống hệt được bỏ qua khi đưa về). `--3way` (**chỉ người**, `ErrAgentForbidden`): phần sạch vẫn áp, tệp xung
     đột trộn bằng `git merge-file` (cây gốc / base / worktree) và để lại dấu `<<<<<<<` để người gỡ; tệp nhị phân
     hoặc bị xoá/sửa ở một phía giữ nguyên (`Landed.Unmerged`) — lúc đó worktree **được giữ lại** dù không có `--keep`
     vì bản của tác vụ chỉ còn ở đó (lấy bằng `git -C <worktree> show <mã cây>:<tệp>`). Sau `--3way`, `done` bị chặn
