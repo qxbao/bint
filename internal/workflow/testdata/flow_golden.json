@@ -8545,10 +8545,10 @@
         true
       ],
       "prompts": [
-        "21495:83d2a9d7123f2116",
-        "5669:34308d33cea58214",
+        "21587:81c2228405e3d8bb",
+        "8183:2ddaf2a0b6d78c0d",
         "11886:a38ef60173129a85",
-        "16048:5f4cdbaa4a888e2e"
+        "16973:db5b47b9ec977536"
       ],
       "results": [
         {
@@ -8617,10 +8617,10 @@
         true
       ],
       "prompts": [
-        "21493:9dcbef0639609f11",
-        "5669:34308d33cea58214",
+        "21585:50c986f3ccf6d0a2",
+        "8183:2ddaf2a0b6d78c0d",
         "11886:a38ef60173129a85",
-        "16048:5f4cdbaa4a888e2e"
+        "16973:db5b47b9ec977536"
       ],
       "results": [
         {
@@ -8660,7 +8660,7 @@
       ],
       "prompts": [
         "11009:f647acd3346c340b",
-        "14723:c6f1dada369fbd27"
+        "15648:1de864cf6964b25a"
       ],
       "results": [
         {
@@ -8721,7 +8721,7 @@
         true
       ],
       "prompts": [
-        "21493:9dcbef0639609f11"
+        "21585:50c986f3ccf6d0a2"
       ],
       "results": [
         {
@@ -8750,7 +8750,7 @@
         true
       ],
       "prompts": [
-        "21493:9dcbef0639609f11"
+        "21585:50c986f3ccf6d0a2"
       ],
       "results": [
         {
@@ -8777,7 +8777,7 @@
         true
       ],
       "prompts": [
-        "21493:9dcbef0639609f11"
+        "21585:50c986f3ccf6d0a2"
       ],
       "results": [
         {
@@ -8805,7 +8805,7 @@
       ],
       "prompts": [
         "11009:f647acd3346c340b",
-        "14956:53fed679c4a82ec8"
+        "15881:82b99dd150eb6f6f"
       ],
       "results": [
         {
@@ -8854,14 +8854,14 @@
       ],
       "prompts": [
         "11009:f647acd3346c340b",
-        "14723:c6f1dada369fbd27",
+        "15648:1de864cf6964b25a",
         "11132:637f7cde230bf7ca",
-        "14908:ce78c5abb0d4b80a"
+        "16074:6dcc39843824a14a"
       ],
       "results": [
         {
           "status": "blocked",
-          "reason": "còn 1 phát hiện nghiêm trọng sau 2 vòng review và 1 vòng sửa (tối đa 1 vòng sửa: workflow.max_review_rounds = 1). Xem \u003cSTATE\u003e/runtime/tasks/\u003cULID\u003e/review.md rồi chọn một: chấp nhận kết quả như hiện tại `bint run resume \u003cULID\u003e --accept`; cho sửa thêm một vòng `bint run resume \u003cULID\u003e --fix-round`; huỷ `bint task cancel \u003cULID\u003e`",
+          "reason": "còn 1 phát hiện nghiêm trọng sau 2 vòng review và 1 vòng sửa (tối đa 1 vòng sửa: workflow.max_review_rounds = 1). Xem \u003cSTATE\u003e/runtime/tasks/\u003cULID\u003e/review.md rồi chọn một: chấp nhận kết quả như hiện tại `bint run resume \u003cULID\u003e --accept`; cho sửa thêm một vòng `bint run resume \u003cULID\u003e --fix-round`; huỷ `bint task cancel \u003cULID\u003e`. Đây là quyết định của người dùng: resume không cờ bị từ chối, kể cả khi kiểm chứng đã xanh lại sau đó",
           "steps": [
             "b-feat:completed",
             "b-review:completed",
@@ -8900,9 +8900,9 @@
       ],
       "prompts": [
         "11009:f647acd3346c340b",
-        "14723:c6f1dada369fbd27",
+        "15648:1de864cf6964b25a",
         "11132:637f7cde230bf7ca",
-        "14908:ce78c5abb0d4b80a"
+        "16074:6dcc39843824a14a"
       ],
       "results": [
         {
@@ -9033,7 +9033,7 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4"
+        "20334:2c4baec8eaf23226"
       ],
       "results": [
         {
@@ -9066,7 +9066,7 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4"
+        "20334:2c4baec8eaf23226"
       ],
       "results": [
         {
@@ -9092,7 +9092,7 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4"
+        "20334:2c4baec8eaf23226"
       ],
       "results": [
         {
@@ -9117,7 +9117,7 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4"
+        "20334:2c4baec8eaf23226"
       ],
       "results": [
         {
@@ -9142,7 +9142,7 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4"
+        "20334:2c4baec8eaf23226"
       ],
       "results": [
         {
@@ -9170,7 +9170,7 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4"
+        "20334:2c4baec8eaf23226"
       ],
       "results": [
         {
@@ -9209,8 +9209,8 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4",
-        "20415:cbb3e881166dc61d"
+        "20334:2c4baec8eaf23226",
+        "20507:32bc16ea502ad4d0"
       ],
       "results": [
         {
@@ -9248,10 +9248,10 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4",
-        "5669:34308d33cea58214",
+        "20334:2c4baec8eaf23226",
+        "8183:2ddaf2a0b6d78c0d",
         "11886:a38ef60173129a85",
-        "16048:5f4cdbaa4a888e2e"
+        "16973:db5b47b9ec977536"
       ],
       "results": [
         {
@@ -9297,9 +9297,9 @@
         true
       ],
       "prompts": [
-        "20242:6b2a67b8fd19ffd4",
+        "20334:2c4baec8eaf23226",
         "11700:138b4cb1cf4a4735",
-        "15757:4cbd4bcfe8cae988"
+        "16682:1d6608df5153909c"
       ],
       "results": [
         {
@@ -9346,7 +9346,7 @@
       ],
       "prompts": [
         "11009:f647acd3346c340b",
-        "14723:c6f1dada369fbd27"
+        "15648:1de864cf6964b25a"
       ],
       "results": [
         {
@@ -9380,7 +9380,7 @@
       ],
       "prompts": [
         "11009:f647acd3346c340b",
-        "14723:c6f1dada369fbd27"
+        "15648:1de864cf6964b25a"
       ],
       "results": [
         {
@@ -9419,7 +9419,7 @@
       ],
       "prompts": [
         "11009:f647acd3346c340b",
-        "14723:c6f1dada369fbd27"
+        "15648:1de864cf6964b25a"
       ],
       "results": [
         {
@@ -9482,7 +9482,7 @@
           "step": "b-req",
           "subagent": "bint-planner",
           "readonly": true,
-          "prompt": "20425:6d114a420e7f590c"
+          "prompt": "20517:fafc233c29ee9799"
         },
         {
           "call": "complete",
@@ -9502,7 +9502,7 @@
           "task_status": "planned",
           "step": "b-goal",
           "subagent": "bint-implementer",
-          "prompt": "5852:a8fc9c6f1b03ad66"
+          "prompt": "8366:b9f2fd435928d938"
         },
         {
           "call": "complete",
@@ -9544,7 +9544,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16231:e6a97e394752c644"
+          "prompt": "17156:44ea28c009a3b433"
         },
         {
           "call": "complete",
@@ -9595,7 +9595,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "14906:752f860946260750"
+          "prompt": "15831:fc19cc6cef6af2c0"
         },
         {
           "call": "complete",
@@ -9625,7 +9625,7 @@
           "step": "b-req",
           "subagent": "bint-planner",
           "readonly": true,
-          "prompt": "20425:6d114a420e7f590c"
+          "prompt": "20517:fafc233c29ee9799"
         },
         {
           "call": "complete",
@@ -9654,7 +9654,7 @@
           "step": "b-req",
           "subagent": "bint-planner",
           "readonly": true,
-          "prompt": "20425:6d114a420e7f590c"
+          "prompt": "20517:fafc233c29ee9799"
         },
         {
           "call": "complete",
@@ -9801,7 +9801,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "15139:5477cc3f72901bc3"
+          "prompt": "16064:3c1bb17756483361"
         },
         {
           "call": "complete",
@@ -9853,7 +9853,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "14906:752f860946260750"
+          "prompt": "15831:fc19cc6cef6af2c0"
         },
         {
           "call": "complete",
@@ -9896,13 +9896,13 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "15091:6ccca402761f94d3"
+          "prompt": "16257:0caaf40a2f1fde92"
         },
         {
           "call": "complete",
           "action": "blocked",
           "task_status": "blocked",
-          "reason": "còn 1 phát hiện nghiêm trọng sau 2 vòng review và 1 vòng sửa (tối đa 1 vòng sửa: workflow.max_review_rounds = 1). Xem \u003cSTATE\u003e/runtime/tasks/\u003cULID\u003e/review.md rồi chọn một: chấp nhận kết quả như hiện tại `bint run next \u003cULID\u003e --resume --accept`; cho sửa thêm một vòng `bint run next \u003cULID\u003e --resume --fix-round`; huỷ `bint task cancel \u003cULID\u003e`",
+          "reason": "còn 1 phát hiện nghiêm trọng sau 2 vòng review và 1 vòng sửa (tối đa 1 vòng sửa: workflow.max_review_rounds = 1). Xem \u003cSTATE\u003e/runtime/tasks/\u003cULID\u003e/review.md rồi chọn một: chấp nhận kết quả như hiện tại `bint run next \u003cULID\u003e --resume --accept`; cho sửa thêm một vòng `bint run next \u003cULID\u003e --resume --fix-round`; huỷ `bint task cancel \u003cULID\u003e`. Đây là quyết định của người dùng: resume không cờ bị từ chối, kể cả khi kiểm chứng đã xanh lại sau đó",
           "notes": [
             "b-review: chi phí của subagent agent-b-review unknown — chưa có SubagentStop của agent-b-review (hook chưa cài hoặc chưa tới) (max_cost_usd chỉ là chỉ dẫn)"
           ],
@@ -9948,7 +9948,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "14906:752f860946260750"
+          "prompt": "15831:fc19cc6cef6af2c0"
         },
         {
           "call": "complete",
@@ -9991,7 +9991,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "15091:6ccca402761f94d3"
+          "prompt": "16257:0caaf40a2f1fde92"
         },
         {
           "call": "complete",
@@ -10043,7 +10043,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "14906:752f860946260750"
+          "prompt": "15831:fc19cc6cef6af2c0"
         },
         {
           "call": "complete",

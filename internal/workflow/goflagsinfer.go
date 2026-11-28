@@ -139,6 +139,8 @@ func (in *goFlagInfer) segment(seg string, depth int) {
 		in.fail("go test lồng trong lệnh khác: `" + seg + "`")
 	case strings.HasPrefix(w[0], "$"):
 		in.fail("lệnh là biến: `" + seg + "`")
+	case in.script(w, depth):
+		// Script sh đọc được dưới gốc repo: đã duyệt từng dòng của nó như một recipe.
 	case goHideTests[name] || strings.ContainsAny(w[0], `/\`) || strings.HasSuffix(name, ".sh") || strings.HasSuffix(name, ".ps1") ||
 		strings.HasSuffix(name, ".bat") || strings.HasSuffix(name, ".cmd"):
 		in.fail("lệnh có thể chạy go test với cờ Bint không thấy: `" + seg + "`")
@@ -146,6 +148,51 @@ func (in *goFlagInfer) segment(seg string, depth int) {
 	default:
 		in.info.exact = false
 	}
+}
+
+// script duyệt script sh mà đoạn lệnh w chạy (`sh|bash|dash|zsh <tệp> …` hoặc `<tệp>.sh …`; đường dẫn tương đối tính từ root) khi đọc được: mỗi dòng
+// (bỏ chú thích) được xử lý như một dòng lệnh. Trả false khi đoạn không phải dạng đó hoặc không đọc được tệp (người gọi coi là lệnh giấu cờ).
+// Thiếu bước này thì mọi verify.command dạng `sh <script>` đều bị nới ra cả bộ, kể cả script không gọi go test nào.
+func (in *goFlagInfer) script(w []string, depth int) bool {
+	if in.root == "" || depth > 16 {
+		return false
+	}
+	var file string
+	switch strings.ToLower(filepath.Base(w[0])) {
+	case "sh", "bash", "dash", "zsh":
+		if len(w) < 2 || strings.HasPrefix(w[1], "-") {
+			return false // sh -c '…', cờ của shell: không đọc
+		}
+		file = w[1]
+	default:
+		if !strings.HasSuffix(strings.ToLower(w[0]), ".sh") {
+			return false
+		}
+		file = w[0]
+	}
+	file = strings.Trim(file, `"'`)
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(in.root, filepath.FromSlash(file))
+	}
+	key := "script:" + filepath.Clean(file)
+	if in.seen[key] {
+		return true
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return false
+	}
+	in.seen[key] = true
+	for _, l := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n") {
+		if l = strings.TrimSpace(l); l == "" || strings.HasPrefix(l, "#") {
+			continue
+		}
+		if !in.info.ok {
+			break
+		}
+		in.line(l, depth+1)
+	}
+	return true
 }
 
 // isEnvAssign: từ dạng TÊN=giá_trị đứng trước lệnh.

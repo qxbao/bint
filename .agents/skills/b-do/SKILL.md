@@ -278,7 +278,7 @@ Ranh giới tin cậy giữ nguyên: không tự sửa mã, không `bint task ap
   sớm vì số phát hiện nghiêm trọng không giảm): đọc `review.md` cho người dùng nghe các phát hiện còn lại bằng lời thường rồi đưa **ba lựa
   chọn** nguyên văn từ `choices`: chấp nhận (`bint run resume <id> --accept`), sửa thêm đúng một vòng (`bint run resume <id> --fix-round`),
   hoặc huỷ (`bint task cancel <id>`); driver session dùng `bint run next <id> --resume --accept|--fix-round`. **Không tự chạy `--accept` hay
-  `--fix-round`**: là quyết định của người dùng; resume không cờ ở trạng thái này bị từ chối kể cả khi bạn đã sửa và `bint task verify` xanh. `reason` nêu **kiểm chứng cuối không qua** (test, thường là kiểm tra mục tiêu, còn đỏ) thì
+  `--fix-round`**: là quyết định của người dùng (resume không cờ bị từ chối, kể cả sau `bint task verify` xanh). `reason` nêu **kiểm chứng cuối không qua** (test, thường là kiểm tra mục tiêu, còn đỏ) thì
   cũng ba lựa chọn đó: kể cho người dùng test nào đỏ (log trong `reason`).
 - **Lát mỏng dừng chờ người** (`reason` có `lát N/M dừng chờ bạn`; Bint giữ cây của lát): đưa nguyên văn ba lựa chọn trong `choices`
   (`bint run resume <id> --slice keep|discard|more`: chốt cây / về điểm xanh / chạy lại lát). **Không tự chọn** (`--slice` chỉ người chạy được).
@@ -290,8 +290,8 @@ Ranh giới tin cậy giữ nguyên: không tự sửa mã, không `bint task ap
   `bint task approve <id>`, tăng `limits`…), chờ họ làm xong rồi mới resume. (Hết vòng sửa review: xem mục riêng ở trên.)
 
 Tác vụ dừng (`blocked`/`failed`/`interrupted`) mà kết quả có `last_green` (điểm verify xanh cuối, `changed_since` là tệp đã đổi từ đó) và
-`open_findings` (mỗi mục có `status`: `open` hay `fixed-unverified` — đã qua vòng sửa, chưa review lại): báo cho người dùng cả hai, để họ quyết định
-giao hay quay về. Kết quả có `unaddressed_findings` (phát hiện medium trở lên không vòng sửa nào xử lý, kể cả khi `done`) thì cũng báo. `bint task restore-green <id>` (mặc định chỉ xem trước,
+`open_findings` (`status`: `open`/`fixed-unverified`): báo cho người dùng cả hai, để họ quyết định giao hay quay về;
+`unaddressed_findings` (medium+ chưa vòng sửa nào xử lý, cả khi `done`) cũng báo. `bint task restore-green <id>` (mặc định chỉ xem trước,
 `--apply` mới ghi) **chỉ người dùng chạy**: đừng chạy, chỉ nêu lệnh.
 
 `failed`/`interrupted`: báo lỗi của bước (`bint task show <id>`). Chỉ `bint run resume <id>` khi nguyên nhân đã được xử lý; agent con

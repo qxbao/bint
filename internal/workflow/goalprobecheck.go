@@ -10,13 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"bint/internal/affected"
 	"bint/internal/eval"
 	"bint/internal/task"
 )
 
 // Kiểm tệp test của b-goal trước khi đóng băng (đợt cestlavie phase 3, mục 4): thăm dò qua test runner (vitest không typecheck) nhưng verify.command
 // đầy đủ (`make check` có `tsc -b`) đỏ vì lỗi nằm TRONG chính tệp thăm dò; đã đóng băng thì b-feat không sửa được, chỉ còn --refreeze-goal của người.
-// Trước khi đóng băng, Bint chạy verify.command đầy đủ (không thu hẹp) trên cây có tệp test, rồi tách hai loại đỏ:
+// Trước khi đóng băng, Bint chạy verify.command đầy đủ (hoặc `go test` thu hẹp của bgraph khi thăm dò là test Go) trên cây có tệp test, rồi tách hai loại đỏ:
 //   - đỏ vì chức năng chưa có/chưa đúng (test khẳng định sai, ký hiệu sản phẩm chưa tồn tại): bình thường, đóng băng như cũ;
 //   - đỏ vì lỗi biên dịch/typecheck/lint ĐỊNH VỊ trong tệp test mà mã sản phẩm không sửa được (gán sai kiểu, cú pháp, biến thừa...): trả b-goal
 //     sửa kèm danh sách lỗi, tối đa goalProbeFixMax lần, rồi mới đóng băng.
@@ -30,13 +31,12 @@ const probeIssueMax = 30
 // probeLogTail là số byte cuối của log được quét (log verify có thể rất dài; lỗi biên dịch thường nằm cuối hoặc đủ trong phần này).
 const probeLogTail = 4 << 20
 
-// probeSelfCheck chạy verify.command đầy đủ trên cây có các tệp test sắp đóng băng (paths). redo=true: đã trả b-goal sửa (không đóng băng;
+// probeSelfCheck chạy verify.command đầy đủ (go test thu hẹp khi được, xem trong hàm) trên cây có các tệp test sắp đóng băng (paths). redo=true: đã trả b-goal sửa (không đóng băng;
 // State.GoalProbeIssues giữ lỗi); ok=false: workflow phải dừng (huỷ, không lấy được khoá: đã đặt trạng thái). Bỏ qua (redo=false, ok=true) khi
 // lệnh kiểm chứng chưa được người xác nhận, đã hết lượt trả, hoặc hết ngân sách thời gian. Kết quả được giữ ở rs.goalPre để cổng mốc dùng lại.
 func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []string) (redo, ok bool) {
 	t := rs.t
-	cmd := strings.TrimSpace(t.Ticket.Verify.Command)
-	if cmd == "" || (!r.VerifyConfirmed(t) && r.Cfg.Security.RequireApprovalForCommands) {
+	if strings.TrimSpace(t.Ticket.Verify.Command) == "" || (!r.VerifyConfirmed(t) && r.Cfg.Security.RequireApprovalForCommands) {
 		return false, true
 	}
 	if t.State.GoalProbeFixes >= goalProbeFixMax {
@@ -51,6 +51,14 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 	if err != nil {
 		r.fail(rs, "goal", err.Error())
 		return false, false
+	}
+	// verify.command đầy đủ: lệnh thu hẹp của runner khác (vitest không typecheck, script) có thể bỏ qua đúng bước bắt lỗi của tệp test (`tsc -b`).
+	// Riêng khi bgraph thu hẹp được thành `go test` (goalCommand, mang cờ build của verify.command) thì dùng lệnh đó: `go test` biên dịch tệp test
+	// nên lỗi kiểu/cú pháp vẫn lộ ra, và luồng gọn không phải chạy cả bộ. Cùng lệnh, cùng cây thì cổng mốc dùng lại kết quả (rs.goalPre).
+	cmd := strings.TrimSpace(t.Ticket.Verify.Command)
+	if ran, narrow := r.goalCommand(t, root); narrow != nil && len(narrow.Commands) > 0 &&
+		!slices.ContainsFunc(narrow.Commands, func(c affected.Command) bool { return c.Runner != "go" }) {
+		cmd = ran
 	}
 	log := t.LogPath(fmt.Sprintf("probe-check-%d.log", t.State.GoalProbeFixes+1))
 	res, ok := r.runGateShell(ctx, rs, root, cmd, log, "probe-check")

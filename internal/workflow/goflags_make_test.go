@@ -75,6 +75,40 @@ func TestInferGoFlags(t *testing.T) {
 	}
 }
 
+// Script sh đọc được: duyệt từng dòng thay vì coi là lệnh giấu cờ (verify.command dạng `sh <script>` không bị nới ra cả bộ khi script không
+// gọi go test; gọi go test thì lấy đúng cờ của nó).
+func TestInferGoFlagsReadsShellScript(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("rec.sh", "#!/bin/sh\n# ghi lần chạy\necho \"$1\" >> rec.log\nexit 0\n")
+	write("ci.sh", "#!/bin/sh\r\nset -e\r\ngo vet ./...\r\ngo test -tags slow ./...\r\n")
+	write("hide.sh", "GOTEST=\"go test -race\"\n$GOTEST ./...\n")
+	abs := filepath.ToSlash(filepath.Join(root, "rec.sh"))
+	cases := []struct {
+		name, cmd string
+		ok        bool
+		sets      [][]string
+	}{
+		{"sh <script> không gọi go test", "sh rec.sh full", true, nil},
+		{"đường dẫn tuyệt đối", "sh " + abs + " full", true, nil},
+		{"script gọi go test có tag (CRLF)", "./ci.sh", true, [][]string{{"-tags=slow"}}},
+		{"script giấu go test sau biến", "bash hide.sh", false, nil},
+		{"script không tồn tại", "sh missing.sh", false, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			gi := inferGoFlags(c.cmd, root)
+			if gi.ok != c.ok || (c.ok && !slices.EqualFunc(gi.sets, c.sets, func(a, b []string) bool { return slices.Equal(a, b) })) {
+				t.Fatalf("= %+v; muốn ok %v sets %v", gi, c.ok, c.sets)
+			}
+		})
+	}
+}
+
 func goOnlySel() affected.Selection {
 	return affected.Selection{Scope: affected.TierGraph, Source: "bgraph", Commands: []affected.Command{
 		{Runner: "go", Argv: []string{"go", "test", "./balance", "./tools/balancesim"}},
