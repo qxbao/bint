@@ -13,9 +13,9 @@ import (
 )
 
 // Đường nhanh của b-do (task.Classification.Fast): tác vụ đi qua đúng một phiên b-feat (không b-req), cổng kiểm chứng của Bint, rồi
-// đúng một vòng b-review. Review còn phát hiện nghiêm trọng thì một vòng sửa nối tiếp phiên b-feat (armReviewFix), kiểm chứng rồi
-// finalize, không review lại. Đường nhanh là lựa chọn CÓ CHỦ ĐÍCH của người dùng (cờ --fast, skill /b-do-fast); Bint chỉ tự chọn nó
-// từ câu chữ khi người dùng bật workflow.fast_path (mặc định tắt). Việc rủi ro cao hoặc có cờ chỉ định khác đi đường đầy đủ.
+// đúng một vòng b-review. Review còn phát hiện nghiêm trọng thì một vòng sửa nối tiếp phiên b-feat (armReviewFix), kiểm chứng, một lượt
+// review xác nhận hẹp chỉ trên các phát hiện đó (recheckBlock: đã sửa/chưa sửa, hồi quy mới) rồi finalize; không mở vòng sửa thứ hai.
+// Đường nhanh là lựa chọn CÓ CHỦ ĐÍCH của người dùng (cờ --fast, skill /b-do-fast); Bint chỉ tự chọn nó từ câu chữ khi người dùng bật workflow.fast_path (mặc định tắt). Việc rủi ro cao hoặc có cờ chỉ định khác đi đường đầy đủ.
 
 // checkFastFlag kiểm --fast: chỉ b-do gốc, không đi cùng --plan/--no-plan/--depth. Dùng chung cho lập phiếu và `--task` trên phiếu created.
 func checkFastFlag(fast bool, workflowName string, builtin bool, plan *bool, depth string) error {
@@ -87,9 +87,12 @@ func (r *Runner) fastFix(ctx context.Context, rs *runState, fix string, last *ta
 	if len(blocking) == 0 {
 		why = "review sạch nhưng kiểm chứng cuối không qua"
 	}
-	mode := "đường nhanh: một vòng sửa rồi finalize, không review lại"
+	mode := "đường nhanh: một vòng sửa, review xác nhận hẹp rồi finalize"
 	if task.IsBPrime(rs.t) {
-		mode = "luồng B′: một lượt review, một vòng sửa có trần rồi finalize, không review lại"
+		mode = "luồng B′: một lượt review, một vòng sửa có trần, review xác nhận hẹp rồi finalize"
+	}
+	if len(blocking) == 0 {
+		mode = strings.Replace(mode, ", review xác nhận hẹp", "", 1) // vòng sửa chỉ vì kiểm chứng đỏ: kiểm chứng là cổng, không review lại
 	}
 	if err := r.transition(rs, task.StatusInProgress, fmt.Sprintf("sửa theo review vòng %d (%s; %s)", last.Round, why, mode)); err != nil {
 		r.fail(rs, fix, err.Error())
@@ -98,7 +101,111 @@ func (r *Runner) fastFix(ctx context.Context, rs *runState, fix string, last *ta
 	return true
 }
 
-// fastFixNote là ghi chú ở finalize sau vòng sửa duy nhất của đường nhanh: nêu phát hiện đã sửa nhưng chưa được review lại.
+// recheckRequired trả các phát hiện nghiêm trọng mà vòng review kế tiếp phải kết luận (checks) vì đó là vòng review xác nhận: đường nhanh/B′
+// đã chạy xong vòng sửa duy nhất (FastFixed, FixedReviewRound) theo vòng review mới nhất, vòng đó có phát hiện nghiêm trọng và chưa có vòng
+// xác nhận nào sau nó. nil = không phải vòng xác nhận.
+func recheckRequired(t *task.Task) []task.Finding {
+	if !t.State.FastFixed {
+		return nil
+	}
+	rev, err := t.LoadReview()
+	if err != nil {
+		return nil
+	}
+	last := rev.Last()
+	if last == nil || last.Recheck || t.State.FixedReviewRound < last.Round {
+		return nil
+	}
+	return last.Blocking()
+}
+
+// recheckPending: vòng review kế tiếp là vòng xác nhận (recheckRequired khác rỗng).
+func recheckPending(t *task.Task) bool { return len(recheckRequired(t)) > 0 }
+
+// recheckBlock là đề bài riêng của vòng review xác nhận: thay cho nhiệm vụ review đầy đủ (kế hoạch, kiểm tra mục tiêu, bỏ sót bề mặt),
+// chỉ kiểm từng phát hiện nghiêm trọng đã qua vòng sửa và hồi quy do chính vòng sửa gây ra, nên rẻ hơn một vòng review đầy đủ.
+func recheckBlock(t *task.Task, req []task.Finding) string {
+	var b strings.Builder
+	round := 0
+	if rev, err := t.LoadReview(); err == nil && rev.Last() != nil {
+		round = rev.Last().Round
+	}
+	fmt.Fprintf(&b, "\nReview xác nhận (hẹp) sau vòng sửa duy nhất: KHÔNG review lại toàn bộ thay đổi. Chỉ làm hai việc:\n"+
+		"1. Với TỪNG phát hiện nghiêm trọng dưới đây của review vòng %d, đọc mã hiện tại và kết luận đã sửa hẳn hay chưa (sửa một phần, còn hở, "+
+		"hoặc chỉ che triệu chứng là CHƯA sửa). Ghi vào `checks` của lần gửi, mỗi phát hiện một mục: "+
+		"`{\"finding\": \"<id>\", \"fixed\": true|false, \"evidence\": \"tệp:dòng hoặc lệnh cho thấy đã sửa/chưa sửa\"}`. "+
+		"Bint từ chối lần gửi thiếu kết luận cho phát hiện nào. Phát hiện chưa sửa Bint tự mang sang vòng này; đừng ghi lại chúng trong `findings`.\n"+
+		"2. Tìm hồi quy MỚI do chính vòng sửa gây ra (mã vòng sửa vừa đổi làm hỏng hành vi khác): ghi trong `findings` theo luật thường "+
+		"(high/critical phải có `repro`). Không ghi lại góp ý cũ hay phát hiện không chặn của vòng trước.\n", round)
+	b.WriteString("Phát hiện cần kết luận:\n")
+	for _, f := range req {
+		loc := f.Path
+		if f.Lines != "" {
+			loc += ":" + f.Lines
+		}
+		fmt.Fprintf(&b, "- [%s] %s/%s %s — %s — %s", f.ID, f.Kind, f.Severity, f.Title, loc, strings.ReplaceAll(strings.TrimSpace(f.Evidence), "\n", " "))
+		if f.Repro != "" {
+			b.WriteString(" — Tái hiện: " + f.Repro)
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "Gửi bằng `bint task review %s -` (JSON hoặc YAML: summary, findings, checks). Kết quả: còn phát hiện nghiêm trọng (chưa sửa "+
+		"hoặc hồi quy mới) thì tác vụ dừng chờ người quyết; không còn thì Bint hoàn tất.\n", t.State.ID)
+	return b.String()
+}
+
+// recheckDecision áp quyết định sau vòng review xác nhận (đường nhanh/B′ đã dùng vòng sửa duy nhất): không còn phát hiện nghiêm trọng (kể cả
+// phát hiện chưa sửa được mang sang) và kiểm chứng không đỏ thì finalize; ngược lại dừng với ba lựa chọn (--accept / --fix-round / huỷ),
+// không mở vòng sửa tự động nào nữa.
+func (r *Runner) recheckDecision(ctx context.Context, rs *runState, rv flow.Step, last *task.ReviewRound) bool {
+	label := "đường nhanh"
+	if task.IsBPrime(rs.t) {
+		label = "luồng B′"
+	}
+	var fixed, carried, fresh []string
+	for _, c := range last.Checks {
+		if c.IsFixed() {
+			fixed = append(fixed, c.Finding)
+		}
+	}
+	for _, f := range last.Blocking() {
+		if f.Carries != "" {
+			carried = append(carried, f.Carries+"→"+f.ID)
+		} else {
+			fresh = append(fresh, f.ID)
+		}
+	}
+	red := redVerification(rs.t)
+	if len(carried) == 0 && len(fresh) == 0 && red == nil {
+		rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("%s: review xác nhận (vòng %d) sau vòng sửa duy nhất kết luận đã sửa: %s; không có hồi quy nghiêm trọng mới",
+			label, last.Round, cmpStr(strings.Join(fixed, ", "), "(không có)")))
+		return r.finalize(ctx, rs)
+	}
+	head := fmt.Sprintf("%s: review xác nhận (vòng %d) sau vòng sửa duy nhất còn %d phát hiện nghiêm trọng", label, last.Round, len(carried)+len(fresh))
+	var parts []string
+	if len(carried) > 0 {
+		parts = append(parts, "chưa sửa: "+strings.Join(carried, ", "))
+	}
+	if len(fresh) > 0 {
+		parts = append(parts, "hồi quy mới: "+strings.Join(fresh, ", "))
+	}
+	if len(fixed) > 0 {
+		parts = append(parts, "đã sửa: "+strings.Join(fixed, ", "))
+	}
+	if len(parts) > 0 {
+		head += " (" + strings.Join(parts, "; ") + ")"
+	}
+	head += "."
+	if red != nil {
+		head += fmt.Sprintf(" Kiểm chứng cuối cũng không qua (`%s`, mã thoát %d, log %s).", red.Command, red.ExitCode, cmpStr(red.Log, "(không có)"))
+	}
+	r.armReviewFix(ctx, rs, rs.reviewFixStep(rv), false) // --fix-round sau này nối tiếp được phiên b-feat
+	r.blockExhausted(rs, head)
+	return false
+}
+
+// fastFixNote là ghi chú ở finalize sau vòng sửa duy nhất của đường nhanh khi không có vòng review xác nhận (vòng sửa chỉ vì kiểm chứng
+// đỏ, hoặc phiếu cũ): nêu phát hiện đã sửa nhưng chưa được review lại.
 func fastFixNote(t *task.Task) string {
 	rev, err := t.LoadReview()
 	if err != nil {

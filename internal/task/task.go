@@ -571,6 +571,9 @@ type State struct {
 	// Vòng review mới hơn mà chưa áp là review chạy riêng bằng tiến trình (`bint run b-review --task`): driver
 	// session áp nó ở `bint run next` thay vì review lặp.
 	ReviewDecided int `json:"review_decided,omitempty"`
+	// FixedReviewRound là vòng review cao nhất mà vòng sửa theo nó (b-feat sau quyết định review) đã chạy xong: phát hiện nghiêm trọng
+	// của các vòng tới đây chưa được review kết luận thì mang trạng thái fixed-unverified (FindingStatuses).
+	FixedReviewRound int `json:"fixed_review_round,omitempty"`
 	// HeldStep là bước chỉ đọc (plan/review) đã kết thúc bình thường nhưng cây làm việc đổi trong lúc nó chạy: tác vụ
 	// blocked để người xem, kết quả của bước (artifact b-req, vòng review) được giữ. Resume đi tiếp bằng cổng sau bước
 	// của chính bước này (không chạy lại agent), tương tự AwaitingCheck của bước implement. nil = không có.

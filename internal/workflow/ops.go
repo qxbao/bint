@@ -1124,6 +1124,19 @@ func (e *Env) SubmitReview(ref string, data []byte) (*task.Task, task.ReviewRoun
 	}
 	var round task.ReviewRound
 	t, err := e.Tasks.Update(ref, e.now(), func(t *task.Task) error {
+		// Kết luận đã sửa/chưa sửa cho phát hiện vòng trước (checks): bắt buộc ở vòng xác nhận sau vòng sửa duy nhất của đường nhanh/B′
+		// (recheckRequired); phát hiện chưa sửa được mang sang vòng này.
+		req := recheckRequired(t)
+		if len(sub.Checks) > 0 || len(req) > 0 {
+			rev, err := t.LoadReview()
+			if err != nil {
+				return err
+			}
+			if errs := rev.ResolveChecks(&sub, req); len(errs) > 0 {
+				return errors.New("dữ liệu review không hợp lệ:\n  - " + strings.Join(errs, "\n  - "))
+			}
+		}
+		sub.Recheck = len(req) > 0
 		r, err := t.AddRound(sub, e.actor(), e.RunID, e.at())
 		round = r
 		return err

@@ -176,6 +176,13 @@ func checkResumeFlags(t *task.Task, answer string, accept, fixRound bool, maxRou
 	if (accept || fixRound) && !(paused && st.ReviewExhausted) {
 		return fmt.Errorf("--accept/--fix-round chỉ dùng khi tác vụ %s đang chờ người sau khi hết vòng sửa review (bint task show %s)", st.ID, st.ID)
 	}
+	if paused && st.ReviewExhausted && !accept && !fixRound {
+		// Hết vòng sửa là quyết định của người (chấp nhận rủi ro còn lại hay trả thêm một vòng): kiểm chứng xanh lại sau khi sửa tay
+		// (`bint task verify`) không thay quyết định đó, nên resume không cờ không được đi thẳng tới hoàn tất.
+		return fmt.Errorf("tác vụ %s đang chờ người quyết định sau khi hết vòng sửa review: tiếp tục phải chọn `--accept` (chấp nhận kết quả hiện tại, "+
+			"vào bước hoàn tất) hoặc `--fix-round` (sửa thêm một vòng rồi review lại) — chỉ người dùng chạy được; kiểm chứng xanh lại sau đó "+
+			"(bint task verify) không thay quyết định này; không làm nữa thì `bint task cancel %s`", st.ID, st.ID)
+	}
 	if strings.TrimSpace(answer) == "" || (paused && st.AwaitingAnswer) {
 		return nil
 	}
@@ -587,6 +594,10 @@ func (r *Runner) reviewPrompt(ctx context.Context, rs *runState, b *strings.Buil
 		fmt.Fprintf(b, "\nPhạm vi review: thay đổi so với commit %s — xem bằng `bint task diff %s` (tác vụ lập trước khi Bint theo dõi tệp "+
 			"riêng của từng tác vụ nên lệnh này so với commit đó trên toàn cây).\n", base, id)
 	}
+	if req := recheckRequired(t); len(req) > 0 {
+		b.WriteString(recheckBlock(t, req)) // vòng xác nhận hẹp sau vòng sửa duy nhất (đường nhanh/B′): không review lại toàn bộ
+		return
+	}
 	if task.IsBPrime(t) {
 		b.WriteString(bprimeReviewBlock)
 		b.WriteString(r.bprimeReviewTail(t))
@@ -620,7 +631,9 @@ func (r *Runner) reviewPrompt(ctx context.Context, rs *runState, b *strings.Buil
 		b.WriteString(qaBlock(qa))
 	}
 	if last, round := previousBlocking(t); len(last) > 0 {
-		fmt.Fprintf(b, "\nPhát hiện nghiêm trọng của vòng review %d (b-feat đã được yêu cầu sửa) — kiểm lại chúng đã được xử lý chưa:\n", round)
+		fmt.Fprintf(b, "\nPhát hiện nghiêm trọng của vòng review %d (b-feat đã được yêu cầu sửa) — kiểm lại chúng đã được xử lý chưa và ghi kết luận "+
+			"vào `checks` của lần gửi (`{\"finding\": \"<id>\", \"fixed\": true|false, \"evidence\": \"tệp:dòng hoặc lệnh\"}`); phát hiện chưa sửa "+
+			"Bint tự mang sang vòng này, đừng ghi lại thành phát hiện mới:\n", round)
 		for _, f := range last {
 			loc := f.Path
 			if f.Lines != "" {

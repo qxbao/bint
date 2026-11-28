@@ -53,6 +53,7 @@ func newFindingsListCmd(stdio IO) *cobra.Command {
 					Path     string `json:"path,omitempty"`
 					Lines    string `json:"lines,omitempty"`
 					Outcome  string `json:"outcome"`
+					Status   string `json:"status"`
 					Commit   string `json:"commit,omitempty"`
 					Reason   string `json:"reason,omitempty"`
 					By       string `json:"by,omitempty"`
@@ -62,7 +63,7 @@ func newFindingsListCmd(stdio IO) *cobra.Command {
 				for _, v := range res.Findings {
 					f, oc := v.Finding, v.Outcome
 					rows = append(rows, row{f.ID, v.TaskID, v.Round, f.Kind, f.Severity, f.Title, f.Path, f.Lines,
-						oc.Outcome, oc.Commit, oc.Reason, oc.By, oc.At})
+						oc.Outcome, v.Status, oc.Commit, oc.Reason, oc.By, oc.At})
 				}
 				return writeJSON(stdio.Out, map[string]any{"findings": rows})
 			}
@@ -97,6 +98,9 @@ func printFindingLine(stdio IO, v workflow.FindingView) {
 		fmt.Fprintf(stdio.Out, "  [commit %s]", shortSHA(v.Outcome.Commit))
 	case task.OutcomeRejected, task.OutcomeDeferred:
 		fmt.Fprintf(stdio.Out, "  [%s]", v.Outcome.Reason)
+	}
+	if v.Status != "" && v.Status != v.Outcome.Outcome {
+		fmt.Fprintf(stdio.Out, "  {%s}", v.Status) // trạng thái suy ra: fixed-unverified, verified-fixed, not-fixed...
 	}
 	fmt.Fprintln(stdio.Out)
 }

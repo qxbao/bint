@@ -98,6 +98,8 @@ type SessionAction struct {
 	// LastGreen, OpenFindings: như Result (chỉ khi tác vụ dừng blocked/failed).
 	LastGreen    *GreenInfo    `json:"last_green,omitempty"`
 	OpenFindings []OpenFinding `json:"open_findings,omitempty"`
+	// UnaddressedFindings: như Result (khi tác vụ done/blocked/failed).
+	UnaddressedFindings []OpenFinding `json:"unaddressed_findings,omitempty"`
 	// Result: kết quả bước vừa đóng (chỉ ở `complete`).
 	Result *StepResult `json:"result,omitempty"`
 }
@@ -250,6 +252,9 @@ func (r *Runner) stopAction(rs *runState) *SessionAction {
 	}
 	if st.Status == task.StatusBlocked || st.Status == task.StatusFailed {
 		a.LastGreen, a.OpenFindings = r.Env.GreenReport(context.Background(), rs.t)
+	}
+	if st.Status == task.StatusDone || st.Status == task.StatusBlocked || st.Status == task.StatusFailed {
+		a.UnaddressedFindings = unaddressedFindings(rs.t)
 	}
 	return a
 }

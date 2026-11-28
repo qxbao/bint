@@ -150,6 +150,13 @@ findings:
 EOF
 ```
 
+**Kiểm lại phát hiện vòng trước (`checks`).** Đề bài nêu phát hiện nghiêm trọng của vòng trước đã qua vòng sửa thì ghi kết luận
+cho từng cái trong `checks` cùng lần gửi: `{"finding": "<id>", "fixed": true|false, "evidence": "tệp:dòng hoặc lệnh"}` (YAML:
+`checks:` rồi `- finding: <id>` / `fixed: false` / `evidence: …`). Sửa một phần, còn hở hay chỉ che triệu chứng là `fixed: false`.
+Phát hiện `fixed: false` Bint tự mang sang vòng này thành phát hiện mới cùng mức (trường `carries`), nên **đừng** ghi lại nó trong
+`findings`. Đề bài ghi **Review xác nhận** (sau vòng sửa duy nhất của đường nhanh/B′) thì `checks` bắt buộc cho mọi phát hiện được
+nêu (thiếu thì `bint task review` từ chối) và chỉ tìm thêm hồi quy mới do vòng sửa gây ra, không review lại toàn bộ.
+
 **Điều kiện dừng.** Từ vòng 2, số phát hiện `critical`/`high` **không giảm** so với vòng trước thì Bint tự dừng vòng sửa và giao
 người dùng (lối "hết vòng sửa"); bạn chỉ cần xếp mức đúng, đừng hạ mức để cho qua. Trong `summary` mở đầu bằng
 `KHÔNG HỘI TỤ: <n> nghiêm trọng (vòng trước <m>)` và nói phần lớn là lỗi mới trong mã vừa sửa hay lỗi cũ chưa xử lý.

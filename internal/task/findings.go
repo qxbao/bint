@@ -121,3 +121,60 @@ func (s Store) LoadFinding(id string) (*Task, *Finding, *ReviewRound, error) {
 	}
 	return t, f, round, nil
 }
+
+// Trạng thái của phát hiện (FindingStatuses): suy từ kết cục đã ghi, kết luận kiểm lại của các vòng review sau và việc vòng sửa đã chạy.
+// Khác kết cục (Outcome, do người/agent đặt bằng `bint findings set`): trạng thái cho người đọc kết quả biết phát hiện nào thật sự còn mở.
+const (
+	// StatusOpen: chưa ai xử lý (phát hiện không chặn không được gửi cho vòng sửa nào) hoặc mới ghi ở vòng mới nhất.
+	StatusOpen = "open"
+	// StatusFixedUnverified: phát hiện nghiêm trọng đã qua một vòng sửa nhưng chưa có review nào kết luận đã sửa.
+	StatusFixedUnverified = "fixed-unverified"
+	// StatusVerifiedFixed: review vòng sau kết luận đã sửa (checks, fixed: true).
+	StatusVerifiedFixed = "verified-fixed"
+	// StatusNotFixed: review vòng sau kết luận chưa sửa (checks, fixed: false); phát hiện được mang sang vòng đó (Carries).
+	StatusNotFixed = "not-fixed"
+	// StatusFixed: kết cục fixed (kèm commit) do `bint findings set`.
+	StatusFixed = "fixed"
+	// StatusWontfix: kết cục rejected.
+	StatusWontfix = "wontfix"
+	// StatusDeferred: kết cục deferred.
+	StatusDeferred = "deferred"
+)
+
+// FindingStatuses tính trạng thái của mọi phát hiện trong rev. fixedThrough là vòng review cao nhất mà vòng sửa theo nó đã chạy xong
+// (State.FixedReviewRound). Thứ tự ưu tiên: kết cục đã ghi (fixed/rejected/deferred) → kết luận kiểm lại mới nhất ở vòng sau → phát
+// hiện nghiêm trọng của vòng đã qua vòng sửa (fixed-unverified) → open.
+func FindingStatuses(rev *Review, out Outcomes, fixedThrough int) map[string]string {
+	st := map[string]string{}
+	if rev == nil {
+		return st
+	}
+	checked := map[string]bool{} // kết luận mới nhất (vòng sau ghi đè vòng trước)
+	for _, r := range rev.Rounds {
+		for _, c := range r.Checks {
+			checked[strings.ToLower(c.Finding)] = c.IsFixed()
+		}
+	}
+	for _, r := range rev.Rounds {
+		for _, f := range r.Findings {
+			s := StatusOpen
+			fixed, hasCheck := checked[strings.ToLower(f.ID)]
+			switch o := out.Effective(f.ID).Outcome; {
+			case o == OutcomeFixed:
+				s = StatusFixed
+			case o == OutcomeRejected:
+				s = StatusWontfix
+			case o == OutcomeDeferred:
+				s = StatusDeferred
+			case hasCheck && fixed:
+				s = StatusVerifiedFixed
+			case hasCheck:
+				s = StatusNotFixed
+			case f.Blocking() && fixedThrough >= r.Round:
+				s = StatusFixedUnverified
+			}
+			st[f.ID] = s
+		}
+	}
+	return st
+}

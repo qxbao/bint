@@ -11,7 +11,7 @@ import (
 )
 
 // Đường nhanh của b-do (GĐ1 nhóm 1): yêu cầu ngắn mơ hồ rủi ro thấp bỏ b-req, b-feat một phiên, cổng kiểm chứng, đúng một
-// vòng b-review; còn phát hiện nghiêm trọng thì một vòng sửa rồi finalize không review lại.
+// vòng b-review; còn phát hiện nghiêm trọng thì một vòng sửa, một lượt review xác nhận hẹp (recheck_test.go) rồi finalize.
 
 const fastReq = "Làm cho nó gọn gàng hơn một chút"
 
@@ -31,15 +31,15 @@ func TestFastPathProcessCleanReviewIsDoneAfterOneReview(t *testing.T) {
 	}
 }
 
-func TestFastPathProcessOneFixRoundThenFinalizeWithoutReReview(t *testing.T) {
+func TestFastPathProcessOneFixRoundThenRecheckThenFinalize(t *testing.T) {
 	h := newHarness(t)
-	h.behave = h.reviewCounts(2, 0) // nếu review lại, vòng 2 sẽ sạch: không được chạy
+	h.behave = h.reviewCounts(2, 0) // vòng 2 là review xác nhận: kết luận cả hai đã sửa, không hồi quy mới
 	res, err := h.runner().Run(context.Background(), RunOptions{Workflow: StepDo, Request: fastReq, Fast: true})
-	if err != nil || res.Status != task.StatusDone || strings.Join(h.calls, ",") != "b-feat,b-review,b-feat" {
-		t.Fatalf("phải b-feat → b-review → b-feat (sửa) → done, không review lại: %+v %v calls=%v", res, err, h.calls)
+	if err != nil || res.Status != task.StatusDone || strings.Join(h.calls, ",") != "b-feat,b-review,b-feat,b-review" {
+		t.Fatalf("phải b-feat → b-review → b-feat (sửa) → b-review xác nhận → done: %+v %v calls=%v", res, err, h.calls)
 	}
 	notes := strings.Join(res.Notes, "\n")
-	for _, want := range []string{"đường nhanh", "đã qua một vòng sửa nhưng chưa được review lại", loadTask(t, h, res.TaskID).State.ID + ".1"} {
+	for _, want := range []string{"đường nhanh", "review xác nhận (vòng 2)", loadTask(t, h, res.TaskID).State.ID + ".1"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes thiếu %q:\n%s", want, notes)
 		}
@@ -77,7 +77,7 @@ func TestFastPathSessionDriver(t *testing.T) {
 		steps  string
 	}{
 		{"sạch", []int{0}, "b-feat,b-review"},
-		{"một vòng sửa", []int{2, 0}, "b-feat,b-review,b-feat"},
+		{"một vòng sửa", []int{2, 0}, "b-feat,b-review,b-feat,b-review"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHarness(t)

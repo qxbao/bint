@@ -92,6 +92,9 @@ type OpenFinding struct {
 	Title    string `json:"title"`
 	Path     string `json:"path,omitempty"`
 	Round    int    `json:"round"`
+	// Status: trạng thái suy ra của phát hiện (task.FindingStatuses) — open (chưa ai xử lý) hay fixed-unverified (đã qua vòng sửa,
+	// chưa review lại); thêm sau, các trường cũ giữ nguyên nghĩa.
+	Status string `json:"status"`
 }
 
 // GreenReport dựng điểm verify xanh cuối và các phát hiện còn mở của vòng review mới nhất. Chỉ đọc (không đụng cây làm việc,
@@ -146,10 +149,47 @@ func openFindings(t *task.Task) []OpenFinding {
 		if v.Round != last || (v.Outcome.Outcome != "" && v.Outcome.Outcome != task.OutcomeOpen) {
 			continue
 		}
-		f := v.Finding
-		out = append(out, OpenFinding{ID: f.ID, Kind: f.Kind, Severity: f.Severity, Title: f.Title, Path: f.Path, Round: v.Round})
+		out = append(out, openFinding(v))
 	}
 	return out
+}
+
+func openFinding(v FindingView) OpenFinding {
+	f := v.Finding
+	return OpenFinding{ID: f.ID, Kind: f.Kind, Severity: f.Severity, Title: f.Title, Path: f.Path, Round: v.Round, Status: v.Status}
+}
+
+// unaddressedFindings là các phát hiện KHÔNG chặn mức medium trở lên (medium, hoặc high/critical bị hạ mức hay là suggestion) mà chưa
+// ai xử lý (trạng thái open) ở mọi vòng review: vòng sửa tự động chỉ nhắm phát hiện nghiêm trọng nên chúng đi thẳng tới hoàn tất nếu
+// không nêu rõ. nil khi không có.
+func unaddressedFindings(t *task.Task) []OpenFinding {
+	views, err := ViewFindings(t)
+	if err != nil {
+		return nil
+	}
+	var out []OpenFinding
+	for _, v := range views {
+		f := v.Finding
+		if v.Status != task.StatusOpen || f.Blocking() || !slices.Contains([]string{"critical", "high", "medium"}, f.Severity) {
+			continue
+		}
+		out = append(out, openFinding(v))
+	}
+	return out
+}
+
+// unaddressedNote là ghi chú lúc hoàn tất liệt kê unaddressedFindings (rỗng khi không có).
+func unaddressedNote(t *task.Task) string {
+	fs := unaddressedFindings(t)
+	if len(fs) == 0 {
+		return ""
+	}
+	items := make([]string, len(fs))
+	for i, f := range fs {
+		items[i] = fmt.Sprintf("%s [%s/%s] %s", f.ID, f.Kind, f.Severity, truncate(f.Title, 120))
+	}
+	return fmt.Sprintf("%d phát hiện không chặn mức medium trở lên chưa được vòng sửa nào xử lý, vẫn open khi hoàn tất: %s — xem lại; "+
+		"lập phiếu sửa từ phát hiện, hoặc ghi kết cục rejected/deferred nếu không sửa", len(fs), strings.Join(items, "; "))
 }
 
 // attachGreen gắn điểm xanh và phát hiện còn mở vào kết quả khi tác vụ dừng chờ người hoặc hỏng/bị ngắt.
@@ -157,6 +197,10 @@ func (r *Runner) attachGreen(rs *runState) {
 	switch rs.t.State.Status {
 	case task.StatusBlocked, task.StatusInterrupted, task.StatusFailed:
 		rs.res.LastGreen, rs.res.OpenFindings = r.Env.GreenReport(context.Background(), rs.t)
+	}
+	switch rs.t.State.Status {
+	case task.StatusDone, task.StatusBlocked, task.StatusInterrupted, task.StatusFailed:
+		rs.res.UnaddressedFindings = unaddressedFindings(rs.t)
 	}
 }
 

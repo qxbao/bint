@@ -22,9 +22,27 @@ func (h *harness) reviewCounts(counts ...int) func(context.Context, string, *Env
 		for i := range fs {
 			fs[i] = fmt.Sprintf(`{"kind":"bug","severity":"high","title":"sai %d","path":"app.txt","lines":"1","evidence":"v2 sai","repro":"app.txt:1"}`, i+1)
 		}
-		_, _, err := e.SubmitReview(id, []byte(`{"summary":"x","findings":[`+strings.Join(fs, ",")+`]}`))
+		_, _, err := e.SubmitReview(id, []byte(`{"summary":"x","findings":[`+strings.Join(fs, ",")+`]`+allFixedChecks(e, id)+`}`))
 		return err
 	}
+}
+
+// allFixedChecks: vòng review xác nhận sau vòng sửa của đường nhanh/B′ bắt buộc có checks: kết luận mọi phát hiện nghiêm trọng đã sửa
+// (phần JSON `,"checks":[…]`; rỗng khi không phải vòng xác nhận).
+func allFixedChecks(e *Env, id string) string {
+	tk, err := e.Tasks.Load(id)
+	if err != nil {
+		return ""
+	}
+	req := recheckRequired(tk)
+	if len(req) == 0 {
+		return ""
+	}
+	cs := make([]string, len(req))
+	for i, f := range req {
+		cs[i] = fmt.Sprintf(`{"finding":%q,"fixed":true,"evidence":"app.txt:1"}`, f.ID)
+	}
+	return `,"checks":[` + strings.Join(cs, ",") + `]`
 }
 
 // D2: review không hội tụ thì b-do tự dừng ở nhánh ReviewExhausted, không đợi hết workflow.max_review_rounds.

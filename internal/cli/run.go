@@ -302,7 +302,10 @@ thì --answer phải đi cùng --fix-round (chỉ người dùng); lát đang gi
 
 Tác vụ dừng sau khi hết vòng sửa review (workflow.max_review_rounds là số vòng sửa tối đa) in ba lựa chọn: --accept chấp nhận kết
 quả như hiện tại (vào thẳng bước hoàn tất, bỏ qua phát hiện còn lại), --fix-round cho sửa thêm đúng một vòng (b-feat rồi b-review),
-hoặc bint task cancel. --accept và --fix-round chỉ người dùng chạy được (không phải phiên agent).
+hoặc bint task cancel. --accept và --fix-round chỉ người dùng chạy được (không phải phiên agent). Ở trạng thái này resume không cờ
+bị từ chối, kể cả khi kiểm chứng đã xanh lại sau đó (sửa tay rồi bint task verify): chấp nhận hay sửa thêm là quyết định của người.
+Đường nhanh/B′ sau vòng sửa duy nhất chạy một lượt review xác nhận hẹp (chỉ các phát hiện nghiêm trọng đã sửa và hồi quy mới); còn
+phát hiện nghiêm trọng thì cũng dừng với ba lựa chọn này.
 
 Luồng B′ (mặc định của b-do; workflow.variant: classic để quay về luồng cũ) có thước đo thăm dò đóng băng mà người cho là sai (b-feat đã dừng và hỏi): trả lời bằng --answer thì
 thước đo được giữ (người xác nhận); --drop-goal thôi đóng băng nó (chỉ người dùng, chỉ tác vụ B′).

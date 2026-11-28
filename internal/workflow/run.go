@@ -211,6 +211,8 @@ type Result struct {
 	// và phát hiện còn mở của vòng review mới nhất, để người quyết định giao hay quay về (bint task restore-green).
 	LastGreen    *GreenInfo    `json:"last_green,omitempty"`
 	OpenFindings []OpenFinding `json:"open_findings,omitempty"`
+	// UnaddressedFindings: phát hiện không chặn mức medium trở lên còn open (không vòng sửa nào nhắm tới) khi lượt dừng hay hoàn tất.
+	UnaddressedFindings []OpenFinding `json:"unaddressed_findings,omitempty"`
 	// Slices là các lát mỏng của kế hoạch lớn (slice.go) với trạng thái cuối lượt: đã chốt, đã bỏ (lý do, ref lấy lại), chưa làm.
 	Slices []task.Slice `json:"slices,omitempty"`
 }
@@ -934,7 +936,7 @@ func (rs *runState) pickStep() (step string, finalize bool) {
 			// Đã qua review và cổng done ở worktree, chỉ còn đưa về (xung đột/lỗi lần trước): không review lại.
 			return "", true
 		}
-		if rs.opts.NoReview || !hasReview || rs.t.State.FastFixed {
+		if rs.opts.NoReview || !hasReview || (rs.t.State.FastFixed && !recheckPending(rs.t)) {
 			return "", true
 		}
 		return rs.currentReview().ID, false
@@ -2186,6 +2188,7 @@ func (r *Runner) implementDone(ctx context.Context, rs *runState, step string, n
 	if nextImpl {
 		return true
 	}
+	r.markFixedRound(rs)
 	if err := r.transition(rs, task.StatusInReview, step+" xong"); err != nil {
 		r.fail(rs, step, err.Error())
 		return false
@@ -2197,8 +2200,10 @@ func (r *Runner) implementDone(ctx context.Context, rs *runState, step string, n
 		return r.finalize(ctx, rs)
 	}
 	if rs.t.State.FastFixed {
-		// Đường nhanh: vòng sửa duy nhất đã chạy xong; kiểm chứng ở trên là cổng. Finalize không review lại.
-		if n := fastFixNote(rs.t); n != "" {
+		// Đường nhanh: vòng sửa duy nhất đã chạy xong; kiểm chứng ở trên là cổng. Vòng sửa nhắm phát hiện nghiêm trọng thì (khi kiểm chứng
+		// xanh) một lượt review xác nhận hẹp kiểm lại chúng rồi mới finalize (recheckDecision); vòng sửa chỉ vì kiểm chứng đỏ thì finalize.
+		recheck := recheckPending(rs.t)
+		if n := fastFixNote(rs.t); n != "" && !recheck {
 			rs.res.Notes = append(rs.res.Notes, n)
 		}
 		if v := redVerification(rs.t); v != nil {
@@ -2207,9 +2212,27 @@ func (r *Runner) implementDone(ctx context.Context, rs *runState, step string, n
 				v.Command, v.ExitCode, cmpStr(v.Log, "(không có)")))
 			return false
 		}
+		if recheck {
+			return true // pickStep chọn bước review (vòng xác nhận)
+		}
 		return r.finalize(ctx, rs)
 	}
 	return true
+}
+
+// markFixedRound ghi State.FixedReviewRound khi bước implement cuối xong sau một quyết định review (vòng sửa): phát hiện nghiêm trọng
+// của vòng đó trở thành fixed-unverified cho tới khi một vòng review kết luận (checks).
+func (r *Runner) markFixedRound(rs *runState) {
+	d := rs.t.State.ReviewDecided
+	if d <= rs.t.State.FixedReviewRound {
+		return
+	}
+	if t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
+		t.State.FixedReviewRound = max(t.State.FixedReviewRound, d)
+		return nil
+	}); err == nil {
+		rs.t = t
+	}
 }
 
 // preflightRepro chặn trước bước implement có expect: fail khi cổng đỏ không thể chạy: phiếu thiếu verify.command, hoặc
@@ -2323,6 +2346,9 @@ func (r *Runner) reviewDecision(ctx context.Context, rs *runState, last *task.Re
 	}); err == nil {
 		rs.t = t
 	}
+	if last.Recheck && rs.t.State.FastFixed {
+		return r.recheckDecision(ctx, rs, rv, last) // vòng xác nhận sau vòng sửa duy nhất của đường nhanh/B′: không mở vòng sửa nào nữa
+	}
 	red := redVerification(rs.t)
 	if len(blocking) == 0 {
 		if next, ok := rs.nextReview(rv.ID); ok { // flow có nhiều bước review: sạch thì sang bước review kế tiếp
@@ -2402,7 +2428,8 @@ func (r *Runner) blockExhausted(rs *runState, head string) {
 		rs.t = t
 	}
 	id := rs.t.State.ID
-	r.block(rs, fmt.Sprintf("%s Xem %s rồi chọn một: chấp nhận kết quả như hiện tại `%s`; cho sửa thêm một vòng `%s`; huỷ `bint task cancel %s`",
+	r.block(rs, fmt.Sprintf("%s Xem %s rồi chọn một: chấp nhận kết quả như hiện tại `%s`; cho sửa thêm một vòng `%s`; huỷ `bint task cancel %s`. "+
+		"Đây là quyết định của người dùng: resume không cờ bị từ chối, kể cả khi kiểm chứng đã xanh lại sau đó",
 		head, filepath.Join(filepath.Dir(rs.t.ArtifactPath("plan")), task.ReviewMD),
 		r.resumeWith(rs, "--accept"), r.resumeWith(rs, "--fix-round"), id))
 }
@@ -2789,6 +2816,9 @@ func (r *Runner) finalize(ctx context.Context, rs *runState) bool {
 	if err == nil {
 		r.logf("✓ Hoàn thành")
 		if n := phaseNote(rs.t, true); n != "" {
+			rs.res.Notes = append(rs.res.Notes, n)
+		}
+		if n := unaddressedNote(rs.t); n != "" {
 			rs.res.Notes = append(rs.res.Notes, n)
 		}
 		return false

@@ -34,19 +34,19 @@ skills:
     variants:
       agents: f2b29ca509e142d6
   b-do:
-    sha256: daea76a0e66bd95f
+    sha256: e5a8df6b977e9348
     published:
       - .agents/skills/b-do/SKILL.md
       - .claude/skills/b-do/SKILL.md
     variants:
-      agents: f92645c3f625beda
+      agents: 97a1748b6f7c0090
   b-do-fast:
-    sha256: 10e767abfefbb9c5
+    sha256: c3906ef646dfbf40
     published:
       - .agents/skills/b-do-fast/SKILL.md
       - .claude/skills/b-do-fast/SKILL.md
     variants:
-      agents: 14fe9940baf73088
+      agents: 229bd7ee93ead08c
   b-feat:
     sha256: 5085719fb473bd4a
     published:
@@ -97,12 +97,12 @@ skills:
     variants:
       agents: 8e083b47bdece0d5
   b-review:
-    sha256: f7a3b319c0ce6833
+    sha256: 39e289c0958604cf
     published:
       - .agents/skills/b-review/SKILL.md
       - .claude/skills/b-review/SKILL.md
     variants:
-      agents: 0934050f9536f28e
+      agents: 5ae4eb37d9f992c7
   codebase-design:
     sha256: 3efc292928566169
     published:

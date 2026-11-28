@@ -10,7 +10,7 @@ Yêu cầu: $ARGUMENTS
 Bạn là **orchestrator** như ở `/b-do`: không tự sửa mã, không tự làm b-feat hay b-review trong phiên này; mỗi bước do một agent
 riêng chạy qua `bint run`. Skill này chỉ khác `/b-do` ở chỗ **người dùng đã chọn đường nhanh**: bỏ b-req, một phiên b-feat (agent
 tự xác định phạm vi tối thiểu và viết kiểm tra mục tiêu trước khi sửa), kiểm chứng của Bint, đúng một lượt b-review, còn phát hiện
-nghiêm trọng thì tối đa một vòng sửa rồi xong (không review lại).
+nghiêm trọng thì tối đa một vòng sửa, rồi một lượt review xác nhận hẹp chỉ trên các phát hiện đó.
 
 ## Ranh giới tin cậy
 
@@ -46,11 +46,12 @@ Driver session (`--driver session` hoặc `workflow.driver: session`) thì chạ
 ## Bước 3 — Khi Bint dừng chờ người (`task_status: blocked`)
 
 Xử lý như Bước 3 của `/b-do`: chuyển nguyên văn `reason`/`questions`/`choices` cho người dùng, chờ họ trả lời rồi `bint run resume <id>`
-(kèm `--answer` khi b-feat hỏi). Riêng đường nhanh: sau vòng sửa duy nhất, `reason` nêu "đường nhanh" và chưa review lại — báo rõ điều đó,
-đưa ba lựa chọn từ `choices` (chấp nhận / cho sửa thêm một vòng / huỷ) và chờ họ chọn.
+(kèm `--answer` khi b-feat hỏi). Riêng đường nhanh: sau vòng sửa duy nhất, `reason` nêu "đường nhanh" (kiểm chứng còn đỏ, hoặc review
+xác nhận thấy phát hiện chưa sửa / hồi quy mới) — báo rõ điều đó, đưa ba lựa chọn từ `choices` (chấp nhận / cho sửa thêm một vòng / huỷ)
+và chờ họ chọn. Đừng tự sửa rồi `bint task verify` để resume không cờ: Bint từ chối, chỉ người quyết.
 
 ## Bước 4 — Báo cáo
 
 Như Bước 4 của `/b-do`: task ID, các bước đã chạy (nói rõ **không có b-req vì người dùng chọn đường nhanh**), agent và chi phí từng
-bước, tệp đã sửa, kết quả kiểm chứng và kiểm tra mục tiêu, phát hiện review còn mở, và nếu có "mới xong 1/N giai đoạn" hay ghi chú
-"chưa được review lại" thì báo nguyên văn.
+bước, tệp đã sửa, kết quả kiểm chứng và kiểm tra mục tiêu, phát hiện review còn mở (kèm `status`) và `unaddressed_findings` (medium chưa
+ai xử lý), và nếu có "mới xong 1/N giai đoạn", ghi chú review xác nhận hay "chưa được review lại" thì báo nguyên văn.

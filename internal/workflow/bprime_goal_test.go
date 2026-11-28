@@ -227,9 +227,9 @@ func TestBPrimeGoalReviewGoal(t *testing.T) {
 		if !slices.Contains(deny, tk.ArtifactPath("plan")) || !slices.Contains(deny, tk.ArtifactPath("tasks")) || slices.Contains(deny, tk.Dir) {
 			t.Errorf("(L2×N4) rào đọc review phải cấm plan.md và tasks.md (không cấm cả thư mục): %v", deny)
 		}
-		// N5: lõi (b-goal chạy song song nên thứ tự b-feat/b-goal không xác định), mở rộng, một lượt review, một vòng sửa rồi finalize;
-		// vòng sửa có trần min(timeout, slice).
-		if got := strings.Join(h.calls, ","); got != "b-req,b-goal,b-feat,b-feat,b-review,b-feat" && got != "b-req,b-feat,b-goal,b-feat,b-review,b-feat" {
+		// N5: lõi (b-goal chạy song song nên thứ tự b-feat/b-goal không xác định), mở rộng, một lượt review, một vòng sửa, một lượt review
+		// xác nhận hẹp rồi finalize; vòng sửa có trần min(timeout, slice).
+		if got := strings.Join(h.calls, ","); got != "b-req,b-goal,b-feat,b-feat,b-review,b-feat,b-review" && got != "b-req,b-feat,b-goal,b-feat,b-review,b-feat,b-review" {
 			t.Errorf("(L2×N5) bước đã chạy: %s", got)
 		}
 		if res.Status != task.StatusDone {

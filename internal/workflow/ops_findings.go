@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,6 +28,8 @@ type FindingView struct {
 	Outcome task.OutcomeRecord
 	// History là mọi lần đặt kết cục (rỗng = chưa từng đặt, kết cục mặc định open).
 	History []task.OutcomeRecord
+	// Status là trạng thái suy ra (task.FindingStatuses): open | fixed-unverified | verified-fixed | not-fixed | fixed | wontfix | deferred.
+	Status string
 }
 
 // ViewFindings nạp mọi phát hiện của một tác vụ kèm kết cục. Hỏng review.json/findings.json trả lỗi.
@@ -39,11 +42,12 @@ func ViewFindings(t *task.Task) ([]FindingView, error) {
 	if err != nil {
 		return nil, err
 	}
+	st := task.FindingStatuses(rev, out, t.State.FixedReviewRound)
 	var views []FindingView
 	for _, r := range rev.Rounds {
 		for _, f := range r.Findings {
 			views = append(views, FindingView{TaskID: t.State.ID, Round: r.Round, Finding: f,
-				Outcome: out.Effective(f.ID), History: out.History(f.ID)})
+				Outcome: out.Effective(f.ID), History: out.History(f.ID), Status: st[f.ID]})
 		}
 	}
 	return views, nil
@@ -59,8 +63,12 @@ func (e *Env) lookupFinding(id string) (*task.Task, FindingView, error) {
 	if err != nil {
 		return nil, FindingView{}, err
 	}
+	status := task.StatusOpen
+	if rev, err := t.LoadReview(); err == nil {
+		status = cmp.Or(task.FindingStatuses(rev, out, t.State.FixedReviewRound)[f.ID], status)
+	}
 	return t, FindingView{TaskID: t.State.ID, Round: round.Round, Finding: *f, Outcome: out.Effective(f.ID),
-		History: out.History(f.ID)}, nil
+		History: out.History(f.ID), Status: status}, nil
 }
 
 // SetFindingOutcome đặt kết cục cho một hoặc nhiều phát hiện (ghi chỉ-thêm vào findings.json của từng tác vụ).

@@ -370,7 +370,9 @@ bint task cancel <id>               # huỷ
 
 Driver session: `bint run next <id> --resume --accept|--fix-round`. `--accept` và `--fix-round` chỉ **người** dùng được
 (`ErrAgentForbidden` trong phiên agent) và chỉ hợp lệ khi tác vụ đang chờ ở trạng thái này; lịch sử chuyển trạng thái ghi "người chấp
-nhận N phát hiện nghiêm trọng còn lại". Vòng sửa **nối tiếp phiên của chính `b-feat` vừa chạy** (lớp dừng `review_fix`: driver process
+nhận N phát hiện nghiêm trọng còn lại". Ngược lại, ở trạng thái này `bint run resume <id>` (và `next --resume`) **không cờ bị từ chối**,
+kể cả khi kiểm chứng đã xanh lại sau đó (agent sửa tay rồi `bint task verify`): xanh lại không thay quyết định chấp nhận/sửa thêm của
+người; tác vụ giữ `blocked` với cùng ba lựa chọn. Vòng sửa **nối tiếp phiên của chính `b-feat` vừa chạy** (lớp dừng `review_fix`: driver process
 dùng `claude --resume`/`codex exec resume`, driver session dùng SendMessage tới subagent cũ) khi cùng harness/profile, harness hỗ trợ
 nối tiếp, có phiên và cây làm việc không đổi kể từ lúc `b-feat` kết thúc; lời nhắn nối tiếp liệt kê phát hiện nghiêm trọng và tiêu chí
 `unmet`. `--fresh` hoặc thiếu điều kiện thì chạy đề bài đầy đủ như cũ, lý do ghi vào `notes`.
@@ -473,9 +475,14 @@ số đang giảm.
 `created`; skill mỏng **`/b-do-fast`** lập phiếu `--workflow b-do --fast` rồi điều phối như `/b-do`. Đường nhanh không đi `b-req → b-feat → b-review`
 thành nhiều phiên mà chạy một phiên liên tục kiểu plain: bỏ `b-req`, `b-feat` một phiên (tự xác định phạm vi tối thiểu, chọn giả định đảo
 ngược được, hỏi người bằng `bint task error --question` khi điều chưa rõ đổi cách làm), cổng kiểm chứng của Bint, rồi **đúng một vòng
-`b-review`**. Còn phát hiện nghiêm trọng thì **đúng một vòng sửa** nối tiếp phiên `b-feat` (lớp `review_fix`), kiểm chứng rồi `finalize`
-**không review lại**; `notes` nêu ID phát hiện của vòng 1 "đã qua một vòng sửa nhưng chưa được review lại" (muốn review lại:
-`bint run b-review --task <id>`). Đường nhanh chỉ áp ở review **vòng 1** (vòng review sau `--fix-round` đi luật thường: ngân sách, hội tụ). Review vòng 1
+`b-review`**. Còn phát hiện nghiêm trọng thì **đúng một vòng sửa** nối tiếp phiên `b-feat` (lớp `review_fix`), kiểm chứng, rồi **một lượt
+review xác nhận hẹp** (`ReviewRound.recheck`; luồng B′ cũng vậy): đề bài chỉ nêu các phát hiện nghiêm trọng của vòng 1, reviewer ghi `checks`
+(`{"finding","fixed","evidence"}`) cho **từng** phát hiện (thiếu thì `bint task review` từ chối) và chỉ tìm thêm hồi quy mới do vòng sửa gây ra,
+không review lại toàn bộ (không kế hoạch, không đối chiếu bề mặt). Phát hiện `fixed: false` được Bint mang sang vòng xác nhận thành phát hiện
+mới cùng mức (`carries`). Không còn phát hiện nghiêm trọng thì `finalize` (`notes` nêu các phát hiện đã xác nhận sửa); còn (chưa sửa hoặc hồi quy
+mới) thì **không mở vòng sửa thứ hai** mà dừng `blocked` với ba lựa chọn `--accept` / `--fix-round` / huỷ (`reason` bắt đầu "đường nhanh: review
+xác nhận (vòng 2) sau vòng sửa duy nhất còn N phát hiện nghiêm trọng (chưa sửa: …; hồi quy mới: …)"). Vòng sửa chỉ vì kiểm chứng đỏ (review vòng 1
+sạch) không có vòng xác nhận: kiểm chứng là cổng; `notes` vẫn ghi "đã qua một vòng sửa nhưng chưa được review lại". Đường nhanh chỉ áp ở review **vòng 1** (vòng review sau `--fix-round` đi luật thường: ngân sách, hội tụ). Review vòng 1
 sạch mà kiểm chứng đỏ cũng dùng đúng vòng sửa nhanh đó. **Kiểm chứng đỏ sau vòng sửa duy nhất** dừng tác vụ `blocked` với ba lựa chọn `--accept` /
 `--fix-round` / huỷ (`reason` bắt đầu "đường nhanh: kiểm chứng sau vòng sửa duy nhất không qua", kèm lệnh, mã thoát, log); `--fix-round` rời đường nhanh: `b-feat`
 rồi `b-review` lại như nhãn lựa chọn. `bint run b-req --task` trên phiếu `created` bỏ cờ `Fast` (b-req là đường đầy đủ). Mục tiêu: thời gian gần plain (20–30 phút)
@@ -606,11 +613,19 @@ daemon, kéo image hết giờ/bị giới hạn, cổng đã bị chiếm; `inf
 trên cùng cây sau phần tử đầu của lịch (driver session chạy lại ngay). Lần đỏ hạ tầng không mở vòng sửa; còn đỏ thì finalize chặn với lý do
 "cổng mục tiêu đỏ nhiều khả năng do lỗi hạ tầng…" kèm dòng log khớp, khắc phục xong `bint run resume <id>` chạy lại cổng.
 
+**Trạng thái phát hiện (`status`).** Ngoài kết cục do người/agent đặt (`bint findings set`), mỗi phát hiện có trạng thái suy ra
+(`task.FindingStatuses`): `open` (chưa ai xử lý; phát hiện không chặn không được gửi cho vòng sửa nào), `fixed-unverified` (phát hiện nghiêm trọng
+đã qua một vòng sửa — `State.fixed_review_round` — nhưng chưa review nào kết luận), `verified-fixed` / `not-fixed` (review vòng sau ghi `checks`
+đã sửa / chưa sửa; chưa sửa thì được mang sang vòng đó), `fixed` / `wontfix` / `deferred` (kết cục fixed / rejected / deferred). Trạng thái có trong
+`open_findings` (trường `status`, thêm mới; người đọc phân biệt được "đã sửa, chưa xác nhận" với "chưa sửa"), `bint findings list` (`--json`: `status`)
+và `unaddressed_findings` của kết quả `bint run`/`run next` khi tác vụ `done`/`blocked`/`failed`: các phát hiện **không chặn mức medium trở lên** còn
+`open` ở mọi vòng (vòng sửa tự động chỉ nhắm phát hiện nghiêm trọng); lúc hoàn tất `notes` cũng liệt kê chúng.
+
 **Điểm verify xanh (`last_green`).** Mỗi lần kiểm chứng qua (không tính scope `none`) mà có ảnh chụp cây (`Verification.Tree`, tác vụ có theo
 dõi tệp riêng) thì Bint ghim ảnh chụp bằng ref `refs/bint/tasks/<id>/green` (commit-tree, như base-tree) để `git gc` không dọn; ref xoá cùng
 base khi tác vụ kết thúc. Không thêm trường vào `state.json`: điểm xanh cuối suy ra từ `Verifications`. Khi tác vụ dừng (`blocked`,
 `interrupted`, `failed`), kết quả `bint run` (JSON và text, cả driver session), `bint task show` và `--json` có `last_green` (lúc, lệnh, phạm vi,
-`pinned`, `changed_since`: tệp đã đổi từ điểm xanh) và `open_findings` (phát hiện kết cục open của vòng review mới nhất). Tác vụ cũ chưa có `Tree`
+`pinned`, `changed_since`: tệp đã đổi từ điểm xanh) và `open_findings` (phát hiện kết cục open của vòng review mới nhất; mỗi mục có `status`). Tác vụ cũ chưa có `Tree`
 thì không có `last_green`. `bint task restore-green <id>` (chỉ người, RequireHuman): mặc định liệt kê tệp của tác vụ sẽ được đưa về nội dung điểm xanh;
 `--apply` mới ghi, chỉ đụng tệp thuộc tác vụ (Touched, hoặc mọi tệp của worktree riêng), tệp khác giữ nguyên (liệt kê ở bỏ qua), tệp tạo sau
 điểm xanh bị xoá, không đụng chỉ mục/HEAD/trạng thái tác vụ; trước khi ghi, cây hiện tại được ghim ở `refs/bint/tasks/<id>/before-restore`
@@ -729,7 +744,7 @@ gói ngữ cảnh của Context Engine. Giới hạn vận hành (mục 5):
 | `limits.protected_paths`, `scope.deny` | sau `b-feat`, đối chiếu tệp mà tác vụ đã sửa (`touched`; phiếu cũ: so với commit gốc); có terminal thì hỏi, không thì `blocked` chờ `task approve` |
 | ngoài `scope.allow` | chỉ hỏi khi `autonomy: ask_always` (ngoài ra ghi chú) |
 | `workflow.max_review_rounds` (2) | số vòng **sửa** tối đa: phát hiện `bug`/`risk` mức `critical`/`high` → quay lại `b-feat`; hết vòng → `blocked` kèm ba lựa chọn (`--accept`, `--fix-round`, `task cancel`); review còn giảm thì sửa tiếp tới trần `2 ×` số này (+ vòng người cho thêm) |
-| `workflow.fast_path` (`false`) | `true` = Bint tự chọn đường nhanh của `b-do` cho yêu cầu ngắn, mơ hồ, rủi ro thấp: bỏ `b-req`, một phiên `b-feat`, cổng kiểm chứng, một vòng review (+ một vòng sửa rồi xong, không review lại); `false` (mặc định) = `Classify` quyết như thường (yêu cầu mơ hồ vào `b-req`; việc nhỏ hoặc yêu cầu ngắn nêu rõ chỗ sửa có thể bỏ `b-req`), đường nhanh chỉ chạy khi người dùng chọn `--fast` / `/b-do-fast` |
+| `workflow.fast_path` (`false`) | `true` = Bint tự chọn đường nhanh của `b-do` cho yêu cầu ngắn, mơ hồ, rủi ro thấp: bỏ `b-req`, một phiên `b-feat`, cổng kiểm chứng, một vòng review (+ một vòng sửa và một lượt review xác nhận hẹp); `false` (mặc định) = `Classify` quyết như thường (yêu cầu mơ hồ vào `b-req`; việc nhỏ hoặc yêu cầu ngắn nêu rõ chỗ sửa có thể bỏ `b-req`), đường nhanh chỉ chạy khi người dùng chọn `--fast` / `/b-do-fast` |
 | `workflow.small_plan_max_files` (`5`) | cổng cỡ kế hoạch sau `b-req` của `b-do`: kế hoạch nhỏ (số tệp và số nhóm bề mặt không quá ngưỡng, không giai đoạn hoãn, có kiểm tra mục tiêu nêu tên test, không chạm đường dẫn bảo vệ) chạy thẳng `b-feat`; còn lại `blocked` chờ người (`kế hoạch lớn: …`); `0` = mọi kế hoạch dừng chờ người |
 | `workflow.timeout_minutes` (60), `verify_timeout_minutes` (15) | giới hạn thời gian mỗi bước agent / lệnh kiểm chứng |
 | `workflow.slice_timeout_minutes` (`30`) | kế hoạch lớn của `b-do` chạy theo lát mỏng (mục "Lát mỏng và chốt một chiều"): mỗi nhóm bề mặt gắn AC một `b-feat` tối đa số phút (chỉ thời gian agent) này; lát không giảm ô đỏ của kiểm tra mục tiêu, làm đỏ test cũ hoặc quá trần thì được giữ cây và `blocked` hỏi người (`resume --slice keep\|discard\|more`); `0` = tắt (một `b-feat`; tác vụ đang chia lát thì thôi chia) |
