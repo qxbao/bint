@@ -180,7 +180,7 @@ func (b *bgVerifier) run(t *task.Task, tree string) {
 	}()
 	// Phần chọn của bgraph cho commit của cây chụp so với mốc tác vụ (đọc từ object git, không cần worktree); bgraph đòi cả bộ thì chạy lệnh của phiếu.
 	sel := SelectAffected(ctx, b.root, t.State.Base, SelectOpts{Head: commit, BintConfigFull: r.Cfg.Workflow.Verify.BintConfigFull, TasksDir: r.Tasks.Dir})
-	ran, runIt := testRun(sel, cmd, r.Cfg.Workflow.Verify.RunnerArgs)
+	ran, runIt := testRun(&sel, cmd, wt, r.Cfg.Workflow.Verify.RunnerArgs)
 	if !runIt {
 		v := task.Verification{At: r.at(), Command: cmd, Confirmed: true, Passed: true, Tree: tree, By: "bint", RunID: r.RunID, Reason: bgReason,
 			Scope: string(sel.Scope), Selection: &sel}
@@ -209,7 +209,13 @@ func (b *bgVerifier) run(t *task.Task, tree string) {
 			return nil
 		})
 	}}
-	cr := eval.RunShellWatch(ctx, wt, ran, time.Duration(r.Cfg.Workflow.VerifyTimeoutMinutes)*verifyTimeoutUnit, log, env, early)
+	timeout := time.Duration(r.Cfg.Workflow.VerifyTimeoutMinutes) * verifyTimeoutUnit
+	cr := eval.RunShellWatch(ctx, wt, ran, timeout, log, env, early)
+	if ran != cmd && cr.OK() && ctx.Err() == nil && coverGap(wt, &sel, cmd, r.Cfg.Workflow.Verify.RunnerArgs, log) {
+		// Lần thu hẹp không phủ gói có test chỉ build với tag của lệnh gốc: chạy lại đúng lệnh gốc.
+		ran = cmd
+		cr = eval.RunShellWatch(ctx, wt, ran, timeout, log, env, early)
+	}
 	if ctx.Err() != nil {
 		return // bị huỷ (cây đã đổi hoặc người huỷ): không ghi kết quả dở
 	}

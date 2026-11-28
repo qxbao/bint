@@ -119,7 +119,8 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 	}
 	sel, since := e.narrowSelection(ctx, t, root)
 	// Phần chọn của bgraph kể từ lần kiểm xanh trước; bgraph đòi chạy cả bộ thì chạy lệnh của phiếu và ghi lý do (fullReason).
-	ran, run := testRun(sel, cmd, e.Cfg.Workflow.Verify.RunnerArgs)
+	ra := e.Cfg.Workflow.Verify.RunnerArgs
+	ran, run := testRun(&sel, cmd, root, ra)
 	if why := fullReason(sel); why != "" {
 		reason += " (bgraph nới ra cả bộ: " + why + ")"
 	}
@@ -132,7 +133,14 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 			env = append(env, verifyTempEnv(tmp)...)
 		}
 		done := e.beginActivity(t.State.ID, task.ActivityCheck, ran, log)
-		r = eval.RunShell(ctx, root, ran, time.Duration(e.Cfg.Workflow.VerifyTimeoutMinutes)*verifyTimeoutUnit, log, env)
+		timeout := time.Duration(e.Cfg.Workflow.VerifyTimeoutMinutes) * verifyTimeoutUnit
+		r = eval.RunShell(ctx, root, ran, timeout, log, env)
+		if ran != cmd && r.OK() && ctx.Err() == nil && coverGap(root, &sel, cmd, ra, log) {
+			// Lần thu hẹp không phủ gói có test chỉ build với tag của lệnh gốc: chạy lại đúng lệnh gốc.
+			reason += " (nới ra cả bộ: " + fullReason(sel) + ")"
+			ran = cmd
+			r = eval.RunShell(ctx, root, ran, timeout, log, env)
+		}
 		done()
 		cleanup()
 		if r.Err != nil && ctx.Err() != nil {

@@ -342,25 +342,33 @@ func (r *Runner) refreezeGoal(rs *runState) {
 	rs.res.Notes = append(rs.res.Notes, "người dùng duyệt bản sửa kiểm tra mục tiêu (--refreeze-goal): "+strings.Join(parts, "; "))
 }
 
-// goalCommand là lệnh cổng mục tiêu: lệnh bgraph dựng cho riêng các đơn vị test chứa tệp đóng băng; bgraph không dựng được thì
-// workflow.verify.affected_command trên các tệp đó (khi đặt), không thì verify.command của phiếu. Lệnh `go test` trên tệp đóng băng `*_test.go` được thu hẹp bằng -run (goalRunOnly) để cổng chỉ chạy test mục tiêu, không chạy cả
-// gói. root là cây chứa tệp đóng băng (rỗng thì không thu hẹp và không chọn).
-func (r *Runner) goalCommand(t *task.Task, root string) string {
-	cmd := strings.TrimSpace(t.Ticket.Verify.Command)
+// goalCommand là lệnh cổng mục tiêu: lệnh bgraph dựng cho riêng các đơn vị test chứa tệp đóng băng (mang cờ go test của verify.command, xem
+// testRun; không đọc được cờ thì như full); bgraph không dựng được thì workflow.verify.affected_command trên các tệp đó (khi đặt), không thì
+// verify.command của phiếu. Lệnh `go test` trên tệp đóng băng `*_test.go` được thu hẹp bằng -run (goalRunOnly) để cổng chỉ chạy test mục
+// tiêu, không chạy cả gói. root là cây chứa tệp đóng băng (rỗng thì không thu hẹp và không chọn). narrow là phần chọn khi lệnh là lệnh thu
+// hẹp của bgraph (nil khi không), để goalGate kiểm lần chạy có phủ gói không (coverGap).
+func (r *Runner) goalCommand(t *task.Task, root string) (cmd string, narrow *affected.Selection) {
+	cmd = strings.TrimSpace(t.Ticket.Verify.Command)
 	if root != "" {
 		sel := SelectAffected(context.Background(), root, t.State.Base,
 			SelectOpts{BintConfigFull: r.Cfg.Workflow.Verify.BintConfigFull, TasksDir: r.Tasks.Dir, Only: t.State.GoalTest.Paths()})
-		switch ac := strings.TrimSpace(r.Cfg.Workflow.Verify.AffectedCommand); {
-		case sel.Scope != affected.TierFull:
-			if ran, run := testRun(sel, cmd, r.Cfg.Workflow.Verify.RunnerArgs); run {
+		bgraphFull := sel.Scope == affected.TierFull
+		if !bgraphFull {
+			// testRun nới sel ra full khi không đọc được cờ go test của lệnh gốc: khi đó chạy lệnh gốc, không dùng affected_command.
+			if ran, run := testRun(&sel, cmd, root, r.Cfg.Workflow.Verify.RunnerArgs); run {
+				if ran != cmd {
+					narrow = &sel
+				}
 				cmd = ran
 			}
-		case ac != "" && (strings.Contains(ac, "{test_files}") || strings.Contains(ac, "{test_dirs}")):
+		}
+		if ac := strings.TrimSpace(r.Cfg.Workflow.Verify.AffectedCommand); bgraphFull && ac != "" &&
+			(strings.Contains(ac, "{test_files}") || strings.Contains(ac, "{test_dirs}")) {
 			// bgraph không dựng được lệnh cho tệp đóng băng (vd. kiểm tra viết bằng shell): lệnh chạy danh sách tệp của cấu hình.
 			cmd = eval.ExpandTestCommand(ac, t.State.GoalTest.Paths())
 		}
 	}
-	return goalRunOnly(cmd, root, t.State.GoalTest.Paths())
+	return goalRunOnly(cmd, root, t.State.GoalTest.Paths()), narrow
 }
 
 var (
@@ -447,8 +455,8 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 		r.fail(rs, "goal", err.Error())
 		return false
 	}
-	cmd := r.goalCommand(t, root)
-	sig, ok := r.goalRunOnce(ctx, rs, root, cmd, reason)
+	cmd, narrow := r.goalCommand(t, root)
+	sig, ok := r.goalRunOnce(ctx, rs, root, cmd, narrow, reason)
 	if !ok || sig == "" {
 		return ok
 	}
@@ -474,7 +482,7 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 		r.interrupt(rs, "người dùng huỷ trong lúc chờ chạy lại cổng mục tiêu")
 		return false
 	}
-	sig, ok = r.goalRunOnce(ctx, rs, root, cmd, reason)
+	sig, ok = r.goalRunOnce(ctx, rs, root, cmd, narrow, reason)
 	if ok && sig == "" && rs.t.State.LastGoalCheck().Passed {
 		rs.res.Notes = append(rs.res.Notes, "cổng mục tiêu xanh khi chạy lại: lần đỏ trước là lỗi hạ tầng, không mở vòng sửa")
 	}
@@ -483,7 +491,7 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 
 // goalRunOnce chạy lệnh cổng mục tiêu một lần (log goal-N.log) và ghi kết quả vào State.GoalChecks. Lần đỏ (trừ lần đo mốc sau b-goal, vốn phải
 // đỏ) mà log có dấu hiệu lỗi hạ tầng được đánh RedClass=redInfra; sig là dòng log khớp (rỗng khi không phải). ok=false khi workflow phải dừng.
-func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd, reason string) (sig string, ok bool) {
+func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd string, narrow *affected.Selection, reason string) (sig string, ok bool) {
 	t := rs.t
 	var v task.Verification
 	if pre := rs.goalPre; pre != nil && pre.Command == cmd && pre.Worktree == task.WorktreeFingerprint(ctx, root) {
@@ -495,6 +503,13 @@ func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd, reaso
 		res, ok := r.runGateShell(ctx, rs, root, cmd, log, "goal")
 		if !ok {
 			return "", false
+		}
+		if vcmd := strings.TrimSpace(t.Ticket.Verify.Command); narrow != nil && res.OK() && coverGap(root, narrow, vcmd, r.Cfg.Workflow.Verify.RunnerArgs, log) {
+			// Lệnh thu hẹp không phủ gói có test mục tiêu chỉ build với tag của lệnh gốc: chạy lệnh gốc (vẫn chỉ test mục tiêu khi được).
+			cmd = goalRunOnly(vcmd, root, t.State.GoalTest.Paths())
+			if res, ok = r.runGateShell(ctx, rs, root, cmd, log, "goal"); !ok {
+				return "", false
+			}
 		}
 		v = task.Verification{At: r.at(), Command: cmd, Confirmed: true, ExitCode: res.ExitCode, Passed: res.OK(), TimedOut: res.TimedOut, Log: log,
 			Worktree: task.WorktreeFingerprint(ctx, root), By: r.actor(), RunID: r.RunID, Reason: reason}

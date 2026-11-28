@@ -32,6 +32,11 @@ const (
 	ReasonOnlyUnselected = "only_files_unselected"
 	// ReasonNoSelectiveCommand: bgraph chọn được nhưng không dựng được lệnh chạy riêng cho các đơn vị đó.
 	ReasonNoSelectiveCommand = "no_selective_command"
+	// ReasonGoFlagsUnknown: lệnh kiểm chứng gọi go test mà Bint không đọc được cờ (giấu trong Makefile, script, GOFLAGS): lệnh thu hẹp có
+	// thể thiếu -tags/-race… của lệnh gốc nên chạy đúng lệnh gốc.
+	ReasonGoFlagsUnknown = "go_flags_unknown"
+	// ReasonNarrowNoTestFiles: lệnh thu hẹp báo `[no test files]` cho gói có tệp test chỉ build với tag của lệnh gốc: chạy lại lệnh gốc.
+	ReasonNarrowNoTestFiles = "narrow_no_test_files"
 )
 
 // Widening ghi một lần nới: tệp nào buộc phạm vi lên tầng nào, vì sao, và gợi ý thu hẹp (luật bgraph.toml) nếu có.

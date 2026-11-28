@@ -43,7 +43,7 @@ func goSel() affected.Selection {
 // Hồi quy: kiểm hẹp chạy `go test <gói>` không có -timeout của lệnh kiểm chứng nên gói chậm chết ở trần mặc định 10 phút.
 func TestTestRunInheritsVerifyFlags(t *testing.T) {
 	sel := goSel()
-	ran, run := testRun(sel, "go test -timeout 30m -count 2 ./...", nil)
+	ran, run := testRun(&sel, "go test -timeout 30m -count 2 ./...", "", nil)
 	if !run {
 		t.Fatal("phải chạy")
 	}
@@ -55,10 +55,16 @@ func TestTestRunInheritsVerifyFlags(t *testing.T) {
 	if !slices.Equal(sel.Commands[0].Argv, []string{"go", "test", "./internal/a", "./internal/b"}) {
 		t.Fatalf("không được sửa phần chọn gốc: %v", sel.Commands[0].Argv)
 	}
-	// Lệnh kiểm chứng không phải go test thuần, không có runner_args: giữ nguyên lệnh của bgraph.
-	ran, _ = testRun(sel, "make test", nil)
+	// Lệnh kiểm chứng không gọi go test nào, không có runner_args: giữ nguyên lệnh của bgraph.
+	sel = goSel()
+	ran, _ = testRun(&sel, "npm test", "", nil)
 	if want := "rc=0; (go test ./internal/a ./internal/b) || rc=1; (go test -count=1 ./internal/c) || rc=1; (npx jest x.test.js) || rc=1; exit $rc"; ran != want {
 		t.Fatalf("ran =\n%s\nmuốn\n%s", ran, want)
+	}
+	// Lệnh gọi go test qua make mà không đọc được Makefile: không biết cờ nên chạy đúng lệnh gốc (phiếu cestlavie 9-1).
+	sel = goSel()
+	if ran, _ = testRun(&sel, "make test", "", nil); ran != "make test" || sel.Scope != affected.TierFull {
+		t.Fatalf("make không đọc được: ran=%q scope=%s", ran, sel.Scope)
 	}
 }
 
@@ -66,32 +72,44 @@ func TestTestRunInheritsVerifyFlags(t *testing.T) {
 func TestTestRunRunnerArgs(t *testing.T) {
 	sel := goSel()
 	args := map[string][]string{"go": {"-timeout=1h", "-count", "1"}, "jest": {"--runInBand", "--config", "jest.ci.js"}}
-	ran, _ := testRun(sel, "npm test", args)
+	ran, _ := testRun(&sel, "npm test", "", args)
 	want := "rc=0; (go test -timeout=1h -count 1 ./internal/a ./internal/b) || rc=1; (go test -timeout=1h -count=1 ./internal/c) || rc=1; " +
 		"(npx jest x.test.js --runInBand --config jest.ci.js) || rc=1; exit $rc"
 	if ran != want {
 		t.Fatalf("ran =\n%s\nmuốn\n%s", ran, want)
 	}
-	ran, _ = testRun(sel, "go test -timeout 30m ./...", map[string][]string{"go": {}})
+	ran, _ = testRun(&sel, "go test -timeout 30m ./...", "", map[string][]string{"go": {}})
 	if want := "rc=0; (go test ./internal/a ./internal/b) || rc=1; (go test -count=1 ./internal/c) || rc=1; (npx jest x.test.js) || rc=1; exit $rc"; ran != want {
 		t.Fatalf("go: [] phải tắt việc chép cờ:\n%s", ran)
 	}
 }
 
 func TestGoFlagsTimeoutOf(t *testing.T) {
+	root := writeMakefile(t, cestlavieMakefile)
 	cases := []struct {
-		v    task.Verification
-		want time.Duration
+		v     task.Verification
+		flags []string
+		want  time.Duration
+		ok    bool
 	}{
-		{task.Verification{Command: "go test -timeout 30m ./..."}, 30 * time.Minute},
-		{task.Verification{Command: "go test -timeout 30m ./...", Ran: "go test -timeout=30m ./internal/a"}, 30 * time.Minute},
-		{task.Verification{Command: "go test -timeout 30m ./...", Ran: "rc=0; (go test -timeout=30m ./a) || rc=1; exit $rc"}, 30 * time.Minute},
-		{task.Verification{Command: "go test ./..."}, triageDefaultTimeout},
-		{task.Verification{Command: "make test"}, triageDefaultTimeout},
+		{task.Verification{Command: "go test -timeout 30m ./..."}, []string{"-timeout=30m"}, 30 * time.Minute, true},
+		{task.Verification{Command: "go test -timeout 30m ./...", Ran: "go test -timeout=30m ./internal/a"}, []string{"-timeout=30m"}, 30 * time.Minute, true},
+		{task.Verification{Command: "go test -timeout 30m ./...", Ran: "rc=0; (go test -timeout=30m ./a) || rc=1; exit $rc"}, []string{"-timeout=30m"},
+			30 * time.Minute, true},
+		{task.Verification{Command: "go test ./..."}, nil, triageDefaultTimeout, true},
+		{task.Verification{Command: "make test"}, nil, triageDefaultTimeout, false},
+		// Lô khác nhau chỉ ở -count: cùng cờ build.
+		{task.Verification{Command: "go test ./...", Ran: "rc=0; (go test -race ./a) || rc=1; (go test -race -count=1 ./b) || rc=1; exit $rc"},
+			[]string{"-race"}, triageDefaultTimeout, true},
+		// Phiếu cestlavie 9-1: lô không tag và lô -tags slow → không biết test đỏ thuộc lô nào, không chạy lại với cờ đoán.
+		{task.Verification{Command: "make check && make check-slow", Ran: "rc=0; (go test ./sim) || rc=1; (go test -tags=slow ./sim) || rc=1; exit $rc"},
+			nil, triageDefaultTimeout, false},
+		{task.Verification{Command: "make check-slow"}, []string{"-tags=slow"}, triageDefaultTimeout, true},
 	}
 	for _, c := range cases {
-		if _, got := goFlagsTimeoutOf(c.v); got != c.want {
-			t.Errorf("goFlagsTimeoutOf(%+v) = %v; muốn %v", c.v, got, c.want)
+		flags, got, ok := goFlagsTimeoutOf(c.v, root)
+		if got != c.want || ok != c.ok || ok && !slices.Equal(flags, c.flags) {
+			t.Errorf("goFlagsTimeoutOf(%+v) = %v %v %v; muốn %v %v %v", c.v, flags, got, ok, c.flags, c.want, c.ok)
 		}
 	}
 }

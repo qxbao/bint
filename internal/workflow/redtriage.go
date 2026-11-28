@@ -147,7 +147,10 @@ func (r *Runner) redRerun(ctx context.Context, rs *runState, v task.Verification
 	if err != nil {
 		return "", nil, false
 	}
-	flags, limit := goFlagsTimeoutOf(v)
+	flags, limit, known := goFlagsTimeoutOf(v, root)
+	if !known {
+		return "", nil, false
+	}
 	all := append(slices.Clone(failed), timed...)
 	names = make([]string, len(all))
 	for i, x := range all {
@@ -181,6 +184,9 @@ func (r *Runner) redRerun(ctx context.Context, rs *runState, v task.Verification
 		res := eval.RunShell(ctx, dir, cmd, 2*limit+time.Minute, log, env)
 		done()
 		cleanup()
+		if res.OK() && rerunRanNothing(log) {
+			return eval.CmdResult{}, testreport.Report{}, false
+		}
 		data, _ := os.ReadFile(log)
 		return res, testreport.Parse(string(data)), true
 	}
@@ -209,7 +215,7 @@ func (r *Runner) redRerun(ctx context.Context, rs *runState, v task.Verification
 
 // limitOf là trần -timeout của lệnh đã chạy của v (mặc định của go test khi không đặt).
 func limitOf(v task.Verification) time.Duration {
-	_, d := goFlagsTimeoutOf(v)
+	_, d, _ := goFlagsTimeoutOf(v, "")
 	return d
 }
 

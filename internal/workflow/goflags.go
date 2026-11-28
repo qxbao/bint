@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -12,7 +13,8 @@ import (
 // Lệnh chọn lọc do bgraph dựng chỉ là `go test <gói>…`, không mang cờ của lệnh kiểm chứng của phiếu. Lệnh kiểm chứng
 // `go test -timeout 30m ./...` mà kiểm hẹp chạy `go test ./a ./b` thì mỗi gói dùng trần mặc định 10 phút của go test: gói chậm (workflow,
 // tui/app trên Windows, nhất là khi agent và thăm dò chạy song song) chết ở `panic: test timed out after 10m0s` và mọi lần kiểm hẹp đều đỏ.
-// withRunnerArgs chép cờ đó (và workflow.verify.runner_args cho mọi runner) sang các lệnh của phần chọn.
+// withRunnerArgs chép cờ đó (và workflow.verify.runner_args cho mọi runner) sang các lệnh của phần chọn; inferGoFlags đọc cờ cả khi go test
+// nằm sau `&&` hay trong recipe của Makefile.
 
 // goValued: cờ của go test/go build nhận giá trị, viết được dạng rời (`-timeout 30m`).
 var goValued = map[string]bool{
@@ -74,33 +76,36 @@ func goFlagName(a string) string {
 
 // withRunnerArgs trả bản sao của sel mà mỗi lệnh mang thêm tham số của runner đó trong runnerArgs (workflow.verify.runner_args): lệnh `go test`
 // chèn ngay sau `go test`, runner khác nối vào cuối (pytest, jest, vitest, cargo, dotnet, maven, gradle đều nhận tùy chọn ở cuối; tham số cho
-// chương trình test của cargo thì người dùng tự ghi kèm `--`). Runner go không có khoá thì dùng cờ của verify.command (goTestFlags). Tham số
-// mà lệnh đã có (cùng tên cờ) thì giữ của lệnh.
-func withRunnerArgs(sel affected.Selection, cmd string, runnerArgs map[string][]string) affected.Selection {
+// chương trình test của cargo thì người dùng tự ghi kèm `--`). Runner go không có khoá thì dùng goSets: các bộ cờ của từng lần gọi go test
+// trong verify.command (inferGoFlags); nhiều bộ khác nhau (`make check && make check-slow`: không tag và -tags slow) thì mỗi lệnh go của phần
+// chọn chạy một lần với từng bộ. Tham số mà lệnh đã có (cùng tên cờ) thì giữ của lệnh.
+func withRunnerArgs(sel affected.Selection, goSets [][]string, runnerArgs map[string][]string) affected.Selection {
 	if len(sel.Commands) == 0 {
 		return sel
 	}
-	argsFor := func(runner string) []string {
+	setsFor := func(runner string) [][]string {
 		if a, ok := runnerArgs[runner]; ok {
-			return a
+			return [][]string{a}
 		}
-		if runner == "go" {
-			f, _ := goTestFlags(cmd)
-			return f
+		if runner == "go" && len(goSets) > 0 {
+			return goSets
 		}
-		return nil
+		return [][]string{nil}
 	}
-	cmds := make([]affected.Command, len(sel.Commands))
-	for i, c := range sel.Commands {
-		c.Argv = slices.Clone(c.Argv)
-		if extra := missingArgs(c.Argv, argsFor(c.Runner)); len(extra) > 0 {
-			if len(c.Argv) >= 2 && c.Argv[0] == "go" && c.Argv[1] == "test" {
-				c.Argv = append(append([]string{"go", "test"}, extra...), c.Argv[2:]...)
-			} else {
-				c.Argv = append(c.Argv, extra...)
+	var cmds []affected.Command
+	for _, c := range sel.Commands {
+		for _, args := range setsFor(c.Runner) {
+			c := c
+			c.Argv = slices.Clone(c.Argv)
+			if extra := missingArgs(c.Argv, args); len(extra) > 0 {
+				if len(c.Argv) >= 2 && c.Argv[0] == "go" && c.Argv[1] == "test" {
+					c.Argv = append(append([]string{"go", "test"}, extra...), c.Argv[2:]...)
+				} else {
+					c.Argv = append(c.Argv, extra...)
+				}
 			}
+			cmds = append(cmds, c)
 		}
-		cmds[i] = c
 	}
 	sel.Commands = cmds
 	return sel
@@ -134,13 +139,56 @@ func missingArgs(argv, args []string) []string {
 	return out
 }
 
-// goFlagsTimeoutOf là cờ và trần -timeout của lần kiểm chứng v: theo lệnh đã chạy (Ran) khi đó là `go test` thuần, không thì theo lệnh kiểm
-// chứng của phiếu (Ran là script nhiều lô của bgraph, mang cùng cờ đó).
-func goFlagsTimeoutOf(v task.Verification) ([]string, time.Duration) {
-	for _, cmd := range []string{v.Ran, v.Command} {
-		if flags, d, ok := goFlagsTimeoutOK(cmd); ok {
-			return flags, d
+// goFlagsTimeoutOf là cờ và trần -timeout của lần kiểm chứng v, dùng để chạy lại riêng test đỏ: theo lệnh đã chạy (Ran: `go test` thuần hay
+// script nhiều lô của bgraph), không thì theo lệnh kiểm chứng của phiếu (đọc cả recipe Makefile ở root, inferGoFlags). ok=false khi không
+// đọc được cờ hoặc các lần gọi go test mang cờ build khác nhau (`make check && make check-slow`: không tag và -tags slow): chạy lại test đỏ
+// với một bộ cờ đoán có thể bỏ tag, test không build được mà lần chạy lại "xanh" rồi bị coi là test hay đỏ. Trần là trần lớn nhất.
+func goFlagsTimeoutOf(v task.Verification, root string) ([]string, time.Duration, bool) {
+	src := v.Ran
+	if src == "" {
+		src = v.Command
+	}
+	var sets [][]string
+	if flags, _, ok := goFlagsTimeoutOK(src); ok {
+		sets = [][]string{flags}
+	} else if gi := inferGoFlags(strings.NewReplacer("(", " ", ")", " ").Replace(src), root); gi.ok && len(gi.sets) > 0 {
+		sets = gi.sets
+	} else {
+		return nil, triageDefaultTimeout, false
+	}
+	d := time.Duration(0)
+	for _, s := range sets {
+		if _, sd, _ := goFlagsTimeoutOK("go test " + strings.Join(s, " ") + " ./..."); sd > d {
+			d = sd
+		}
+		if !slices.Equal(goBuildKey(s), goBuildKey(sets[0])) {
+			return nil, d, false
 		}
 	}
-	return nil, triageDefaultTimeout
+	return sets[0], d, true
+}
+
+// goBuildKey là các cờ của s ảnh hưởng tới test nào được build và chạy (bỏ -count, -timeout, -v, -p… chỉ đổi cách chạy).
+func goBuildKey(s []string) []string {
+	var k []string
+	for _, f := range s {
+		switch goFlagName(f) {
+		case "-count", "-timeout", "-v", "-p", "-parallel", "-failfast", "-shuffle", "-json", "-cpu", "-benchtime", "-fuzztime":
+			continue
+		}
+		k = append(k, f)
+	}
+	slices.Sort(k)
+	return k
+}
+
+// rerunRanNothing: log của lần chạy lại test đỏ cho thấy có gói không build test nào hoặc -run không khớp test nào: lần chạy lại "xanh" đó
+// không chứng minh gì (thiếu tag build của lệnh gốc), không được coi là test hay đỏ.
+func rerunRanNothing(logPath string) bool {
+	data, err := os.ReadFile(logPath)
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(data), "[no test files]") || strings.Contains(string(data), "[no tests to run]") ||
+		strings.Contains(string(data), "testing: warning: no tests to run")
 }

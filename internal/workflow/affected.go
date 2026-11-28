@@ -3,6 +3,7 @@ package workflow
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"bint/internal/affected"
@@ -56,19 +57,37 @@ func (e *Env) selectFor(ctx context.Context, t *task.Task, root, base string, on
 	return SelectAffected(ctx, root, base, SelectOpts{BintConfigFull: e.Cfg.Workflow.Verify.BintConfigFull, TasksDir: e.Tasks.Dir, Only: only})
 }
 
-// testRun là lệnh chạy cho một phần chọn: script của bgraph (kèm workflow.verify.runner_args, xem withRunnerArgs), verify.command của phiếu
-// khi scope full, hoặc không chạy gì khi none.
-func testRun(sel affected.Selection, cmd string, runnerArgs map[string][]string) (ran string, run bool) {
+// testRun là lệnh chạy cho một phần chọn: script của bgraph (kèm cờ go test của verify.command và workflow.verify.runner_args, xem
+// withRunnerArgs), verify.command của phiếu khi scope full, hoặc không chạy gì khi none. root là cây chạy lệnh (đọc Makefile). Phần chọn có
+// lệnh go mà không đọc được cờ go test của verify.command (inferGoFlags) thì sel bị nới ra full (lý do ReasonGoFlagsUnknown) và chạy đúng
+// lệnh gốc: lệnh thu hẹp có thể thiếu -tags/-race… của lệnh gốc.
+func testRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]string) (ran string, run bool) {
 	switch sel.Scope {
 	case affected.TierNone:
 		return "", false
 	case affected.TierFull:
 		return cmd, true
 	}
-	if s := withRunnerArgs(sel, cmd, runnerArgs).Script(); s != "" {
+	var goSets [][]string
+	if _, set := runnerArgs["go"]; !set && slices.ContainsFunc(sel.Commands, func(c affected.Command) bool { return c.Runner == "go" }) {
+		gi := inferGoFlags(cmd, root)
+		if !gi.ok {
+			widenFull(sel, affected.ReasonGoFlagsUnknown, gi.why)
+			return cmd, true
+		}
+		goSets = gi.sets
+	}
+	if s := withRunnerArgs(*sel, goSets, runnerArgs).Script(); s != "" {
 		return s, true
 	}
 	return cmd, true
+}
+
+// widenFull nới phần chọn ra full (chạy verify.command của phiếu) kèm lý do.
+func widenFull(sel *affected.Selection, reason, detail string) {
+	sel.Scope = affected.TierFull
+	sel.Commands = nil
+	sel.Widening = append(sel.Widening, affected.Widening{Tier: affected.TierFull, Reason: reason, Detail: detail})
 }
 
 // fullReason mô tả vì sao bgraph đòi chạy cả bộ (rỗng khi không phải full).

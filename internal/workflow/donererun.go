@@ -84,7 +84,10 @@ func (r *Runner) doneRerun(ctx context.Context, rs *runState) bool {
 	if err != nil {
 		return true
 	}
-	flags, limit := goFlagsTimeoutOf(v)
+	flags, limit, known := goFlagsTimeoutOf(v, root)
+	if !known {
+		return true
+	}
 	flags = append(slices.DeleteFunc(slices.Clone(flags), func(f string) bool { return strings.HasPrefix(f, "-p=") }), "-p=1")
 	all := append(slices.Clone(failed), timed...)
 	cmd := testreport.GoRerunCommand(flags, all, 2*limit)
@@ -111,7 +114,7 @@ func (r *Runner) doneRerun(ctx context.Context, rs *runState) bool {
 		return false
 	}
 	names := strings.Join(v.RedTests, ", ")
-	if res.OK() {
+	if res.OK() && !rerunRanNothing(logPath) {
 		nt, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
 			if len(t.State.Verifications) < n {
 				return nil

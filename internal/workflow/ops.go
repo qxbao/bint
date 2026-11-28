@@ -847,8 +847,9 @@ func (e *Env) verify(ctx context.Context, ref, reason string, scoped bool) (*tas
 	run := true
 	if confirmed {
 		s := e.selectFor(ctx, t, root, "", nil)
-		sel, scope = &s, string(s.Scope)
-		ran, run = testRun(s, cmd, e.Cfg.Workflow.Verify.RunnerArgs)
+		sel = &s
+		ran, run = testRun(&s, cmd, root, e.Cfg.Workflow.Verify.RunnerArgs)
+		scope = string(s.Scope) // testRun nới ra full khi không đọc được cờ go test của lệnh gốc
 	}
 	var r eval.CmdResult
 	if run {
@@ -859,6 +860,11 @@ func (e *Env) verify(ctx context.Context, ref, reason string, scoped bool) (*tas
 		}
 		done := e.beginActivity(t.State.ID, task.ActivityVerify, ran, log)
 		r = eval.RunShell(ctx, root, ran, timeout, log, env)
+		if sel != nil && ran != cmd && r.OK() && ctx.Err() == nil && coverGap(root, sel, cmd, e.Cfg.Workflow.Verify.RunnerArgs, log) {
+			// Lần thu hẹp không phủ gói có test chỉ build với tag của lệnh gốc: chạy lại đúng lệnh gốc.
+			ran, scope = cmd, string(sel.Scope)
+			r = eval.RunShell(ctx, root, ran, timeout, log, env)
+		}
 		done()
 		cleanup()
 		if r.Err != nil && ctx.Err() != nil {
