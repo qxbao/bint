@@ -18,6 +18,7 @@ import (
 	"bint/internal/harness"
 	"bint/internal/harness/claude"
 	"bint/internal/harness/codex"
+	"bint/internal/harness/omp"
 	"bint/internal/mcpcat"
 	"bint/internal/skills"
 	"bint/internal/state"
@@ -468,8 +469,11 @@ func Init(ctx context.Context, opts InitOptions) (*InitReport, error) {
 		rep.NextSteps = append(rep.NextSteps, "Bint đang ở chế độ riêng máy (--git local): tệp của Bint không hiện trong git status; muốn chia sẻ cho nhóm thì chạy bint init --git track")
 	}
 	bootstrapSkill := "/b-bootstrap trong Claude Code"
-	if cfg.Harnesses.Default == codex.HarnessName {
+	switch cfg.Harnesses.Default {
+	case codex.HarnessName:
 		bootstrapSkill = "$b-bootstrap trong Codex"
+	case omp.HarnessName:
+		bootstrapSkill = "/skill:b-bootstrap trong omp"
 	}
 	rep.NextSteps = append(rep.NextSteps,
 		"Kiểm tra môi trường: bint doctor",

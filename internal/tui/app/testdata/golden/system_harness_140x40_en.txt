@@ -5,23 +5,23 @@
 │ ▸ claude      yes  yes   -         Claude Co… 3             ││ Level               3 — + programmatic execution                          │
 │   codex       -    -     -         codex-cli… 3             ││ Binary              /usr/local/bin/claude                                 │
 │   antigravity -    -     -         agy 1.5.3  3             ││ Version             - (Verified Claude Code 2.x)                          │
-│                                                             ││ Enabled in config   yes                                                   │
-│  Capabilities                                               ││ Skill dir           .claude/skills                                        │
-│                                              cla… cod… ant… ││                                                                           │
-│   Skill sync                                 ✓    ✓    ✓    ││ Hooks and MCP                                                             │
-│   Hidden skills / explicit invocation only   ✓    ~    ✗    ││   ✓ Hooks — installed scopes: project                                     │
-│   Bint MCP server                            ✓    ~    ✗    ││       phạm vi project                                                     │
-│   Event-recording hooks                      ✓    ~    ~    ││   ✓ Bint MCP server registered                                            │
-│   Path-based context injection               ✓    ~    ✗    ││   Install/remove hooks and MCP: System › Setup (key e).                   │
-│   Ask a human before editing protected paths ✓    ~    ✓    ││                                                                           │
-│   Workflow guardrails                        ✓    ~    ~    ││ Capabilities                                                              │
-│   Programmatic execution (task runs)         ✓    ✓    ✓    ││  ✓ Skill sync .claude/skills/<tên>/SKILL.md                               │
-│   Keep read-only steps read-only             ✓    ~    ~    ││  ✓ Hidden skills / explicit invocation only disable-model-invocation:     │
-│   Cost reporting (max_cost_usd)              ✓    ✗    ✗    ││     chỉ chạy khi người gọi /b-…                                           │
-│   Turn limit (max_turns)                     ✓    ✗    ✗    ││  ✓ Bint MCP server .mcp.json cấp dự án (key e in System › Setup [field    │
-│   Skill activation events                    ✓    ✗    ✗    ││     Register MCP])                                                        │
-│   ✓ supported  ~ partial  ✗ no                              ││  ✓ Event-recording hooks SessionStart, SessionEnd, PostToolUse,           │
-│                                                             ││     PostToolUseFailure                                                    │
+│   omp         -    -     -         omp 19.2.1 3             ││ Enabled in config   yes                                                   │
+│                                                             ││ Skill dir           .claude/skills                                        │
+│  Capabilities                                               ││                                                                           │
+│                                         cla… cod… ant… omp  ││ Hooks and MCP                                                             │
+│   Skill sync                            ✓    ✓    ✓    ✓    ││   ✓ Hooks — installed scopes: project                                     │
+│   Hidden skills / explicit invocation … ✓    ~    ✗    ✓    ││       phạm vi project                                                     │
+│   Bint MCP server                       ✓    ~    ✗    ✓    ││   ✓ Bint MCP server registered                                            │
+│   Event-recording hooks                 ✓    ~    ~    ✓    ││   Install/remove hooks and MCP: System › Setup (key e).                   │
+│   Path-based context injection          ✓    ~    ✗    ✓    ││                                                                           │
+│   Ask a human before editing protected… ✓    ~    ✓    ~    ││ Capabilities                                                              │
+│   Workflow guardrails                   ✓    ~    ~    ✓    ││  ✓ Skill sync .claude/skills/<tên>/SKILL.md                               │
+│   Programmatic execution (task runs)    ✓    ✓    ✓    ✓    ││  ✓ Hidden skills / explicit invocation only disable-model-invocation:     │
+│   Keep read-only steps read-only        ✓    ~    ~    ~    ││     chỉ chạy khi người gọi /b-…                                           │
+│   Cost reporting (max_cost_usd)         ✓    ✗    ✗    ✓    ││  ✓ Bint MCP server .mcp.json cấp dự án (key e in System › Setup [field    │
+│   Turn limit (max_turns)                ✓    ✗    ✗    ✗    ││     Register MCP])                                                        │
+│   Skill activation events               ✓    ✗    ✗    ~    ││  ✓ Event-recording hooks SessionStart, SessionEnd, PostToolUse,           │
+│   ✓ supported  ~ partial  ✗ no                              ││     PostToolUseFailure                                                    │
 │                                                             ││  ✓ Path-based context injection PreToolUse trước Read/Edit/Write          │
 │                                                             ││     (additionalContext)                                                   │
 │                                                             ││  ✓ Ask a human before editing protected paths PreToolUse                  │

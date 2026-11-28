@@ -13,6 +13,7 @@ import (
 	"bint/internal/harness/claude"
 	"bint/internal/harness/codex"
 	"bint/internal/harness/hookcore"
+	"bint/internal/harness/omp"
 	"bint/internal/hcomp"
 	"bint/internal/state"
 )
@@ -258,7 +259,7 @@ func (w *ComponentWS) verifiedOnly() []hcomp.Component {
 	return out
 }
 
-// dialectOf trả về Dialect của harness (claude | codex | antigravity).
+// dialectOf trả về Dialect của harness (claude | codex | antigravity | omp).
 func dialectOf(name string) (hookcore.Dialect, bool) {
 	switch name {
 	case claude.HarnessName:
@@ -267,6 +268,8 @@ func dialectOf(name string) (hookcore.Dialect, bool) {
 		return codex.Dialect, true
 	case antigravity.HarnessName:
 		return antigravity.Dialect, true
+	case omp.HarnessName:
+		return omp.Dialect, true
 	}
 	return hookcore.Dialect{}, false
 }

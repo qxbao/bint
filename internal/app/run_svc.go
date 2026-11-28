@@ -634,6 +634,10 @@ func configuredRoleModel(cfg config.Config, harnessName, role, base string) stri
 		if cfg.Harnesses.Antigravity.Model != nil {
 			return *cfg.Harnesses.Antigravity.Model
 		}
+	case "omp":
+		if cfg.Harnesses.Omp.Model != nil {
+			return *cfg.Harnesses.Omp.Model
+		}
 	}
 	return ""
 }

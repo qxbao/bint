@@ -50,7 +50,7 @@ Nếu đặt `state.dir` là đường dẫn tuyệt đối (thường trong `.b
 
 ## Harness, role và mô hình
 
-`harnesses.enabled` mặc định là `[claude]` (nhận các giá trị `claude`, `codex`, `antigravity`);
+`harnesses.enabled` mặc định là `[claude]` (nhận các giá trị `claude`, `codex`, `antigravity`, `omp`);
 `harnesses.default` mặc định là `claude` và phải nằm trong `harnesses.enabled`.
 
 | Role | Vai trò | Mô hình mặc định (`claude` / `codex` / `antigravity`) |
@@ -85,8 +85,14 @@ Nếu đặt `state.dir` là đường dẫn tuyệt đối (thường trong `.b
   token, không âm; hai giá cache để 0 ⇒ suy từ giá input: ghi 1,25 lần, đọc 0,1 lần). Cấu hình thắng bảng dựng sẵn trong mã
   (các model Claude hiện hành, nguồn <https://platform.claude.com/docs/en/about-claude/pricing> ngày 2026-11-12); model không
   có trong cả hai thì chi phí là `unknown`. Ví dụ: `pricing: { claude-sonnet-5-5: { input_usd_per_mtok: 2, output_usd_per_mtok: 10 } }`.
-- **Cấu hình riêng của Codex / Antigravity:** `harnesses.codex` và `harnesses.antigravity` có thêm
-  `binary` (`""` = tìm `codex`/`agy` trong `PATH`), `model` (`null`) và `extra_args` (`[]`).
+- **Cấu hình riêng của Codex / Antigravity / omp:** `harnesses.codex`, `harnesses.antigravity` và `harnesses.omp` có thêm
+  `binary` (`""` = tìm `codex`/`agy`/`omp` trong `PATH`), `model` (`null`) và `extra_args` (`[]`).
+- **omp (oh-my-pi):** mô hình mặc định theo role để trống, tức dùng `modelRoles.default` của omp; đặt tên kiểu
+  `provider/model` (`anthropic/claude-sonnet-5-5`) hoặc tên mờ (`sonnet`). omp báo chi phí thật theo message nên
+  `max_cost_usd` được áp bằng `--max-cost` (thoát 3 khi chạm trần); không có cờ giới hạn lượt. Bước chỉ đọc chạy với lớp
+  `--config` tạm đặt `tools.approval` = `deny` cho `edit`/`write`/`ast_edit`/`notebook` (bash vẫn chạy, Bint kiểm cây làm việc
+  sau bước); bước workflow chặn thêm `task` (agent con). Hook là extension `.omp/hooks/pre/bint.ts` do `bint init --hooks`
+  sinh; MCP ở `.omp/mcp.json` (`bint init --mcp`).
 
 Ví dụ kết hợp Claude (lập kế hoạch, review, tiến hoá) và Codex (thực thi):
 
@@ -133,8 +139,9 @@ roles:
 
 Trong `b-do`, `max_cost_usd` và `max_turns` là **tổng ngân sách của toàn chuỗi**; mỗi bước con nhận
 `min(giới hạn riêng của bước, phần ngân sách tổng còn lại)`. Claude Code thực thi trực tiếp cả hai
-trần qua `--max-budget-usd` và `--max-turns`; với Codex và Antigravity (chỉ báo token, không báo USD
-và không có cờ giới hạn lượt), các giới hạn này chỉ mang tính chỉ dẫn.
+trần qua `--max-budget-usd` và `--max-turns`; omp áp `max_cost_usd` qua `--max-cost` nhưng không có
+cờ giới hạn lượt; với Codex và Antigravity (chỉ báo token, không báo USD và không có cờ giới hạn lượt),
+các giới hạn này chỉ mang tính chỉ dẫn.
 
 ## Ngữ cảnh, tri thức và bộ nhớ
 
@@ -176,7 +183,7 @@ khi bạn chép sang `eval.test_command`.
 | `eval.leakage_mode` | `"strict"` | Chế độ chống rò rỉ: `strict` hoặc `economy`. |
 | `eval.budget_usd` | `null` | Ngân sách USD cho đợt chạy (`>= 0`; bắt buộc với Claude qua đây hoặc `--budget`). |
 | `eval.prior_run_usd` | `0.5` | Chi phí tiên nghiệm mỗi lượt khi chưa có lịch sử (`>= 0`; `0` = tắt dự báo lượt đầu). |
-| `eval.harness` | `"claude"` | Harness chạy đánh giá (`claude`, `codex`, `antigravity`). |
+| `eval.harness` | `"claude"` | Harness chạy đánh giá (`claude`, `codex`, `antigravity`, `omp`). |
 | `eval.timeout_minutes` | `30` | Thời gian tối đa cho mỗi lượt đánh giá (`>= 1` phút). |
 | `eval.minimal_source` | `"knowledge"` | Nguồn dựng `AGENTS.md` ở nhánh `minimal`: `knowledge` hoặc `file`. |
 | `eval.minimal_context` | `".bint/evals/minimal.md"` | Đường dẫn tệp trong repository khi `minimal_source: file`. |
@@ -234,7 +241,7 @@ Thêm khoá mới theo đủ bốn chỗ: struct, `Default()`, `Validate()` và 
 | `harnesses.claude.profile` | `""` | Tên profile `bint iso` (tool `claude`) mà `bint run`/`bint eval` dùng; rỗng = tài khoản thật. |
 | `harnesses.codex.profile` | `""` | Như trên cho `codex`. |
 
-- `harnesses.antigravity.profile` phải để rỗng (chưa hỗ trợ profile cho Antigravity); `Validate` báo lỗi nếu đặt. Tên profile theo mẫu
+- `harnesses.antigravity.profile` và `harnesses.omp.profile` phải để rỗng (chưa hỗ trợ profile cho Antigravity và omp); `Validate` báo lỗi nếu đặt. Tên profile theo mẫu
   `^[A-Za-z0-9._-]{1,64}$`, không phải `.` hay `..`.
 - **Biến môi trường:** `BINT_ISO_HOME` (gốc store), `BINT_ISO_CODEX_LB_URL` (URL Codex LB cho `create`/`run`, thứ tự dò: `--lb` → biến này →
   `base_url` trong `~/.codex/config.toml` thật → `http://127.0.0.1:2455`), `CODEX_LB_API_KEY` (chỉ chuyển cho harness khi profile Codex `linked`

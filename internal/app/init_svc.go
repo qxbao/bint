@@ -17,6 +17,7 @@ import (
 	"bint/internal/harness"
 	"bint/internal/harness/claude"
 	"bint/internal/harness/codex"
+	"bint/internal/harness/omp"
 	"bint/internal/skills"
 	"bint/internal/state"
 )
@@ -591,6 +592,8 @@ func mcpRel(h string) string {
 		return ".mcp.json"
 	case codex.HarnessName:
 		return ".codex/config.toml"
+	case omp.HarnessName:
+		return ".omp/mcp.json"
 	}
 	return "MCP " + h
 }

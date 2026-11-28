@@ -5,20 +5,20 @@
 │ ▸ claude      ⟦ye… ⟦yes… -         Claude Co… 3                              │
 │   codex       -    -     -         codex-cli… 3                              │
 │   antigravity -    -     -         agy 1.5.3  3                              │
+│   omp         -    -     -         omp 19.2.1 3                              │
 │                                                                              │
 │  ⟦Capabilities~~~~~⟧                                                         │
-│                                                               cla… cod… ant… │
-│   ⟦Skill sync~~~~⟧                                            ✓    ✓    ✓    │
-│   ⟦Hidden skills / explicit invocation only~~~~~~~~~~~~~~~~⟧  ✓    ~    ✗    │
-│   ⟦Bint MCP server~~~~~~⟧                                     ✓    ~    ✗    │
-│   ⟦Event-recording hooks~~~~~~~~~⟧                            ✓    ~    ~    │
-│   ⟦Path-based context injection~~~~~~~~~~~~⟧                  ✓    ~    ✗    │
-│   ⟦Ask a human before editing protected paths~~~~~~~~~~~~~~~… ✓    ~    ✓    │
-│   ⟦Workflow guardrails~~~~~~~~⟧                               ✓    ~    ~    │
-│   ⟦Programmatic execution (task runs)~~~~~~~~~~~~~~⟧          ✓    ✓    ✓    │
-│   ⟦Keep read-only steps read-only~~~~~~~~~~~~⟧                ✓    ~    ~    │
-│   ⟦Cost reporting (max_cost_usd)~~~~~~~~~~~~⟧                 ✓    ✗    ✗    │
-│   ⟦Turn limit (max_turns)~~~~~~~~~⟧                           ✓    ✗    ✗    │
-│   ⟦Skill activation events~~~~~~~~~~⟧                         ✓    ✗    ✗    │
+│                                                          cla… cod… ant… omp  │
+│   ⟦Skill sync~~~~⟧                                       ✓    ✓    ✓    ✓    │
+│   ⟦Hidden skills / explicit invocation only~~~~~~~~~~~~… ✓    ~    ✗    ✓    │
+│   ⟦Bint MCP server~~~~~~⟧                                ✓    ~    ✗    ✓    │
+│   ⟦Event-recording hooks~~~~~~~~~⟧                       ✓    ~    ~    ✓    │
+│   ⟦Path-based context injection~~~~~~~~~~~~⟧             ✓    ~    ✗    ✓    │
+│   ⟦Ask a human before editing protected paths~~~~~~~~~~… ✓    ~    ✓    ~    │
+│   ⟦Workflow guardrails~~~~~~~~⟧                          ✓    ~    ~    ✓    │
+│   ⟦Programmatic execution (task runs)~~~~~~~~~~~~~~⟧     ✓    ✓    ✓    ✓    │
+│   ⟦Keep read-only steps read-only~~~~~~~~~~~~⟧           ✓    ~    ~    ~    │
+│   ⟦Cost reporting (max_cost_usd)~~~~~~~~~~~~⟧            ✓    ✗    ✗    ✓    │
+│   ⟦Turn limit (max_turns)~~~~~~~~~⟧                      ✓    ✗    ✗    ✗    │
 └─ V ⟦version~~~⟧  Enter ⟦open~~⟧ ─────────────────────────────────────────────┘
  [:→ ⟦Comma…] [ctrl+f→ ⟦Find~…] [L→ ⟦Langu…] [q→ ⟦Quit~…] [?→ ⟦Help~…]          

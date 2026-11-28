@@ -210,6 +210,9 @@ func genericModels(c Config) map[string]string {
 	if set(c.Harnesses.Antigravity.Model) {
 		out["antigravity"] = "harnesses.antigravity.model"
 	}
+	if set(c.Harnesses.Omp.Model) {
+		out["omp"] = "harnesses.omp.model"
+	}
 	return out
 }
 

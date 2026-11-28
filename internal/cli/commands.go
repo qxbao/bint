@@ -98,14 +98,14 @@ Không gọi mô hình, không cài phần mềm, không chạy lệnh của d�
 		},
 	}
 	f := c.Flags()
-	f.StringSliceVar(&flags.Harnesses, "harness", nil, "harness kích hoạt khi tạo cấu hình mới (claude, codex, antigravity)")
+	f.StringSliceVar(&flags.Harnesses, "harness", nil, "harness kích hoạt khi tạo cấu hình mới (claude, codex, antigravity, omp)")
 	f.BoolVar(&flags.Hooks, "hooks", false, "cài hook ghi nhận lượt chạy mà không hỏi")
 	f.BoolVar(&flags.NoHooks, "no-hooks", false, "không cài (hoặc gỡ) hook ghi nhận")
-	f.StringVar(&flags.HooksScope, "hooks-scope", flags.HooksScope, "nơi cài hook: local | project | user (Claude: .claude/settings[.local].json; Codex: .codex/hooks.json; Antigravity: .agents/hooks.json; local = thêm vào .gitignore)")
+	f.StringVar(&flags.HooksScope, "hooks-scope", flags.HooksScope, "nơi cài hook: local | project | user (Claude: .claude/settings[.local].json; Codex: .codex/hooks.json; Antigravity: .agents/hooks.json; omp: .omp/hooks/pre/bint.ts; local = thêm vào .gitignore)")
 	f.BoolVar(&flags.AgentsMD, "agents-md", false, "ghi khối bint (quy tắc đã duyệt) vào AGENTS.md và nhập lại AGENTS.md trong CLAUDE.md")
 	f.BoolVar(&flags.Force, "force", false, "ghi đè khối bint hoặc skill gốc đã bị sửa tay (bản cũ được sao lưu)")
 	f.BoolVar(&flags.NoSkills, "no-skills", false, "không xuất bản skill gốc cho harness (.claude/skills, .agents/skills)")
-	f.BoolVar(&flags.MCP, "mcp", false, "đăng ký MCP server của Bint (Context Engine) cho harness hỗ trợ: .mcp.json (Claude Code), .codex/config.toml (Codex)")
+	f.BoolVar(&flags.MCP, "mcp", false, "đăng ký MCP server của Bint (Context Engine) cho harness hỗ trợ: .mcp.json (Claude Code), .codex/config.toml (Codex), .omp/mcp.json (omp)")
 	f.BoolVar(&flags.NoMCP, "no-mcp", false, "gỡ MCP server của Bint khỏi cấu hình harness")
 	f.BoolVar(&flags.MCPUser, "mcp-user", false, "ghi mục `bint mcp serve` vào cấu hình MCP cấp người dùng của harness chỉ có MCP cấp user (Antigravity: ~/.gemini/config/mcp_config.json; có sao lưu)")
 	f.StringVar(&flags.GitMode, "git", "", "hiện diện trong Git: track (commit cho nhóm) | local (riêng máy: .git/info/exclude + skip-worktree)")
@@ -259,6 +259,14 @@ func newHookCmd(stdio IO) *cobra.Command {
 				ev = args[0]
 			}
 			app.RunHook(cmd.Context(), "antigravity", ev, stdio.In, stdio.Out, stdio.Err, Version)
+			return nil
+		},
+	}, &cobra.Command{
+		Use:   "omp",
+		Short: "Nhận sự kiện hook omp (do extension .omp/hooks/pre/bint.ts gửi) từ stdin",
+		Args:  cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			app.RunHook(cmd.Context(), "omp", "", stdio.In, stdio.Out, stdio.Err, Version)
 			return nil
 		},
 	})

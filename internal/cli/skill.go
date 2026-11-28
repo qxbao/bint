@@ -366,7 +366,7 @@ Agent gọi mô hình nên tốn chi phí: ước tính được in trước, v�
 	f := c.Flags()
 	f.StringVar(&arm, "arm", "both", "nhánh chạy: both | without | with (without = RED khi skill chưa viết)")
 	f.IntVar(&reps, "reps", 0, "số lượt mỗi nhánh cho mọi kịch bản, 1–20 (mặc định theo reps của từng kịch bản)")
-	f.StringVar(&harnessName, "harness", "", "harness chạy agent: claude | codex | antigravity (mặc định roles.skill-tester, rồi roles.planner)")
+	f.StringVar(&harnessName, "harness", "", "harness chạy agent: claude | codex | antigravity | omp (mặc định roles.skill-tester, rồi roles.planner)")
 	f.StringVar(&model, "model", "", "mô hình (mặc định harnesses.<h>.models.skill-tester, rồi models.planner)")
 	f.StringVar(&agentCommand, "agent-command", "", "dùng lệnh tuỳ chỉnh làm agent thay cho harness (đề bài qua stdin; in JSON kiểu Claude Code có trường result)")
 	f.Float64Var(&costPerRun, "cost-per-run", 0, "chi phí ước tính mỗi lượt (mặc định: trung bình lần chạy trước, rồi eval.prior_run_usd)")

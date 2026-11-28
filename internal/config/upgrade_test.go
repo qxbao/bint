@@ -141,7 +141,7 @@ func TestUpgradeAddsMissingKeysKeepingEveryLine(t *testing.T) {
 	if !res.Changed() || res.Fixed != 1 {
 		t.Fatalf("changed=%v fixed=%d", res.Changed(), res.Fixed)
 	}
-	want := []string{"harnesses.claude", "harnesses.codex.models", "harnesses.antigravity.models"}
+	want := []string{"harnesses.claude", "harnesses.codex.models", "harnesses.antigravity.models", "harnesses.omp.models"}
 	if strings.Join(res.Added, ",") != strings.Join(want, ",") {
 		t.Fatalf("added = %v, muốn %v", res.Added, want)
 	}

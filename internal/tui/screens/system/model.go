@@ -1171,7 +1171,7 @@ func (m *Model) dialogKey(msg tea.KeyPressMsg) tea.Cmd {
 
 func (m *Model) openForm(id, cli string, defaults any) {
 	f := form.New(id, cli, defaults)
-	f.SetSuggestions("harnesses", []string{"claude", "codex", "antigravity"})
+	f.SetSuggestions("harnesses", []string{"claude", "codex", "antigravity", "omp"})
 	f.SetSuggestions("component_templates", m.comps.Templates)
 	f.SetSuggestions("components", m.componentIDs())
 	f.SetSuggestions("skills", m.skillNames(""))

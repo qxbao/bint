@@ -18,7 +18,7 @@ import (
 )
 
 // agentEnvVars là các biến môi trường do harness đặt cho tiến trình con của agent.
-var agentEnvVars = []string{"BINT_AGENT", "CLAUDECODE", "AI_AGENT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "GEMINI_CLI"}
+var agentEnvVars = []string{"BINT_AGENT", "CLAUDECODE", "AI_AGENT", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "GEMINI_CLI", "PI_SESSION_ID"}
 
 // AgentEnvVars trả bản sao danh sách biến môi trường do harness đặt cho tiến trình con của agent.
 // Kiểm thử đóng vai người dùng chung danh sách này để khỏi chép tay (thêm biến ở agentEnvVars là đủ).

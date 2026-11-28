@@ -14,6 +14,7 @@ import (
 	"bint/internal/harness/claude"
 	"bint/internal/harness/codex"
 	"bint/internal/harness/hookcore"
+	"bint/internal/harness/omp"
 )
 
 // RunClaudeHook xử lý một lần gọi hook của Claude Code. Không bao giờ trả lỗi
@@ -23,7 +24,7 @@ func RunClaudeHook(ctx context.Context, stdin io.Reader, stdout, stderr io.Write
 	RunHook(ctx, claude.HarnessName, "", stdin, stdout, stderr, version)
 }
 
-// RunHook xử lý một lần gọi hook của harness (claude | codex | antigravity). event
+// RunHook xử lý một lần gọi hook của harness (claude | codex | antigravity | omp). event
 // chỉ dùng cho Antigravity (payload không chứa tên sự kiện). Không bao giờ làm gián
 // đoạn agent: lỗi được ghi vào hook-errors.log; Antigravity luôn nhận một JSON object.
 func RunHook(ctx context.Context, harness, event string, stdin io.Reader, stdout, stderr io.Writer, version string) {
@@ -43,6 +44,8 @@ func RunHook(ctx context.Context, harness, event string, stdin io.Reader, stdout
 			res, err = codex.HandleHook(ctx, bytes.NewReader(data), env)
 		case antigravity.HarnessName:
 			res, err = antigravity.HandleHook(ctx, event, bytes.NewReader(data), env)
+		case omp.HarnessName:
+			res, err = omp.HandleHook(ctx, bytes.NewReader(data), env)
 		default:
 			res, err = claude.HandleHook(ctx, bytes.NewReader(data), env)
 		}

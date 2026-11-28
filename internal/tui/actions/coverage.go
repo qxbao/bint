@@ -34,6 +34,7 @@ var Data = Coverage{
 		"hook antigravity":   "harness gọi qua hook, không phải thao tác của người; trạng thái hook hiện ở Hệ thống › Harness (HarnessRuntime)",
 		"hook claude":        "harness gọi qua hook, không phải thao tác của người; trạng thái hook hiện ở Hệ thống › Harness (HarnessRuntime)",
 		"hook codex":         "harness gọi qua hook, không phải thao tác của người; trạng thái hook hiện ở Hệ thống › Harness (HarnessRuntime)",
+		"hook omp":           "harness gọi qua hook, không phải thao tác của người; trạng thái hook hiện ở Hệ thống › Harness (HarnessRuntime)",
 		"run next":           "giao thức của phiên điều phối (orchestrator) chạy bước bằng subagent, không phải thao tác của người; bước đang chạy bằng subagent hiện ở thẻ Phiếu và bảng tác vụ",
 		"run complete":       "giao thức của phiên điều phối (orchestrator) chạy bước bằng subagent, không phải thao tác của người; bước đang chạy bằng subagent hiện ở thẻ Phiếu và bảng tác vụ",
 		"knowledge audit":    "agent rà soát tri thức qua skill b-knowledge-audit (liệt kê mục cần xem, tự áp mục chỉ dời dòng), không phải thao tác của người; mục cần xem và nhận định hiện ở màn Tri thức",

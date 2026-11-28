@@ -64,6 +64,12 @@ func Render(p InitParams) string {
     extra_args: []          # ví dụ ["--sandbox"]; Bint không tự thêm --dangerously-skip-permissions
 `)
 	writeModels(&b, p, "antigravity")
+	w(`  omp:                      # bint run / bint eval với omp (omp -p --mode json; chi phí thật, --max-cost)
+    binary: ""
+    model: null             # null = model mặc định của omp (modelRoles.default); nhận provider/model, ví dụ "anthropic/claude-sonnet-5-5"
+    extra_args: []          # ví dụ ["--thinking", "low"]
+`)
+	writeModels(&b, p, "omp")
 	w("\n")
 	w("roles:                      # harness chạy mỗi role; model lấy từ harnesses.<harness>.models.<role>\n")
 	w("  # role tuỳ biến của flow (.bint/flows): thêm khoá cùng cấp, ví dụ test-writer: codex; role chưa đặt đi theo role gốc theo kind của bước (plan: planner, implement: implementer, review: reviewer)\n")
@@ -121,7 +127,7 @@ eval:
   base_depth: 0             # 0 = nạp đầy đủ lịch sử tới commit gốc; N > 0 = nạp nông (giữ 0 để so sánh với số liệu cũ)
   min_free_mb: 1024         # dừng nếu sau khi tạo kho đệm đĩa còn ít hơn mức này (MB)
   prior_run_usd: 0.5        # chi phí tiên nghiệm mỗi lượt khi chưa có lịch sử; lượt không bắt đầu nếu ngân sách còn lại nhỏ hơn mức này (0 = tắt)
-  harness: claude           # claude | codex | antigravity
+  harness: claude           # claude | codex | antigravity | omp
   timeout_minutes: 30       # mỗi lượt chạy tác nhân
   minimal_source: knowledge   # nhánh "minimal": knowledge = AGENTS.md dựng từ tri thức; file = minimal_context
   minimal_context: .bint/evals/minimal.md   # AGENTS.md viết tay khi minimal_source: file

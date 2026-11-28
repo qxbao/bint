@@ -33,6 +33,8 @@ var harnessSpecs = []struct {
 	{"codex", []string{"codex"}, []string{".codex"}},
 	// Antigravity CLI cài chương trình `agy`; cấu hình nằm trong ~/.gemini.
 	{"antigravity", []string{"agy", "antigravity"}, []string{".gemini/antigravity-cli", ".gemini/antigravity", ".antigravity"}},
+	// omp (oh-my-pi): chương trình `omp`, cấu hình ~/.omp.
+	{"omp", []string{"omp"}, []string{".omp"}},
 }
 
 // realHome là thư mục home thật: iso.RealHome() (chạy trong profile `bint iso` thì HOME của tiến trình là HOME giả, nhưng harness

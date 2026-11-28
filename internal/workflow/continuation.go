@@ -19,13 +19,14 @@ import (
 // khoá, lease, ngân sách giữ nguyên) và driver process (Via = tên harness, runStep gọi lại harness ở chế độ resume).
 
 // ViaSubagent là State.LastStep.Via của bước chạy bằng subagent (nối tiếp bằng SendMessage tới agent cũ). Bước driver process
-// ghi Via = tên harness ("claude", "codex").
+// ghi Via = tên harness ("claude", "codex", "omp").
 const ViaSubagent = "subagent"
 
-// resumableVia: cách chạy có đường nối tiếp phiên (subagent: SendMessage; claude: `--resume`; codex: `exec resume`).
+// resumableVia: cách chạy có đường nối tiếp phiên (subagent: SendMessage; claude: `--resume`; codex: `exec resume`; omp:
+// `-p --resume <id>`, luồng JSON chỉ phát message mới nên chi phí của lần nối tiếp không cần trừ mốc).
 func resumableVia(via string) bool {
 	switch via {
-	case ViaSubagent, "claude", "codex":
+	case ViaSubagent, "claude", "codex", "omp":
 		return true
 	}
 	return false

@@ -54,6 +54,7 @@ func TestContinuationDecision(t *testing.T) {
 		{"subagent → process", ContinueFacts{Last: last(nil), Step: StepFeat, Via: "claude", Fingerprint: "fp"}, false, "không nối tiếp chéo"},
 		{"process → subagent", ContinueFacts{Last: last(func(l *task.StepStop) { l.Via = "claude" }), Step: StepFeat, Fingerprint: "fp"}, false, "không nối tiếp chéo"},
 		{"process: LastStep không Via", ContinueFacts{Last: last(func(l *task.StepStop) { l.Via = "" }), Step: StepFeat, Via: "claude", Fingerprint: "fp"}, false, "không ghi cách chạy"},
+		{"driver process omp: cùng harness", ContinueFacts{Last: last(func(l *task.StepStop) { l.Via = "omp" }), Step: StepFeat, Via: "omp", Fingerprint: "fp"}, true, ""},
 		{"harness không hỗ trợ nối tiếp", ContinueFacts{Last: last(func(l *task.StepStop) { l.Via = "antigravity" }), Step: StepFeat, Via: "antigravity", Fingerprint: "fp"}, false, "không hỗ trợ"},
 		{"process: awaiting_human của plan chưa sẵn sàng", ContinueFacts{Last: last(func(l *task.StepStop) {
 			l.Via, l.Step, l.StopClass = "claude", StepReq, StopAwaitingHuman

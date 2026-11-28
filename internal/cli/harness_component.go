@@ -226,7 +226,7 @@ func newHarnessRenderCmd(stdio IO) *cobra.Command {
 			return err
 		},
 	}
-	c.Flags().StringVar(&o.Harness, "harness", "claude", "harness: claude | codex | antigravity")
+	c.Flags().StringVar(&o.Harness, "harness", "claude", "harness: claude | codex | antigravity | omp")
 	c.Flags().StringVar(&mode, "mode", "on", "on (verified) | all (cả candidate) | off (chỉ bản dựng sẵn)")
 	c.Flags().StringVar(&paths, "paths", "", "tệp giả định đang đọc/sửa (phân tách bằng dấu phẩy), để thấy chỉ dẫn riêng")
 	return c

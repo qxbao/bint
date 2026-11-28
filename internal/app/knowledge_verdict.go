@@ -115,7 +115,7 @@ func ItemReviewBlock(it *knowledge.Item, src knowledge.Source) string {
 // harnessFromEnv đoán tên agent đang chạy lệnh từ biến môi trường harness đặt.
 func harnessFromEnv() string {
 	for _, c := range []struct{ env, name string }{{"CLAUDECODE", "claude"}, {"CODEX_SANDBOX", "codex"},
-		{"GEMINI_CLI", "gemini"}, {"BINT_AGENT", "agent"}, {"AI_AGENT", "agent"}} {
+		{"GEMINI_CLI", "gemini"}, {"PI_SESSION_ID", "omp"}, {"BINT_AGENT", "agent"}, {"AI_AGENT", "agent"}} {
 		if v := strings.TrimSpace(os.Getenv(c.env)); v != "" && v != "0" {
 			return c.name
 		}

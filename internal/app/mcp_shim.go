@@ -104,7 +104,7 @@ func mcpShimSessionIdentity(harness, session string) (string, string, error) {
 		return "", "", fmt.Errorf("định danh phiên MCP không hợp lệ")
 	}
 	harness, session = strings.TrimSpace(harness), strings.TrimSpace(session)
-	if (harness != "claude" && harness != "codex" && harness != "antigravity") || session == "" {
+	if (harness != "claude" && harness != "codex" && harness != "antigravity" && harness != "omp") || session == "" {
 		return "", "", fmt.Errorf("định danh phiên MCP không hợp lệ")
 	}
 	return harness, session, nil

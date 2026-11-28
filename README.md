@@ -28,7 +28,7 @@
   <a href="docs/status.md">Trạng thái</a>
 </h4>
 
-**Bint** là CLI và giao diện terminal chạy cạnh coding agent (Claude Code, Codex, Antigravity): ghi nhận
+**Bint** là CLI và giao diện terminal chạy cạnh coding agent (Claude Code, Codex, Antigravity, omp): ghi nhận
 từng lượt chạy, giữ tri thức dự án **có bằng chứng** do người duyệt, điều phối workflow
 yêu cầu → triển khai → review trên nhiều harness, đánh giá trong môi trường Git cô lập và chỉ tiến hoá
 tri thức/skill khi số đo chứng minh là có ích.

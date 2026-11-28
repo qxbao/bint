@@ -622,7 +622,7 @@ ngân sách. Ctrl-C dừng an toàn; chạy tiếp bằng --resume <batch-id>.`,
 	f.Float64Var(&budget, "budget", 0, "ngân sách USD cho đợt này (mặc định eval.budget_usd)")
 	f.Float64Var(&costPerRun, "cost-per-run", 0, "chi phí ước tính mỗi lượt khi chưa có lịch sử")
 	f.StringVar(&agentCommand, "agent-command", "", "dùng lệnh tuỳ chỉnh làm agent thay cho harness (đề bài qua stdin)")
-	f.StringVar(&harnessName, "harness", "", "harness chạy tác vụ: claude | codex | antigravity (mặc định eval.harness); nhánh harness không hỗ trợ được bỏ qua kèm lý do")
+	f.StringVar(&harnessName, "harness", "", "harness chạy tác vụ: claude | codex | antigravity | omp (mặc định eval.harness); nhánh harness không hỗ trợ được bỏ qua kèm lý do")
 	f.StringVar(&model, "model", "", "mô hình (mặc định eval.agent.model hoặc mặc định của harness)")
 	f.BoolVar(&bare, "bare", false, "claude --bare: không nạp CLAUDE.md/bộ nhớ cấp người dùng (cần ANTHROPIC_API_KEY)")
 	f.IntVarP(&parallel, "parallel", "j", 1, "số lượt chạy song song")

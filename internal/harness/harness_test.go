@@ -197,7 +197,7 @@ func TestHookInstallersContract(t *testing.T) {
 	}
 	for _, a := range All() {
 		hi, ok := a.(HookInstaller)
-		if !ok {
+		if !ok || a.Name() == "omp" { // omp: hook là tệp shim riêng của Bint, không phải JSON gộp (xem omp_test.go)
 			continue
 		}
 		t.Run(a.Name(), func(t *testing.T) {

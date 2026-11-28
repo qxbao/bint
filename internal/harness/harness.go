@@ -1,5 +1,5 @@
 // Package harness là lớp HarnessAdapter (mục 7): mỗi harness (Claude Code, Codex,
-// Antigravity) được mô tả bằng một Adapter cùng bảng khả năng (capability matrix)
+// Antigravity, omp) được mô tả bằng một Adapter cùng bảng khả năng (capability matrix)
 // đã đối chiếu với phiên bản cụ thể. Bint Core chỉ làm việc qua lớp này nên workflow
 // và nguồn tri thức tách khỏi harness thực thi; khả năng không có thì được báo, không
 // được mô phỏng (mục 20, quyết định 6).
@@ -25,6 +25,7 @@ import (
 	"bint/internal/harness/antigravity"
 	"bint/internal/harness/claude"
 	"bint/internal/harness/codex"
+	"bint/internal/harness/omp"
 	"bint/internal/iso"
 	"bint/internal/skills"
 )
@@ -167,7 +168,7 @@ type Adapter interface {
 }
 
 // All trả về mọi adapter theo thứ tự cố định.
-func All() []Adapter { return []Adapter{Claude{}, Codex{}, Antigravity{}} }
+func All() []Adapter { return []Adapter{Claude{}, Codex{}, Antigravity{}, Omp{}} }
 
 // Get trả về adapter theo tên.
 func Get(name string) (Adapter, bool) {
@@ -702,6 +703,68 @@ func (Antigravity) NewAgent(o AgentOptions) eval.Agent {
 		modelName = o.Model
 	}
 	return &eval.AgyAgent{Binary: h.Binary, Model: modelName, ExtraArgs: h.ExtraArgs}
+}
+
+// ---------------------------------------------------------------------------
+// omp
+
+// Omp là adapter omp (oh-my-pi coding agent).
+type Omp struct{}
+
+func (Omp) Name() string         { return omp.HarnessName }
+func (Omp) Title() string        { return "omp" }
+func (Omp) VerifiedWith() string { return "omp 19.2.1" }
+
+// SkillTarget: omp đọc .claude/skills (provider claude, cùng frontmatter disable-model-invocation) nên dùng chung đích với
+// Claude Code; bản .agents/skills của Codex/Antigravity (không có disable-model-invocation) được omp đọc thêm nhưng trùng tên
+// thì bản .claude (ưu tiên cao hơn) giữ tên gốc.
+func (Omp) SkillTarget() skills.Target { return skills.ClaudeTarget }
+
+func (Omp) Capabilities() []Capability {
+	return []Capability{
+		{CapSkills, Yes, ".claude/skills/<tên>/SKILL.md (dùng chung với Claude Code)"},
+		{CapHiddenSkills, Yes, "disable-model-invocation: ẩn khỏi danh mục của model, gọi được bằng /skill:<tên>"},
+		{CapMCP, Yes, ".omp/mcp.json cấp dự án (omp không hỏi trust)"},
+		{CapHooks, Yes, "extension .omp/hooks/pre/bint.ts (do Bint sinh) gọi bint hook omp: session_start, before_agent_start, tool_call, tool_result, session_stop, session_shutdown"},
+		{CapPathContext, Yes, "tool_call additionalContext trước read/edit/write (giao sau kết quả công cụ, trước yêu cầu kế tiếp)"},
+		{CapProtectedPaths, Partial, "hỏi bằng ctx.ui.confirm khi có UI; omp -p không có UI nên chặn kèm lý do (duyệt bằng bint task approve rồi resume)"},
+		{CapGuardrails, Yes, "pre_edit/pre_bash: remind (additionalContext), ask (UI) / deny; stop: session_stop decision=block"},
+		{CapExecute, Yes, "omp -p --mode json, đề bài qua stdin"},
+		{CapReadOnly, Partial, "tools.approval deny edit/write/ast_edit/notebook (lớp --config tạm); bash vẫn chạy, Bint kiểm tra cây làm việc sau bước"},
+		{CapCost, Yes, "usage.cost.total theo message; --max-cost dừng cứng (thoát 3)"},
+		{CapTurnLimit, No, "không có cờ giới hạn lượt (chỉ --max-time); max_turns chỉ là chỉ dẫn"},
+		{CapSkillEvents, Partial, "read skill://<tên> → skill.activated (cả qua hook lẫn luồng JSON); /skill:<tên> của người không đi qua công cụ"},
+	}
+}
+
+func (Omp) HooksPath(scope claude.Scope, root string) (string, error) {
+	return omp.HooksPath(scope, root)
+}
+func (Omp) InstallHooks(path, bintPath, backupDir string, now time.Time) (claude.InstallResult, error) {
+	return omp.InstallHooks(path, bintPath, backupDir, now)
+}
+func (Omp) UninstallHooks(path, backupDir string, now time.Time) (claude.InstallResult, error) {
+	return omp.UninstallHooks(path, backupDir, now)
+}
+func (Omp) HooksInstalled(path string) (bool, error) { return omp.HooksInstalled(path) }
+func (Omp) HookEvents() string {
+	return "session_start, before_agent_start, tool_call, tool_result, session_stop, session_shutdown"
+}
+
+func (Omp) InstallMCP(req MCPRequest) (MCPResult, error) {
+	r, err := omp.InstallMCP(req.Root, req.BintPath, req.BackupDir, req.Install, req.Now)
+	return MCPResult{Path: ".omp/mcp.json", Changed: r.Changed}, err
+}
+func (Omp) MCPInstalled(root string) bool { return omp.MCPInstalled(root) }
+
+func (Omp) NewAgent(o AgentOptions) eval.Agent {
+	h := o.Config.Harnesses.Omp
+	modelName := model(o.Model, h.Model)
+	if o.ModelSet {
+		modelName = o.Model
+	}
+	return &eval.OmpAgent{Binary: h.Binary, Model: modelName, ExtraArgs: h.ExtraArgs, MaxCostUSD: o.MaxCost,
+		NoSubagents: o.Step != "" && !o.Eval}
 }
 
 // usableBinary: đường dẫn là tệp thường và (trên Unix) có quyền thực thi.

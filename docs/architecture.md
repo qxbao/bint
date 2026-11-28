@@ -17,6 +17,7 @@ internal/harness/hookcore/    P5: xử lý hook dùng chung (dialect theo từng
 internal/harness/claude/      adapter Claude Code: hook, .mcp.json
 internal/harness/codex/       P5: adapter Codex: .codex/hooks.json, .codex/config.toml, apply_patch
 internal/harness/antigravity/ P5: adapter Antigravity CLI: .agents/hooks.json, payload camelCase
+internal/harness/omp/         adapter omp (oh-my-pi): shim TS .omp/hooks/pre/bint.ts, .omp/mcp.json
 internal/jsondoc/             sửa tệp JSON của harness, giữ thứ tự khoá
 internal/fsafe/               ghi nguyên tử, sao lưu, khối đánh dấu, manifest băm
 internal/detect/              phát hiện harness, lệnh test đề xuất, nhận diện lệnh test, che bí mật
@@ -35,8 +36,8 @@ internal/hcomp/               P8-H: thành phần quy trình (guidance, guardrai
 internal/evolve/              P6/P7/P8: cơ hội, đề xuất L1/L2, Probe tuần tự, áp dụng/quay lui, digest và reflector
 ```
 
-**Luồng ghi nhận:** harness gọi `bint hook claude`, `bint hook codex` hoặc
-`bint hook antigravity <sự kiện>` → hook xác định repository từ `cwd`, ghi một tệp
+**Luồng ghi nhận:** harness gọi `bint hook claude`, `bint hook codex`,
+`bint hook antigravity <sự kiện>` hoặc `bint hook omp` (qua extension shim) → hook xác định repository từ `cwd`, ghi một tệp
 `<ulid>.jsonl` vào `spool/` rồi thoát 0 (không mở SQLite, không gọi mô hình, lỗi chỉ được
 ghi vào `hook-errors.log`; trước khi thoát, hook có thể trả quyết định guardrail đọc từ
 `.bint/harness`). Mỗi lệnh đọc (`runs`, `status`) nạp spool vào SQLite trong giao

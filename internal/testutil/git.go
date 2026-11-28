@@ -105,7 +105,7 @@ func fakeHarnessDir(t testing.TB) string {
 			harnessErr = err
 			return
 		}
-		for _, name := range []string{"claude", "codex", "agy"} {
+		for _, name := range []string{"claude", "codex", "agy", "omp"} {
 			file, body := name, "#!/bin/sh\necho 'bint test: harness giả' >&2\nexit 1\n"
 			if runtime.GOOS == "windows" {
 				file, body = name+".bat", "@echo bint test: harness gia 1>&2\r\n@exit /b 1\r\n"

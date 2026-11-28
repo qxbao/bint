@@ -66,7 +66,7 @@ const (
 )
 
 // KnownHarnesses là các harness mà schema v1 chấp nhận.
-var KnownHarnesses = []string{"claude", "codex", "antigravity"}
+var KnownHarnesses = []string{"claude", "codex", "antigravity", "omp"}
 
 // WorkflowNames là các workflow gốc (mục 6).
 var WorkflowNames = []string{"b-do", "b-req", "b-feat", "b-review", "b-debug"}
@@ -121,10 +121,11 @@ type Harnesses struct {
 	Default string   `yaml:"default"`
 	// Tham số gọi harness khi Bint điều phối (bint run, bint eval). Claude Code dùng
 	// workflow.agent / eval.agent (có quyền theo công cụ) và chỉ khai model theo role ở
-	// đây; Codex và Antigravity dùng các khoá dưới đây.
+	// đây; Codex, Antigravity và omp dùng các khoá dưới đây.
 	Claude      ClaudeHarness `yaml:"claude"`
 	Codex       HarnessAgent  `yaml:"codex"`
 	Antigravity HarnessAgent  `yaml:"antigravity"`
+	Omp         HarnessAgent  `yaml:"omp"`
 }
 
 // RoleNames là các role của workflow (thứ tự hiển thị).
@@ -197,6 +198,8 @@ func (h Harnesses) Models(name string) RoleModels {
 		return h.Codex.Models
 	case "antigravity":
 		return h.Antigravity.Models
+	case "omp":
+		return h.Omp.Models
 	}
 	return RoleModels{}
 }
@@ -211,7 +214,7 @@ type HarnessAgent struct {
 	// Models: model theo role (ưu tiên hơn Model).
 	Models RoleModels `yaml:"models"`
 	// Profile là tên profile `bint iso` (cùng tool) mà bint run / bint eval chạy harness trong ("" = không dùng
-	// profile). Antigravity chưa hỗ trợ profile: Validate bắt buộc rỗng.
+	// profile). Antigravity và omp chưa hỗ trợ profile: Validate bắt buộc rỗng.
 	Profile string `yaml:"profile"`
 }
 
@@ -224,6 +227,8 @@ func (h Harnesses) ProfileFor(name string) string {
 		return h.Codex.Profile
 	case "antigravity":
 		return h.Antigravity.Profile
+	case "omp":
+		return h.Omp.Profile
 	}
 	return ""
 }
@@ -241,6 +246,8 @@ func (h Harnesses) Agent(name string) HarnessAgent {
 		return h.Codex
 	case "antigravity":
 		return h.Antigravity
+	case "omp":
+		return h.Omp
 	}
 	return HarnessAgent{}
 }
@@ -366,7 +373,7 @@ type Eval struct {
 	// MinFreeMB: dung lượng trống tối thiểu còn lại sau khi tạo một kho đệm; thiếu thì dừng
 	// có thông báo thay vì làm đầy đĩa giữa đợt chạy.
 	MinFreeMB int `yaml:"min_free_mb"`
-	// Harness dùng để chạy tác vụ đánh giá (claude | codex | antigravity).
+	// Harness dùng để chạy tác vụ đánh giá (claude | codex | antigravity | omp).
 	Harness        string `yaml:"harness"`
 	TimeoutMinutes int    `yaml:"timeout_minutes"`
 	MinimalContext string `yaml:"minimal_context"`
@@ -806,6 +813,7 @@ func Default() Config {
 			Claude:      ClaudeHarness{Models: DefaultRoleModels("claude"), Pricing: map[string]ModelPrice{}},
 			Codex:       HarnessAgent{ExtraArgs: []string{}, Models: DefaultRoleModels("codex")},
 			Antigravity: HarnessAgent{ExtraArgs: []string{}, Models: DefaultRoleModels("antigravity")},
+			Omp:         HarnessAgent{ExtraArgs: []string{}, Models: DefaultRoleModels("omp")},
 		},
 		Roles: Roles{Planner: "claude", Implementer: "claude", Reviewer: "claude", Evolver: "claude", Reflector: "claude"},
 		Context: Context{
@@ -1063,13 +1071,13 @@ func mergeFile(cfg *Config, path string, over map[string][]byte) (bool, error) {
 // phục hồi để các lớp ghép theo từng khoá như mọi trường khác.
 type extras struct {
 	roles  map[string]string
-	models [3]map[string]string // claude, codex, antigravity
+	models [4]map[string]string // claude, codex, antigravity, omp
 }
 
 func snapshotExtras(c *Config) extras {
-	return extras{roles: maps.Clone(c.Roles.Extra), models: [3]map[string]string{
+	return extras{roles: maps.Clone(c.Roles.Extra), models: [4]map[string]string{
 		maps.Clone(c.Harnesses.Claude.Models.Extra), maps.Clone(c.Harnesses.Codex.Models.Extra),
-		maps.Clone(c.Harnesses.Antigravity.Models.Extra)}}
+		maps.Clone(c.Harnesses.Antigravity.Models.Extra), maps.Clone(c.Harnesses.Omp.Models.Extra)}}
 }
 
 func (e extras) restore(c *Config) {
@@ -1077,6 +1085,7 @@ func (e extras) restore(c *Config) {
 	c.Harnesses.Claude.Models.Extra = keepExtra(e.models[0], c.Harnesses.Claude.Models.Extra)
 	c.Harnesses.Codex.Models.Extra = keepExtra(e.models[1], c.Harnesses.Codex.Models.Extra)
 	c.Harnesses.Antigravity.Models.Extra = keepExtra(e.models[2], c.Harnesses.Antigravity.Models.Extra)
+	c.Harnesses.Omp.Models.Extra = keepExtra(e.models[3], c.Harnesses.Omp.Models.Extra)
 }
 
 // keepExtra ghép old (lớp trước) với cur (lớp vừa giải mã): khoá có ở cur thắng; không có khoá nào thì giữ nil.
@@ -1442,11 +1451,12 @@ func (c Config) Validate() error {
 	errs = append(errs, validateIso(c.Iso)...)
 	for _, h := range []struct{ name, profile string }{
 		{"claude", c.Harnesses.Claude.Profile}, {"codex", c.Harnesses.Codex.Profile}, {"antigravity", c.Harnesses.Antigravity.Profile},
+		{"omp", c.Harnesses.Omp.Profile},
 	} {
 		switch {
 		case h.profile == "":
-		case h.name == "antigravity":
-			add("harnesses.antigravity.profile: chưa hỗ trợ profile cho antigravity, để rỗng (nhận %q)", h.profile)
+		case h.name == "antigravity" || h.name == "omp":
+			add("harnesses.%s.profile: chưa hỗ trợ profile cho %s, để rỗng (nhận %q)", h.name, h.name, h.profile)
 		case !ValidProfileName(h.profile):
 			add("harnesses.%s.profile: tên profile không hợp lệ %q (chỉ chữ, số, '.', '_', '-', 1–64 ký tự, không phải . hay ..)", h.name, h.profile)
 		}

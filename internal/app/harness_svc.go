@@ -9,6 +9,7 @@ import (
 	"bint/internal/harness"
 	"bint/internal/harness/claude"
 	"bint/internal/harness/codex"
+	"bint/internal/harness/omp"
 )
 
 // Dịch vụ harness dùng chung cho CLI và TUI (docs/tui-plan.md mục 7.3): `harness list/show` có kiểu
@@ -169,6 +170,11 @@ func hookStatus(ctx context.Context, ad harness.Adapter, hi harness.HookInstalle
 		paths = append(paths, p)
 		if ok, _ := hi.HooksInstalled(p); ok {
 			found = append(found, string(sc))
+			if ad.Name() == omp.HarnessName {
+				if cur, err := omp.HooksCurrent(p); err == nil && !cur {
+					return HookStatus{LevelWarn, "đã cài ở " + p + " nhưng shim đã cũ hoặc bị sửa tay; chạy bint init để làm mới", found}
+				}
+			}
 			if ad.Name() == codex.HarnessName {
 				current, err := codex.HooksCurrent(p)
 				if err != nil {

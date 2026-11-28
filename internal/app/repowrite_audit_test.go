@@ -231,7 +231,7 @@ func TestEveryServiceWriteIsLogged(t *testing.T) {
 	// prev_sha256 nil) nên ReadonlyViolations không miễn — hướng an toàn, ghi ở docs/workflows.md "Giới hạn đã biết".
 	noPrev := map[string][]string{
 		// InstallMCP chỉ trả đường dẫn sau khi ghi nên không băm trước được.
-		"init --hooks --mcp (cài hook và .mcp.json)": {".codex/config.toml", ".mcp.json"},
+		"init --hooks --mcp (cài hook và .mcp.json)": {".codex/config.toml", ".mcp.json", ".omp/mcp.json"},
 	}
 	steps := []step{
 		{"config set ui.language (lớp project)", nil, func() error {
