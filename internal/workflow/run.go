@@ -279,6 +279,8 @@ type runState struct {
 	probeFiles   []string
 	// probeDir khác rỗng chỉ trong lúc startProbe dựng đề bài: worktree tạm của thăm dò (prompt nêu nó thay cho worktree tác vụ).
 	probeDir string
+	// goalPre: lần chạy verify.command đầy đủ để kiểm tệp test trước khi đóng băng (probeSelfCheck); goalGate mốc dùng lại kết quả nếu cùng lệnh, cùng cây.
+	goalPre *task.Verification
 }
 
 // endedStep là handle phiên của bước vừa kết thúc, giữ để cổng sau bước ghi awaiting_human vào State.LastStep.
@@ -645,7 +647,7 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 // loopGuard là trần số vòng của vòng điều phối (chống vòng lặp vô hạn do lỗi): mỗi vòng sửa sau review có thể chạy lại
 // mọi bước implement và review.
 func (rs *runState) loopGuard(maxReviewRounds int) int {
-	return 4 + len(rs.t.State.Slices) + max(3, 2*rs.countKind(flow.KindImplement)+rs.countKind(flow.KindReview))*(maxReviewRounds+1)
+	return 4 + goalProbeFixMax + len(rs.t.State.Slices) + max(3, 2*rs.countKind(flow.KindImplement)+rs.countKind(flow.KindReview))*(maxReviewRounds+1)
 }
 
 // checkFlowSwitch kiểm luật đổi workflow khi chạy tác vụ có sẵn: tác vụ lập cho flow gắn phiếu (flow tuỳ biến, b-debug;
@@ -3214,6 +3216,7 @@ func (r *Runner) prompt(ctx context.Context, rs *runState, step, child string, s
 		} else {
 			b.WriteString(goalPromptBlock(t))
 		}
+		b.WriteString(goalProbeFixBlock(t))
 	case flow.KindImplement:
 		if c := t.State.Classification; c != nil && c.Fast {
 			if _, err := os.Stat(t.ArtifactPath("requirement")); err != nil {

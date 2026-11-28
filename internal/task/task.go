@@ -606,6 +606,10 @@ type State struct {
 	GoalTest *GoalTest `json:"goal_test,omitempty"`
 	// GoalDropped (luồng B′): thước đo thăm dò đã bị gỡ (`bint run resume --drop-goal`) hoặc b-goal không để lại tệp thăm dò hợp lệ; b-goal không chạy lại.
 	GoalDropped bool `json:"goal_dropped,omitempty"`
+	// GoalProbeFixes đếm số lần Bint trả b-goal sửa tệp test trước khi đóng băng vì verify.command đầy đủ báo lỗi biên dịch/typecheck/lint nằm
+	// trong chính các tệp đó (goalprobecheck.go); GoalProbeIssues là các lỗi của lần trả gần nhất, đưa vào đề bài b-goal kế tiếp, xoá khi đóng băng.
+	GoalProbeFixes  int      `json:"goal_probe_fixes,omitempty"`
+	GoalProbeIssues []string `json:"goal_probe_issues,omitempty"`
 	// BPrimePhase (luồng B′, giai đoạn 4) là pha của b-feat: "" = lõi (chạy được trước, thăm dò hộp đen chạy song song), "probe" = cần b-goal tuần tự
 	// (driver session hoặc thăm dò nền không dùng được), "extend" = lượt mở rộng sau khi lõi xanh và thước đo đã gộp/đóng băng, "done" = xong.
 	BPrimePhase string `json:"bprime_phase,omitempty"`

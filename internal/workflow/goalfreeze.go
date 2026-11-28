@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"bint/internal/affected"
@@ -164,10 +163,18 @@ func (r *Runner) afterGoal(ctx context.Context, rs *runState) bool {
 	for i, f := range files {
 		paths[i] = f.Path
 	}
+	// Trước khi đóng băng: verify.command đầy đủ (typecheck/lint, không chỉ test runner) không được đỏ vì lỗi nằm trong chính tệp test (goalprobecheck.go).
+	rs.goalPre = nil
+	if redo, ok := r.probeSelfCheck(ctx, rs, paths); !ok {
+		return false
+	} else if redo {
+		return true // pickStep chọn lại b-goal (GoalTest vẫn nil); đề bài kèm các lỗi (goalProbeFixBlock)
+	}
 	runID := cmp.Or(lastStepRunID(rs), rs.t.State.GoalCheckRunID) // resume qua stepGoalCheck: rs.res.Steps rỗng, lấy lượt đã lưu lúc dừng
 	if t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
 		t.State.GoalTest = &task.GoalTest{Files: files, RunID: runID, At: r.at()}
 		t.State.GoalAwaitingCheck, t.State.GoalCheckRunID = false, ""
+		t.State.GoalProbeIssues = nil
 		if bprime {
 			t.State.BPrimePhase = bprimePhaseExtend // thước đo đã đóng băng: b-feat kế tiếp là lượt mở rộng
 		}
@@ -478,30 +485,23 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 // đỏ) mà log có dấu hiệu lỗi hạ tầng được đánh RedClass=redInfra; sig là dòng log khớp (rỗng khi không phải). ok=false khi workflow phải dừng.
 func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd, reason string) (sig string, ok bool) {
 	t := rs.t
-	lock, ok := r.lockStep(ctx, rs, "goal", LockExclusive)
-	if !ok {
-		return "", false
+	var v task.Verification
+	if pre := rs.goalPre; pre != nil && pre.Command == cmd && pre.Worktree == task.WorktreeFingerprint(ctx, root) {
+		// Lệnh cổng không thu hẹp được (trùng verify.command) và cây chưa đổi kể từ lần kiểm tệp test trước khi đóng băng: dùng lại, không chạy lần hai.
+		v = *pre
+		v.Reason = reason
+	} else {
+		log := t.LogPath(fmt.Sprintf("goal-%d.log", len(t.State.GoalChecks)+1))
+		res, ok := r.runGateShell(ctx, rs, root, cmd, log, "goal")
+		if !ok {
+			return "", false
+		}
+		v = task.Verification{At: r.at(), Command: cmd, Confirmed: true, ExitCode: res.ExitCode, Passed: res.OK(), TimedOut: res.TimedOut, Log: log,
+			Worktree: task.WorktreeFingerprint(ctx, root), By: r.actor(), RunID: r.RunID, Reason: reason}
 	}
-	n := len(t.State.GoalChecks) + 1
-	log := t.LogPath(fmt.Sprintf("goal-%d.log", n))
-	env := eval.VerifyEnvFrom(verifyEnviron())
-	tmp, cleanup := r.verifyTempDir()
-	if tmp != "" {
-		env = append(env, verifyTempEnv(tmp)...)
-	}
-	done := r.beginActivity(t.State.ID, task.ActivityGoal, cmd, log)
-	res := eval.RunShell(ctx, root, cmd, time.Duration(r.Cfg.Workflow.VerifyTimeoutMinutes)*time.Minute, log, env)
-	done()
-	cleanup()
-	lock.Release()
-	if res.Err != nil && ctx.Err() != nil {
-		r.interrupt(rs, "người dùng huỷ khi chạy cổng mục tiêu")
-		return "", false
-	}
-	v := task.Verification{At: r.at(), Command: cmd, Confirmed: true, ExitCode: res.ExitCode, Passed: res.OK(), TimedOut: res.TimedOut, Log: log,
-		Worktree: task.WorktreeFingerprint(ctx, root), By: r.actor(), RunID: r.RunID, Reason: reason}
+	rs.goalPre = nil
 	if !v.Passed && !v.TimedOut && reason != goalReasonBaseline {
-		if sig = infraSignature(log); sig != "" {
+		if sig = infraSignature(v.Log); sig != "" {
 			v.RedClass = redInfra
 		}
 	}
@@ -565,7 +565,8 @@ func (r *Runner) goalFinal(ctx context.Context, rs *runState) bool {
 func goalPromptBlock(t *task.Task) string {
 	var b strings.Builder
 	b.WriteString("\nBước b-goal: viết kiểm tra mục tiêu hộp đen CHỈ từ requirement.md dưới đây. Bạn không được đọc plan.md/tasks.md (không có trong đề bài này) " +
-		"và không sửa mã sản phẩm; chỉ tạo/sửa tệp test. Bint sẽ đóng băng mọi tệp bạn đổi và chạy chúng làm cổng riêng sau b-feat.\n")
+		"và không sửa mã sản phẩm; chỉ tạo/sửa tệp test. Bint sẽ đóng băng mọi tệp bạn đổi và chạy chúng làm cổng riêng sau b-feat.\n" +
+		"Test chỉ khẳng định hành vi quan sát được qua lối vào công khai hoặc seam mà requirement.md nêu. " + probeNoImplRule + "\n" + probeRunRule + "\n")
 	data, err := os.ReadFile(t.ArtifactPath("requirement"))
 	if err != nil {
 		return b.String()

@@ -411,6 +411,10 @@ func (r *Runner) bprimeAfterCore(ctx context.Context, rs *runState) (cont, handl
 	if !ok {
 		return false, true
 	}
+	if st := rs.t.State; st.GoalTest == nil && st.BPrimePhase == bprimePhaseProbe && !st.GoalDropped {
+		// Tệp thăm dò bị trả lại vì lỗi của chính nó (probeSelfCheck): b-goal chạy tuần tự trong worktree tác vụ để sửa, rồi mới đóng băng.
+		return true, true
+	}
 	if rs.t.State.GoalTest == nil {
 		r.setBPrime(rs, func(s *task.State) { s.BPrimePhase = bprimePhaseDone })
 		if !r.wideAfterGate(ctx, rs) {

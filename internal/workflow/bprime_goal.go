@@ -30,6 +30,19 @@ Bạn viết thước đo độc lập với người sẽ viết mã (b-feat). 
 Bạn không có tài liệu kế hoạch nào của tác vụ và không được đọc thư mục tác vụ (hook chặn): nguồn duy nhất là YÊU CẦU GỐC của người dùng và
 tiêu chí trong phiếu ở đề bài này.`
 
+// probeNoImplRule cấm thăm dò/kiểm tra mục tiêu ràng buộc chi tiết cài đặt không có trong yêu cầu (đợt cestlavie phase 3, mục 7: thăm dò đếm tệp
+// `occupation*`, thử lần lượt `Offers()`/`JobOffers()`, cố định chuỗi `focus:<năm>:<id>`; b-feat thiết kế khác nên phải bẻ cài đặt theo test).
+const probeNoImplRule = "KHÔNG ràng buộc chi tiết cài đặt mà yêu cầu không nêu: tên, số lượng hay vị trí tệp nguồn/tệp dữ liệu (đừng đếm hay tìm tệp theo mẫu tên); " +
+	"tên hàm, phương thức, kiểu hay trường nội bộ (đừng đoán rồi thử lần lượt nhiều tên); định dạng chuỗi, khoá, ID hay thông điệp nội bộ (đừng cố định một dạng " +
+	"như `<tiền tố>:<năm>:<id>`). Chỉ dùng tên/định dạng có trong yêu cầu, tiêu chí, hoặc API công khai ĐÃ CÓ trong mã; cần một lối vào chưa có mà yêu cầu không nêu " +
+	"thì đi qua lối vào công khai gần nhất (lệnh, màn hình, đầu ra) thay vì bịa API; không đo được từ ngoài thì bỏ ca đó và ghi lý do trong báo cáo."
+
+// probeRunRule: test runner có thể không typecheck (vitest), còn verify.command có (tsc, go vet, eslint); Bint chạy verify.command đầy đủ trước khi
+// đóng băng và trả tệp lỗi về b-goal (goalprobecheck.go).
+const probeRunRule = "Chạy riêng test bằng lệnh hẹp nhất, RỒI chạy cả các bước typecheck/lint mà `verify.command` của phiếu áp lên tệp test (vd. `tsc`, `go vet`, eslint; " +
+	"test runner như vitest không typecheck). Đỏ vì hành vi thiếu là bình thường; lỗi biên dịch/typecheck/lint/môi trường nằm trong chính tệp test thì sửa test " +
+	"(fixture dựng bằng hàm/kiểu thật của dự án, không ép kiểu bừa). Trước khi đóng băng Bint chạy `verify.command` đầy đủ và trả tệp còn lỗi của chính nó về bước này."
+
 // bprimeGoalBlock là phần đề bài riêng của b-goal B′: luật của thăm dò. Yêu cầu gốc và tiêu chí đã nằm trong phiếu/khối cuối đề bài.
 func bprimeGoalBlock() string {
 	var b strings.Builder
@@ -37,9 +50,10 @@ func bprimeGoalBlock() string {
 		"Bạn không đọc requirement.md, plan.md, tasks.md; không sửa mã sản phẩm; chỉ tạo/sửa tệp test.\n" +
 		"Luật:\n" +
 		"1. Liệt kê các LOẠI đầu vào mà yêu cầu nói tới (không hẹp hơn lời người dùng; thêm bộ quy tắc/danh mục sẵn có của dự án cho dữ liệu đó và các biến thể phổ biến ngoài đời), mỗi loại ít nhất một ca (subtest tên theo loại) với dữ liệu có hình dạng thật.\n" +
-		"2. Chỉ đi qua lối vào công khai (lệnh, API, tệp ghi ra); quan sát đầu ra/nơi lưu; không phụ thuộc chi tiết cài đặt.\n" +
+		"2. Chỉ khẳng định HÀNH VI quan sát được qua lối vào công khai hoặc seam mà yêu cầu/tiêu chí nêu tên (lệnh, API công khai, màn hình, tệp/dữ liệu người dùng thấy); " +
+		"quan sát đầu ra/nơi lưu. " + probeNoImplRule + "\n" +
 		"3. Đầu tệp test PHẢI có một dòng chú thích `" + probeMarker + " <loại 1>, <loại 2>, …` liệt kê các loại đã phủ. Tệp thiếu dòng này Bint không đóng băng (thành test thường).\n" +
-		"4. Chạy riêng test bằng lệnh hẹp nhất; đỏ vì hành vi thiếu là bình thường, đỏ vì lỗi biên dịch/môi trường thì sửa test.\n" +
+		"4. " + probeRunRule + "\n" +
 		"5. Yêu cầu quá mơ hồ để viết thăm dò đáng tin: đừng viết gì và nói rõ lý do trong báo cáo (Bint không chặn, b-feat chạy tiếp).\n" +
 		"6. Hiệu năng: yêu cầu chạm đường dữ liệu chạy theo từng dòng/bản ghi (log, luồng đầu ra, xử lý dữ liệu người dùng) thì thêm MỘT ca đầu vào lớn " +
 		"(cỡ 10^5 dòng hoặc vài MB) đo tỷ số thời gian giữa lối vào công khai và đường tương đương không qua phần được sửa (ví dụ ghi thẳng cùng dữ liệu), " +

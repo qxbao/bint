@@ -520,6 +520,9 @@ func TestCoreSkillsGoalMatrixScopeAndMergedConfig(t *testing.T) {
 	for _, want := range []string{
 		"**Phủ ma trận loại × nơi**", "subtest `<loại>/<nơi>`", "**Không hẹp hơn bộ mẫu sẵn có**", "dòng `Loại:` của requirement.md",
 		"vẫn thêm vào test", "**hình dạng thật**", "danh sách loại × nơi đã phủ",
+		// Đợt cestlavie phase 3: không ràng buộc chi tiết cài đặt (mục 7); chạy cả typecheck/lint của verify.command (mục 4).
+		"**Chỉ đi qua lối vào công khai hoặc seam mà yêu cầu nêu tên**", "**Không ràng buộc điều yêu cầu không nêu**", "đừng đếm tệp theo mẫu tên",
+		"đừng đoán rồi thử lần lượt nhiều tên", "định dạng chuỗi, khoá, ID nội bộ", "**rồi chạy cả các bước typecheck/lint**",
 	} {
 		if !strings.Contains(goal, want) {
 			t.Errorf("b-goal thiếu %q", want)
