@@ -30,7 +30,8 @@ bint task set <id> --verify-command "<lệnh kiểm chứng>" \
 - `--verify-command`: chỉ khi phiếu **chưa có**; lệnh test cả bộ, không thu hẹp (bgraph tự chọn test bị ảnh hưởng). **Chưa được
   chạy** cho tới khi người xác nhận (`bint task approve`), trừ khi trùng `eval.test_command` đã xác nhận.
 - `--criteria`: tiêu chí kiểm tra được (có số đo), chỉ **nối thêm**; lập kế hoạch lại trên tác vụ đã có tiêu chí thì dùng
-  `bint task set <id> --clear-criteria --criteria "…"` để `AC-N` không lệch tiêu chí thứ N.
+  `bint task set <id> --clear-criteria --criteria "…"` để `AC-N` không lệch tiêu chí thứ N. AC thêm thẳng vào `requirement.md`:
+  `bint task set <id> --criteria-from-requirement`.
 - `--allow`/`--deny`: phạm vi được sửa (truy xuất, giới hạn ghi, và `lint` kiểm tệp trong kế hoạch).
 
 Nếu `bint task show` báo **câu hỏi** (tác vụ rủi ro cao thiếu cách kiểm chứng), hỏi người dùng đúng câu đó rồi dừng.

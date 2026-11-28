@@ -520,13 +520,19 @@ func newTaskSetCmd(stdio IO) *cobra.Command {
 	var ef editFlags
 	var asJSON bool
 	var depends []string
-	var clearDeps bool
+	var clearDeps, fromReq, dropReqOnly bool
 	c := &cobra.Command{
 		Use:   "set <task-id>",
 		Short: "Sửa phiếu tác vụ (mục tiêu, kiểm chứng, tiêu chí, phạm vi, autonomy)",
 		Long: `Sửa phiếu tác vụ. --criteria/--allow/--deny/--constraint thêm vào danh sách hiện có
 (--clear-criteria, --clear-scope để xoá trước). Đổi verify.command thì lần xác nhận cũ
-không còn hiệu lực. Agent không đặt được autonomy: auto.`,
+không còn hiệu lực. Agent không đặt được autonomy: auto.
+
+Đổi tiêu chí trên phiếu đã có requirement.md thì Bint viết lại các dòng AC theo phiếu. Nếu
+requirement.md có AC mà task.yml chưa có (b-req tự thêm) và lần đổi sẽ xoá hoặc ghi đè chúng,
+lệnh bị từ chối: chép AC sang phiếu trước bằng --criteria-from-requirement (đồng bộ một chiều
+requirement.md → task.yml, không đi cùng --criteria/--clear-criteria), hoặc thêm
+--drop-requirement-only để bỏ hẳn.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := openTasks(cmd)
@@ -538,6 +544,7 @@ không còn hiệu lực. Agent không đặt được autonomy: auto.`,
 			o.Criteria, o.Allow, o.Deny, o.Constraints = ef.criteria, ef.allow, ef.deny, ef.constraints
 			o.ClearCriteria, o.ClearScope = ef.clearCriteria, ef.clearScope
 			o.DependsOn, o.ClearDependsOn = depends, clearDeps
+			o.CriteriaFromRequirement, o.DropRequirementOnly = fromReq, dropReqOnly
 			o.GoalSet, o.VerifyCommandSet, o.AutonomySet = ef.changed(cmd)
 			u, err := app.SetTask(cmd.Context(), ws, o)
 			if err != nil {
@@ -545,7 +552,7 @@ không còn hiệu lực. Agent không đặt được autonomy: auto.`,
 			}
 			if asJSON {
 				return writeJSON(stdio.Out, map[string]any{"task_id": u.Task.State.ID, "goal": u.Task.Ticket.Goal, "status": u.Task.State.Status,
-					"notes": nonNilSlice(u.Notes), "ticket": u.Task.Ticket})
+					"notes": nonNilSlice(u.Notes), "ticket": u.Task.Ticket, "assessment": u.Assessment})
 			}
 			fmt.Fprintf(stdio.Out, "Đã cập nhật %s: %s\n", u.Task.State.ID, u.Task.Ticket.Goal)
 			for _, n := range u.Notes {
@@ -558,6 +565,8 @@ không còn hiệu lực. Agent không đặt được autonomy: auto.`,
 	addEditFlags(c, &ef, true)
 	c.Flags().StringSliceVar(&depends, "depends-on", nil, "thêm phụ thuộc: phiếu phải done trước khi phiếu này sẵn sàng (ID hoặc tiền tố, lặp lại hoặc dấu phẩy); từ chối nếu tạo chu trình")
 	c.Flags().BoolVar(&clearDeps, "clear-depends-on", false, "xoá mọi phụ thuộc cũ trước khi thêm")
+	c.Flags().BoolVar(&fromReq, "criteria-from-requirement", false, "đặt lại tiêu chí theo các dòng AC của requirement.md (đồng bộ một chiều requirement.md → task.yml)")
+	c.Flags().BoolVar(&dropReqOnly, "drop-requirement-only", false, "cho đổi tiêu chí dù sẽ xoá hoặc ghi đè AC chỉ có trong requirement.md (mặc định từ chối)")
 	c.Flags().BoolVar(&asJSON, "json", false, jsonWriteHelp)
 	return c
 }

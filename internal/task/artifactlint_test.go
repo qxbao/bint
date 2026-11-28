@@ -88,6 +88,18 @@ func TestLintPlanningCriterionMismatch(t *testing.T) {
 	if !hasCode(r.Errors, "criterion_mismatch") {
 		t.Fatalf("%s", codes(r.Errors))
 	}
+	// Lời nhắc chỉ lệnh đồng bộ một chiều requirement.md → task.yml (mục 11 phase 3).
+	for _, is := range r.Errors {
+		if is.Code == "criterion_mismatch" && !strings.Contains(is.Detail, "--criteria-from-requirement") {
+			t.Fatalf("criterion_mismatch phải gợi ý --criteria-from-requirement: %s", is.Detail)
+		}
+	}
+	tk.Verify.Criteria = []string{"app.txt chứa v2", "thêm"}
+	for _, is := range LintPlanningText(tk, goodDocs(), true).Errors {
+		if is.Code == "criteria_count_mismatch" && !strings.Contains(is.Detail, "--criteria-from-requirement") {
+			t.Fatalf("criteria_count_mismatch phải gợi ý --criteria-from-requirement: %s", is.Detail)
+		}
+	}
 	// Khoảng trắng thừa không làm lệch.
 	tk.Verify.Criteria = []string{"  app.txt   chứa\tv2 "}
 	if r := LintPlanningText(tk, goodDocs(), true); r.Blocking() {
@@ -326,11 +338,58 @@ func TestHasPlaceholderTable(t *testing.T) {
 		{"backtick độ dài khác không đóng", "dùng ``<x>` chưa đóng", true},
 		{"ngoài code span vẫn bị bắt", "`ok` rồi <việc>", true},
 		{"không có placeholder", "app.txt chứa v2", false},
+		// Dấu … là chữ thật (nhãn giao diện) khi nằm trong ngoặc kép hoặc dính liền một từ; chỉ … đứng riêng mới là placeholder.
+		{"ba chấm trong ngoặc kép thẳng", `nút "Tự động chọn…" hiện khi bật`, false},
+		{"ba chấm trong ngoặc kép cong", "nhãn “Tự động chọn…” hiện khi bật", false},
+		{"ba chấm trong ngoặc «»", "nhãn «Đang tải…» biến mất", false},
+		{"ba chấm có khoảng trắng trong ngoặc đơn", "nhãn 'Đang tải …' biến mất", false},
+		{"chỉ ba chấm trong ngoặc kép", `nút "…" mở menu`, false},
+		{"ba chấm dính liền từ", "hiện Tự động chọn… rồi lưu", false},
+		{"ba chấm dính đầu từ", "nhãn …xem thêm ở cuối", false},
+		{"chỉ có ba chấm", "…", true},
+		{"ba chấm trong ngoặc tròn", "làm (…) sau", true},
+		{"ba chấm sau dấu hai chấm", "các bước: …", true},
+		{"nháy đơn là dấu lược không thành cặp", "don't do … it's", true},
+		{"ngoài ngoặc kép vẫn bị bắt", `sửa "x" rồi …`, true},
+		{"ngoặc kép không đóng", `nhãn "Đang tải …`, true},
+		{"ngoặc nhọn trong ngoặc kép vẫn là placeholder", `in "<tên>" ra màn hình`, true},
 	}
 	for _, c := range cases {
 		if got := hasPlaceholder(c.in); got != c.want {
 			t.Errorf("%s: hasPlaceholder(%q) = %v, muốn %v", c.name, c.in, got, c.want)
 		}
+	}
+}
+
+// Mục 10 (phase 3): tiêu chí có nhãn giao diện thật `"Tự động chọn…"` được b-req chép nguyên văn sang AC; lint hợp đồng không
+// được coi đó là placeholder và chặn tác vụ.
+func TestLintEllipsisInQuotedLabelIsNotPlaceholder(t *testing.T) {
+	crit := `chế độ tự động hiện nút "Tự động chọn…" ở thanh công cụ`
+	d := goodDocs()
+	d["requirement"] = strings.Replace(goodReq, "AC-1: app.txt chứa v2", "AC-1: "+crit, 1)
+	tk := goodTicket()
+	tk.Verify.Criteria = []string{crit}
+	if r := LintPlanningText(tk, d, true); hasCode(r.Errors, "placeholder_text") {
+		t.Fatalf("… trong nhãn có ngoặc kép bị coi là placeholder: %+v", r.Errors)
+	}
+	if a := Assess(tk, nil, false); slices.ContainsFunc(a.Notes, func(n string) bool { return strings.Contains(n, "placeholder") }) {
+		t.Fatalf("Assess không được cảnh báo placeholder: %v", a.Notes)
+	}
+}
+
+// Tiêu chí còn placeholder được báo ngay lúc lập/sửa phiếu (Assess.Notes, cảnh báo), cùng luật với lint AC.
+func TestAssessWarnsPlaceholderCriteria(t *testing.T) {
+	tk := goodTicket()
+	tk.Verify.Criteria = []string{"app.txt chứa v2", "hiện thông báo …", "TODO viết sau"}
+	a := Assess(tk, nil, false)
+	var hits []string
+	for _, n := range a.Notes {
+		if strings.Contains(n, "placeholder") {
+			hits = append(hits, n)
+		}
+	}
+	if len(hits) != 2 || !strings.Contains(hits[0], "tiêu chí 2") || !strings.Contains(hits[1], "tiêu chí 3") {
+		t.Fatalf("phải cảnh báo tiêu chí 2 và 3: %v", a.Notes)
 	}
 }
 

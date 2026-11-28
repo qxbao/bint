@@ -306,6 +306,10 @@ func Assess(t Ticket, protected []string, verifyConfirmed bool) Assessment {
 	if cmd == "" && len(t.Verify.Criteria) == 0 {
 		a.Notes = append(a.Notes, "chưa có lệnh kiểm chứng hay tiêu chí chấp nhận: không thể tự xác nhận hoàn thành")
 	}
+	for _, n := range PlaceholderCriteria(t.Verify.Criteria) {
+		a.Notes = append(a.Notes, fmt.Sprintf("tiêu chí %d còn placeholder (<…>, … đứng riêng, TODO, TBD): b-req chép nguyên văn thành AC-%d "+
+			"và lint hợp đồng (placeholder_text) sẽ chặn tác vụ; viết cụ thể (nhãn giao diện có … thì đặt trong ngoặc kép)", n, n))
+	}
 	return a
 }
 

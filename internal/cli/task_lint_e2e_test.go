@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,6 +53,21 @@ func writeDoc(t *testing.T, root, id, name, body string) {
 	if out, code := run(t, root, body, "task", "write", id, name, "-"); code != 0 {
 		t.Fatalf("task write %s: %d\n%s", name, code, out)
 	}
+}
+
+// readDoc đọc artifact name của tác vụ id từ thư mục tác vụ (task show --json).
+func readDoc(t *testing.T, root, id, name string) string {
+	t.Helper()
+	out, code := run(t, root, "", "task", "show", id, "--json")
+	var r struct{ Dir string }
+	if code != 0 || json.Unmarshal(jsonPart(out), &r) != nil || r.Dir == "" {
+		t.Fatalf("task show: %d\n%s", code, out)
+	}
+	b, err := os.ReadFile(filepath.Join(r.Dir, name+".md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestTaskLint(t *testing.T) {
@@ -109,6 +126,48 @@ func TestTaskLintLegacyIsAdvisoryUnlessStrict(t *testing.T) {
 	show, _ := run(t, root, "", "task", "show", id, "--json")
 	if strings.Contains(show, "planning_contract_version") {
 		t.Fatalf("lint không được đổi state:\n%s", show)
+	}
+}
+
+// Mục 10–11 (phase 3): tiêu chí có nhãn "Tự động chọn…" không bị coi là placeholder; tiêu chí còn placeholder được cảnh báo ngay
+// lúc task new; `--clear-criteria` không âm thầm xoá AC b-req chỉ thêm vào requirement.md; `--criteria-from-requirement` chép AC
+// sang phiếu.
+func TestTaskSetKeepsRequirementOnlyACs(t *testing.T) {
+	root := newLintRepo(t)
+	label := `nút "Tự động chọn…" hiện ở thanh công cụ`
+	out, code := run(t, root, "", "task", "new", "--plan", "--criteria", "app.txt chứa v2", "--criteria", label, "--criteria", "hiện cảnh báo …", "Thêm tính năng v2 cho app.txt")
+	if code != 0 || !strings.Contains(out, "tiêu chí 3 còn placeholder") || strings.Contains(out, "tiêu chí 2 còn placeholder") {
+		t.Fatalf("task new phải cảnh báo đúng tiêu chí 3: %d\n%s", code, out)
+	}
+	id := newTaskID(t, root, "--plan", "--criteria", "app.txt chứa v2", "--criteria", label, "Thêm tính năng v2 cho app.txt")
+	req := "# Yêu cầu\n## Tiêu chí chấp nhận\n- [ ] AC-1: app.txt chứa v2\n- [ ] AC-2: " + label + "\n- [ ] AC-3: giữ Spend & invest ngoài chế độ tự động\n## Câu hỏi mở\n"
+	writeDoc(t, root, id, "requirement", req)
+	writeDoc(t, root, id, "tasks", "- [ ] TSK-1 [AC-1, AC-2]: sửa app.txt — xong khi: chứa v2\n- [ ] TSK-2 [AC-3]: giữ — xong khi: ok\n")
+	out, _ = run(t, root, "", "task", "lint", id, "--strict")
+	if strings.Contains(out, "placeholder_text") || !strings.Contains(out, "--criteria-from-requirement") {
+		t.Fatalf("lint: không được báo placeholder cho nhãn; lệch số tiêu chí phải gợi ý --criteria-from-requirement:\n%s", out)
+	}
+
+	out, code = run(t, root, "", "task", "set", id, "--clear-criteria", "--criteria", "app.txt chứa v2", "--criteria", "nút Tự động chọn hiện")
+	if code == 0 || !strings.Contains(out, "AC-3: giữ Spend & invest") || !strings.Contains(out, "--drop-requirement-only") {
+		t.Fatalf("--clear-criteria phải từ chối và liệt kê AC-3: %d\n%s", code, out)
+	}
+	if got := readDoc(t, root, id, "requirement"); got != req {
+		t.Fatalf("requirement.md bị đổi dù bị từ chối:\n%s", got)
+	}
+
+	if out, code = run(t, root, "", "task", "set", id, "--criteria-from-requirement"); code != 0 {
+		t.Fatalf("--criteria-from-requirement: %d\n%s", code, out)
+	}
+	if !strings.Contains(out, "Tiêu chí 3: giữ Spend & invest") {
+		t.Fatalf("phiếu phải nhận AC-3:\n%s", out)
+	}
+	out, _ = run(t, root, "", "task", "lint", id, "--strict")
+	if strings.Contains(out, "criterion_mismatch") || strings.Contains(out, "criteria_count_mismatch") || strings.Contains(out, "unknown_ac") {
+		t.Fatalf("sau đồng bộ không còn lệch tiêu chí:\n%s", out)
+	}
+	if out, code = run(t, root, "", "task", "set", id, "--criteria-from-requirement", "--criteria", "x"); code != 2 {
+		t.Fatalf("--criteria-from-requirement cùng --criteria là lỗi cách dùng: %d\n%s", code, out)
 	}
 }
 

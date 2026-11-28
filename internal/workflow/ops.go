@@ -320,6 +320,63 @@ type TicketEdit struct {
 	ClearScope    bool
 	Constraints   []string
 	Autonomy      *string
+	// CriteriaFromRequirement: đặt lại verify.criteria theo các dòng AC của requirement.md (đồng bộ một chiều requirement.md →
+	// task.yml; `bint task set --criteria-from-requirement`). Không đi cùng Criteria/ClearCriteria.
+	CriteriaFromRequirement bool
+	// DropRequirementOnly: cho phép đổi tiêu chí dù việc đồng bộ sẽ xoá/ghi đè AC chỉ có trong requirement.md
+	// (`--drop-requirement-only`); thiếu cờ thì SetTicket từ chối thay vì xoá âm thầm.
+	DropRequirementOnly bool
+}
+
+// resolveCriteria (gọi trong callback Update đang giữ khoá phiếu, trước apply): CriteriaFromRequirement đổi thành ClearCriteria +
+// Criteria đọc từ requirement.md của t.
+func (ed *TicketEdit) resolveCriteria(t *task.Task) error {
+	if !ed.CriteriaFromRequirement {
+		return nil
+	}
+	if ed.ClearCriteria || len(ed.Criteria) > 0 {
+		return fmt.Errorf("%w: --criteria-from-requirement không đi cùng --criteria/--clear-criteria", ErrCriteriaInput)
+	}
+	body, err := os.ReadFile(t.ArtifactPath("requirement"))
+	if errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: tác vụ %s chưa có requirement.md để lấy tiêu chí", ErrCriteriaInput, t.State.ID)
+	}
+	if err != nil {
+		return fmt.Errorf("không đọc được requirement.md: %w", err)
+	}
+	crit, err := task.CriteriaFromRequirement(string(body))
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrCriteriaInput, err)
+	}
+	ed.ClearCriteria, ed.Criteria = true, crit
+	return nil
+}
+
+// ErrCriteriaInput: thay đổi tiêu chí bị từ chối (dùng sai cờ tiêu chí, requirement.md không đọc ra được tiêu chí, hoặc sẽ mất AC
+// chỉ có trong requirement.md); errors.Is để nơi gọi phân biệt với lỗi hệ thống.
+var ErrCriteriaInput = errors.New("tiêu chí")
+
+// guardRequirementOnlyACs (gọi trong callback Update, sau apply): từ chối khi đổi tiêu chí sẽ làm SyncCriteriaArtifacts xoá hoặc ghi
+// đè AC mà b-req chỉ ghi trong requirement.md (task.yml chưa có), trừ khi người dùng chủ động --drop-requirement-only.
+func guardRequirementOnlyACs(t *task.Task, before []string, ed TicketEdit) error {
+	if ed.DropRequirementOnly || slices.Equal(before, t.Ticket.Verify.Criteria) {
+		return nil
+	}
+	body, err := os.ReadFile(t.ArtifactPath("requirement"))
+	if err != nil {
+		return nil // chưa có requirement.md thì không có gì để mất; lỗi đọc khác để SyncCriteriaArtifacts báo
+	}
+	lost := task.LostRequirementOnlyACs(string(body), before, t.Ticket.Verify.Criteria)
+	if len(lost) == 0 {
+		return nil
+	}
+	lines := make([]string, 0, len(lost))
+	for _, a := range lost {
+		lines = append(lines, fmt.Sprintf("AC-%d: %s", a.N, a.Text))
+	}
+	return fmt.Errorf("%w: requirement.md có AC mà task.yml chưa có (b-req thêm); đổi tiêu chí như vậy sẽ xoá hoặc ghi đè chúng:\n  - %s\n"+
+		"Đưa chúng vào phiếu trước bằng `bint task set %s --criteria-from-requirement` (rồi sửa tiếp), "+
+		"hoặc thêm --drop-requirement-only nếu muốn bỏ hẳn", ErrCriteriaInput, strings.Join(lines, "\n  - "), t.State.ID)
 }
 
 func (ed TicketEdit) apply(t *task.Ticket) error {
@@ -420,7 +477,13 @@ func (e *Env) SetTicketSynced(ref string, ed TicketEdit) (*task.Task, task.Asses
 			return err
 		}
 		before := slices.Clone(t.Ticket.Verify.Criteria)
+		if err := ed.resolveCriteria(t); err != nil {
+			return err
+		}
 		if err := ed.apply(&t.Ticket); err != nil {
+			return err
+		}
+		if err := guardRequirementOnlyACs(t, before, ed); err != nil {
 			return err
 		}
 		e.dropFastIfProtected(t)

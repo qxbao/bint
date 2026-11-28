@@ -75,6 +75,13 @@ nhận lệnh cũ hết hiệu lực. Khi tác vụ đã có `requirement.md`, �
 các dòng AC cho khớp phiếu (AC mới thêm nguyên văn, số tiếp theo; AC thừa bị bỏ), thêm vào `tasks.md` một
 TSK cho mỗi AC chưa có TSK bao phủ, và in ghi chú những gì đã đổi — `bint task lint` qua ngay mà không
 cần `bint task write`. TSK còn tham chiếu AC đã bỏ (số lớn hơn số tiêu chí mới, khi thu gọn): nếu TSK còn AC hợp lệ khác thì Bint gỡ AC đã bỏ khỏi ngoặc và ghi chú; nếu TSK chỉ còn AC đã bỏ thì giữ nguyên dòng, ghi chú nêu TSK, AC và lệnh sửa (`bint task write <id> tasks`), và `bint task lint` báo `unknown_ac` đúng dòng đó.
+AC chỉ có trong `requirement.md` (số lớn hơn số tiêu chí của phiếu trước khi sửa, do b-req tự thêm) không bao giờ bị xoá hay
+ghi đè âm thầm: lần đổi tiêu chí đụng tới chúng bị từ chối, lỗi liệt kê từng AC. Khi `requirement.md` mới là bản đúng (lint
+báo `criterion_mismatch`/`criteria_count_mismatch`), `bint task set <id> --criteria-from-requirement` đặt lại `verify.criteria`
+theo các dòng AC (đồng bộ một chiều `requirement.md` → `task.yml`, không ghi `requirement.md`; AC phải đánh số liền từ AC-1);
+muốn bỏ hẳn các AC đó thì thêm `--drop-requirement-only`. Tiêu chí còn placeholder (`<…>`, `…` đứng riêng, TODO, TBD) được
+cảnh báo ngay ở `task new`/`task set` (b-req chép nguyên văn sang AC và lint hợp đồng sẽ chặn); `…` dính liền một từ hoặc
+nằm trong ngoặc kép/nháy/«» (nhãn giao diện như `"Tự động chọn…"`) là chữ thật, không phải placeholder.
 
 **Classify** xác định được (heuristic, chưa gọi mô hình): mục tiêu = dòng đầu mô tả; `scope.allow` =
 đường dẫn và mẫu glob nêu trong mô tả mà tồn tại; `verify.command` = `eval.test_command` đã xác nhận;

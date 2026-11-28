@@ -112,7 +112,13 @@ func (e *Env) SetTicketAndDependencies(ref string, ed TicketEdit, add []string, 
 			return err
 		}
 		before := slices.Clone(t.Ticket.Verify.Criteria)
+		if err := ed.resolveCriteria(t); err != nil {
+			return err
+		}
 		if err := ed.apply(&t.Ticket); err != nil {
+			return err
+		}
+		if err := guardRequirementOnlyACs(t, before, ed); err != nil {
 			return err
 		}
 		if err := e.applyDependencies(t, deps, clear); err != nil {

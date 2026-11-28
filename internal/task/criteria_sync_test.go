@@ -2,6 +2,7 @@ package task
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -163,5 +164,52 @@ func TestSyncCriteriaArtifactsNoRequirementIsNoop(t *testing.T) {
 	}
 	if _, err := os.Stat(tk.ArtifactPath("requirement")); !os.IsNotExist(err) {
 		t.Fatalf("không được tạo requirement.md: %v", err)
+	}
+}
+
+// Mục 11 (phase 3): AC chỉ có trong requirement.md (số lớn hơn số tiêu chí của task.yml trước khi sửa) mà lần sửa tiêu chí sẽ xoá
+// hoặc ghi đè thì được liệt kê để nơi gọi từ chối thay vì xoá âm thầm.
+func TestLostRequirementOnlyACs(t *testing.T) {
+	req := syncReq("a", "b", "c", "giữ Spend & invest", "ngưỡng benchmark")
+	before := []string{"a", "b", "c"}
+	cases := []struct {
+		name  string
+		after []string
+		want  []int
+	}{
+		{"clear về 3 tiêu chí gốc", []string{"a", "b2", "c"}, []int{4, 5}},
+		{"thêm một tiêu chí khác ghi đè AC-4", []string{"a", "b", "c", "x"}, []int{4, 5}},
+		{"đưa đủ AC vào phiếu", []string{"a", "b", "c", "giữ  Spend & invest", "ngưỡng benchmark"}, nil},
+		{"tiêu chí không đổi", before, nil},
+	}
+	for _, c := range cases {
+		var got []int
+		for _, a := range LostRequirementOnlyACs(req, before, c.after) {
+			got = append(got, a.N)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, muốn %v", c.name, got, c.want)
+		}
+	}
+	// AC-N ≤ số tiêu chí cũ không phải "chỉ có trong requirement.md" (lệch nội dung là criterion_mismatch, người sửa có chủ đích).
+	if lost := LostRequirementOnlyACs(syncReq("a", "khác"), []string{"a", "b"}, []string{"a"}); len(lost) != 0 {
+		t.Fatalf("%v", lost)
+	}
+}
+
+func TestCriteriaFromRequirement(t *testing.T) {
+	got, err := CriteriaFromRequirement(syncReq("a", "b  c", `nút "Tự động chọn…"`))
+	if err != nil || !slices.Equal(got, []string{"a", "b c", `nút "Tự động chọn…"`}) {
+		t.Fatalf("%q %v", got, err)
+	}
+	for name, req := range map[string]string{
+		"không có AC":  "# Yêu cầu\n## Tiêu chí chấp nhận\n",
+		"đánh số hổng": "## Tiêu chí chấp nhận\n- [ ] AC-1: a\n- [ ] AC-3: c\n",
+		"trùng số":     "## Tiêu chí chấp nhận\n- [ ] AC-1: a\n- [ ] AC-1: b\n",
+		"AC rỗng":      "## Tiêu chí chấp nhận\n- [ ] AC-1: a\n- [ ] AC-2:\n",
+	} {
+		if _, err := CriteriaFromRequirement(req); err == nil {
+			t.Errorf("%s: phải lỗi", name)
+		}
 	}
 }

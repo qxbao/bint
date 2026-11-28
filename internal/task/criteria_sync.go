@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -64,6 +65,69 @@ func SyncCriteriaArtifacts(t *Task) (written, notes []string, err error) {
 }
 
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// RequirementAC là một dòng AC-N trong mục "Tiêu chí chấp nhận" của requirement.md.
+type RequirementAC struct {
+	N    int
+	Text string
+}
+
+// RequirementACs đọc các dòng AC của requirement.md theo đúng bộ đọc của lint (ngoài code fence, dưới `## Tiêu chí chấp nhận`).
+func RequirementACs(text string) []RequirementAC {
+	var out []RequirementAC
+	for _, a := range lintRequirement(&reportBuilder{}, text) {
+		out = append(out, RequirementAC{N: a.N, Text: oneLine(a.Text)})
+	}
+	return out
+}
+
+// LostRequirementOnlyACs trả các AC chỉ có trong requirement.md (AC-N với N lớn hơn số tiêu chí của phiếu trước khi sửa: b-req tự
+// thêm, task.yml chưa có) mà việc đổi tiêu chí từ before sang after sẽ xoá (N > len(after)) hoặc ghi đè bằng tiêu chí khác
+// (SyncCriteriaArtifacts viết lại AC-N theo tiêu chí thứ N). Tiêu chí không đổi thì không mất gì.
+func LostRequirementOnlyACs(requirement string, before, after []string) []RequirementAC {
+	if slices.Equal(before, after) {
+		return nil
+	}
+	var lost []RequirementAC
+	for _, a := range RequirementACs(requirement) {
+		if a.N <= len(before) {
+			continue
+		}
+		if a.N > len(after) || oneLine(after[a.N-1]) != a.Text {
+			lost = append(lost, a)
+		}
+	}
+	return lost
+}
+
+// CriteriaFromRequirement dựng danh sách tiêu chí của phiếu từ các dòng AC của requirement.md (đồng bộ một chiều requirement.md →
+// task.yml). AC phải đánh số liền 1..N, không trùng, không rỗng: Bint không đoán tiêu chí nào ứng với số nào.
+func CriteriaFromRequirement(requirement string) ([]string, error) {
+	b := &reportBuilder{}
+	acs := lintRequirement(b, requirement)
+	for _, is := range b.r.Errors {
+		switch is.Code {
+		case "duplicate_id", "malformed_ac", "invalid_id":
+			return nil, fmt.Errorf("requirement.md: %s; sửa requirement.md trước", is.Detail)
+		}
+	}
+	if len(acs) == 0 {
+		return nil, errors.New("requirement.md không có dòng AC nào dưới `## Tiêu chí chấp nhận`")
+	}
+	byN := map[int]string{}
+	for _, a := range acs { // lintRequirement đã bỏ dòng trùng số (duplicate_id ở trên)
+		byN[a.N] = oneLine(a.Text)
+	}
+	out := make([]string, 0, len(byN))
+	for n := 1; n <= len(byN); n++ {
+		t, ok := byN[n]
+		if !ok {
+			return nil, fmt.Errorf("AC trong requirement.md không đánh số liền từ AC-1 (thiếu AC-%d); sửa requirement.md trước", n)
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
 
 // splitKeepEOL tách văn bản thành dòng (bỏ "\r" cuối dòng) và nhớ kiểu xuống dòng để ghi lại đúng kiểu.
 func splitKeepEOL(text string) (lines []string, eol string) {

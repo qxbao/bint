@@ -405,19 +405,23 @@ func ReadTaskArtifact(a TaskArtifact) (string, error) {
 
 // TaskSetOptions: `bint task set <task-id>`. Danh sách (criteria/allow/deny/constraint) thêm vào danh sách hiện có.
 type TaskSetOptions struct {
-	Ref              string   `arg:"task-id" form:"required,suggest=tasks"`
-	Goal             string   `flag:"goal"`
-	VerifyCommand    string   `flag:"verify-command"`
-	Criteria         []string `flag:"criteria"`
-	Allow            []string `flag:"allow" form:"suggest=files"`
-	Deny             []string `flag:"deny" form:"advanced,suggest=files"`
-	Constraints      []string `flag:"constraint" form:"advanced"`
-	Autonomy         string   `flag:"autonomy" form:"advanced,choices=ask_always|ask_on_protected|auto"`
-	ClearCriteria    bool     `flag:"clear-criteria" form:"advanced"`
-	ClearScope       bool     `flag:"clear-scope" form:"advanced"`
-	GoalSet          bool
-	VerifyCommandSet bool
-	AutonomySet      bool
+	Ref           string   `arg:"task-id" form:"required,suggest=tasks"`
+	Goal          string   `flag:"goal"`
+	VerifyCommand string   `flag:"verify-command"`
+	Criteria      []string `flag:"criteria"`
+	Allow         []string `flag:"allow" form:"suggest=files"`
+	Deny          []string `flag:"deny" form:"advanced,suggest=files"`
+	Constraints   []string `flag:"constraint" form:"advanced"`
+	Autonomy      string   `flag:"autonomy" form:"advanced,choices=ask_always|ask_on_protected|auto"`
+	ClearCriteria bool     `flag:"clear-criteria" form:"advanced"`
+	ClearScope    bool     `flag:"clear-scope" form:"advanced"`
+	// CriteriaFromRequirement: đặt lại tiêu chí theo các dòng AC của requirement.md (đồng bộ một chiều requirement.md → task.yml).
+	CriteriaFromRequirement bool `flag:"criteria-from-requirement" form:"advanced"`
+	// DropRequirementOnly: cho đổi tiêu chí dù sẽ xoá/ghi đè AC chỉ có trong requirement.md (mặc định từ chối).
+	DropRequirementOnly bool `flag:"drop-requirement-only" form:"advanced"`
+	GoalSet             bool
+	VerifyCommandSet    bool
+	AutonomySet         bool
 	// DependsOn, ClearDependsOn: quan hệ phụ thuộc (`--depends-on`, `--clear-depends-on`, chỉ CLI; không có thẻ flag).
 	DependsOn      []string
 	ClearDependsOn bool
@@ -441,6 +445,9 @@ func (o TaskSetOptions) Validate() error {
 	if strings.TrimSpace(o.Ref) == "" {
 		return Usagef("cần ID tác vụ")
 	}
+	if o.CriteriaFromRequirement && (o.ClearCriteria || len(o.Criteria) > 0) {
+		return Usagef("--criteria-from-requirement không đi cùng --criteria/--clear-criteria: tiêu chí lấy từ requirement.md")
+	}
 	return nil
 }
 
@@ -458,6 +465,7 @@ func SetTask(_ context.Context, ws *TaskWS, o TaskSetOptions) (TaskUpdated, erro
 		return TaskUpdated{}, err
 	}
 	ed := o.fields().edit()
+	ed.CriteriaFromRequirement, ed.DropRequirementOnly = o.CriteriaFromRequirement, o.DropRequirementOnly
 	if err := requireHumanForAutonomy(ed, "bint task set"); err != nil {
 		return TaskUpdated{}, err
 	}
@@ -465,7 +473,7 @@ func SetTask(_ context.Context, ws *TaskWS, o TaskSetOptions) (TaskUpdated, erro
 		t, a, notes, err := ws.SetTicketSynced(o.Ref, ed)
 		return TaskUpdated{Task: t, Assessment: a, Notes: notes}, err
 	}
-	if o.fields().empty() {
+	if o.fields().empty() && !o.CriteriaFromRequirement {
 		t, err := ws.SetDependencies(o.Ref, o.DependsOn, o.ClearDependsOn)
 		if err != nil {
 			return TaskUpdated{}, depUsageErr(err)

@@ -749,6 +749,9 @@ func (r *Runner) applyOverrides(t *task.Task, o RunOptions, fd flow.Def) (*task.
 			if err := o.Edit.apply(&t.Ticket); err != nil {
 				return err
 			}
+			if err := guardRequirementOnlyACs(t, before, o.Edit); err != nil {
+				return err
+			}
 			if err := r.syncCriteria(t, before, &sync); err != nil {
 				return err
 			}

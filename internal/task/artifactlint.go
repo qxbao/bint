@@ -113,18 +113,111 @@ func dottedSegment(s string, start, end int) bool {
 	return false
 }
 
-// hasPlaceholder: nội dung dòng AC/TSK còn placeholder (<…> đứng riêng, ký tự …, TODO, TBD). Bỏ qua
-// nội dung trong code span và đoạn <…> là thành phần của định danh có dấu chấm.
+// quotePairs: dấu mở → dấu đóng của đoạn trích dẫn (nhãn giao diện, chuỗi hiển thị) mà dấu … bên trong là chữ thật.
+var quotePairs = map[rune]rune{'"': '"', '\'': '\'', '“': '”', '‘': '’', '«': '»'}
+
+// stripQuoted thay mọi đoạn trích dẫn ("…", '…', “…”, ‘…’, «…») trong s bằng một khoảng trắng. Dấu nháy cũng là dấu lược
+// (don't, it’s) nên dấu mở phải đứng sau ranh giới từ và dấu đóng phải đứng trước ranh giới từ; thiếu dấu đóng thì giữ nguyên.
+func stripQuoted(s string) string {
+	var b strings.Builder
+	prev := rune(-1)
+	for i := 0; i < len(s); {
+		r, n := utf8.DecodeRuneInString(s[i:])
+		closer, ok := quotePairs[r]
+		if !ok || (prev >= 0 && isIdentRune(prev)) {
+			b.WriteRune(r)
+			prev = r
+			i += n
+			continue
+		}
+		end := -1
+		for j := i + n; j < len(s); {
+			c, cn := utf8.DecodeRuneInString(s[j:])
+			if c == closer {
+				next, _ := utf8.DecodeRuneInString(s[j+cn:])
+				if j+cn >= len(s) || !isIdentRune(next) {
+					end = j + cn
+					break
+				}
+			}
+			j += cn
+		}
+		if end < 0 {
+			b.WriteRune(r)
+			prev = r
+			i += n
+			continue
+		}
+		b.WriteByte(' ')
+		prev = ' '
+		i = end
+	}
+	return b.String()
+}
+
+// standaloneEllipsis: dấu … tại s[start:end] đứng riêng (không dính liền chữ/số ở hai bên) nên là chỗ chưa điền, như "cần làm …"
+// hay "(…)"; "Tự động chọn…" hay "…xem thêm" là chữ thật.
+func standaloneEllipsis(s string, start, end int) bool {
+	before, _ := utf8.DecodeLastRuneInString(s[:start])
+	after, _ := utf8.DecodeRuneInString(s[end:])
+	return !(start > 0 && isIdentRune(before)) && !(end < len(s) && isIdentRune(after))
+}
+
+// hasPlaceholder: nội dung dòng AC/TSK (hoặc một tiêu chí của phiếu) còn placeholder (<…> đứng riêng, ký tự … đứng riêng, TODO, TBD).
+// Bỏ qua nội dung trong code span, đoạn <…> là thành phần của định danh có dấu chấm, và dấu … nằm trong đoạn trích dẫn hoặc dính
+// liền một từ (nhãn giao diện thật như "Tự động chọn…").
 func hasPlaceholder(content string) bool {
 	s := stripCodeSpans(content)
+	unquoted := ""
 	for _, loc := range lintPlaceholdR.FindAllStringIndex(s, -1) {
-		if s[loc[0]] == '<' && dottedSegment(s, loc[0], loc[1]) {
+		switch {
+		case s[loc[0]] == '<' && dottedSegment(s, loc[0], loc[1]):
 			continue
+		case s[loc[0]:loc[1]] == "…":
+			if !standaloneEllipsis(s, loc[0], loc[1]) {
+				continue
+			}
+			if unquoted == "" {
+				unquoted = stripQuoted(s)
+			}
+			if !hasStandaloneEllipsis(unquoted) {
+				continue
+			}
 		}
 		return true
 	}
 	return false
 }
+
+// hasStandaloneEllipsis: s còn dấu … đứng riêng.
+func hasStandaloneEllipsis(s string) bool {
+	for i := 0; ; {
+		k := strings.Index(s[i:], "…")
+		if k < 0 {
+			return false
+		}
+		if standaloneEllipsis(s, i+k, i+k+len("…")) {
+			return true
+		}
+		i += k + len("…")
+	}
+}
+
+// PlaceholderCriteria trả số thứ tự (từ 1) của các tiêu chí còn placeholder theo cùng luật với lint AC (placeholder_text): b-req chép
+// tiêu chí nguyên văn sang AC-N nên tiêu chí như vậy sẽ chặn tác vụ sau b-req. Dùng để cảnh báo sớm lúc `task new`/`task set`.
+func PlaceholderCriteria(crit []string) []int {
+	var out []int
+	for i, c := range crit {
+		if hasPlaceholder(c) {
+			out = append(out, i+1)
+		}
+	}
+	return out
+}
+
+// syncHint: cách gỡ lệch giữa AC của requirement.md và verify.criteria. Đồng bộ một chiều requirement.md → task.yml giữ mọi AC
+// b-req đã thêm; `--clear-criteria --criteria` ghi requirement.md theo phiếu nên chỉ dùng khi phiếu mới đúng.
+const syncHint = " (requirement.md đúng: chép sang phiếu bằng `bint task set <id> --criteria-from-requirement`)"
 
 const (
 	artReq   = "requirement.md"
@@ -310,11 +403,11 @@ func lintPlanningLean(ticket Ticket, docs map[string]string, unreadable map[stri
 			b.err("no_criteria", "task.yml", "phiếu chưa có tiêu chí (verify.criteria); chạy `bint task set <id> --clear-criteria --criteria \"…\"`")
 		}
 		if len(crit) > 0 && len(acs) > 0 && len(crit) != len(acs) {
-			b.err("criteria_count_mismatch", artReq, "phiếu có %d tiêu chí nhưng requirement.md có %d dòng AC; hai danh sách phải khớp từng mục", len(crit), len(acs))
+			b.err("criteria_count_mismatch", artReq, "phiếu có %d tiêu chí nhưng requirement.md có %d dòng AC; hai danh sách phải khớp từng mục"+syncHint, len(crit), len(acs))
 		}
 		for _, a := range acs {
 			if a.N >= 1 && a.N <= len(crit) && normSpace(a.Text) != normSpace(crit[a.N-1]) {
-				b.err("criterion_mismatch", artReq, "AC-%d (%q) khác tiêu chí thứ %d trong task.yml (%q); sửa một trong hai cho khớp", a.N, normSpace(a.Text), a.N, normSpace(crit[a.N-1]))
+				b.err("criterion_mismatch", artReq, "AC-%d (%q) khác tiêu chí thứ %d trong task.yml (%q); sửa một trong hai cho khớp"+syncHint, a.N, normSpace(a.Text), a.N, normSpace(crit[a.N-1]))
 			}
 		}
 	}
@@ -552,7 +645,7 @@ func lintRequirement(b *reportBuilder, text string) []acItem {
 				b.err("malformed_ac", artReq, "AC-%d không có nội dung", n)
 			}
 			if hasPlaceholder(content) {
-				b.err("placeholder_text", artReq, "AC-%d còn placeholder (<…>, …, TODO, TBD); viết tiêu chí cụ thể", n)
+				b.err("placeholder_text", artReq, "AC-%d còn placeholder (<…>, … đứng riêng, TODO, TBD); viết tiêu chí cụ thể", n)
 			}
 			if seenAC[n] {
 				b.err("duplicate_id", artReq, "AC-%d xuất hiện nhiều lần", n)
@@ -633,7 +726,7 @@ func lintTasks(b *reportBuilder, text string) []tskItem {
 			return
 		}
 		if hasPlaceholder(content) {
-			b.err("placeholder_text", artTasks, "TSK-%d còn placeholder (<…>, …, TODO, TBD); viết việc cụ thể", n)
+			b.err("placeholder_text", artTasks, "TSK-%d còn placeholder (<…>, … đứng riêng, TODO, TBD); viết việc cụ thể", n)
 		}
 		if seen[n] {
 			b.err("duplicate_id", artTasks, "TSK-%d xuất hiện nhiều lần", n)
