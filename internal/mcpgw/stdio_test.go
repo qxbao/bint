@@ -298,7 +298,9 @@ func TestWriteQueueFull(t *testing.T) {
 	if first.m.ID == nil {
 		t.Fatalf("gửi %d frame lớn mà upstream không bị coi như chết", sent)
 	}
-	// Mọi lời gọi lớn đều tới khi generation 1 còn sống nên đều phải lỗi.
+	// Lời gọi lớn tới gateway khi generation 1 còn sống đều phải lỗi. Một lời gọi đã tung ra nhưng frame 256 KiB còn
+	// đang trên đường tới gateway (chậm dưới -race) có thể tới SAU cái chết: nó được generation 2 phục vụ, đúng thiết kế.
+	// Bất biến cần giữ: không lời gọi nào thành công ở generation 1.
 	got := []res{first}
 	for len(got) < sent {
 		select {
@@ -308,9 +310,12 @@ func TestWriteQueueFull(t *testing.T) {
 			t.Fatalf("chỉ %d/%d lời gọi lớn kết thúc", len(got), sent)
 		}
 	}
+	if len(first.m.Error) == 0 {
+		t.Errorf("lời gọi kết thúc đầu tiên thành công ở %q, muốn lỗi hàng đợi đầy của generation 1", first.out.ID)
+	}
 	for _, r := range got {
-		if len(r.m.Error) == 0 {
-			t.Errorf("lời gọi thành công ở %q, muốn lỗi khi upstream generation 1 bị coi như chết", r.out.ID)
+		if len(r.m.Error) == 0 && (!strings.HasPrefix(r.out.ID, "gw_2_") || r.out.Echo != big) {
+			t.Errorf("lời gọi thành công ở %q, muốn lỗi khi upstream generation 1 bị coi như chết (chỉ generation 2 được phục vụ lời gọi tới sau)", r.out.ID)
 		}
 	}
 	select {

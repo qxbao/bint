@@ -550,6 +550,24 @@ func sameAsSnapshot(ctx context.Context, origin, snap, rel string) bool {
 	return err == nil && strings.TrimSpace(oid) == snapOID
 }
 
+// execBitDiffers: bit thực thi của tệp ở cây gốc (fi) khác bản ở ảnh chụp snap, khi git theo dõi bit này. Không đọc được
+// mục của ảnh chụp thì coi là khác (an toàn: không trộn).
+func execBitDiffers(ctx context.Context, origin, snap, rel string, fi fs.FileInfo) bool {
+	if !fileModeTracked(ctx, origin) {
+		return false
+	}
+	out, err := gitrepo.Run(ctx, origin, "--literal-pathspecs", "ls-tree", "-z", snap, "--", rel)
+	if err != nil {
+		return true
+	}
+	meta, _, ok := strings.Cut(strings.TrimRight(out, "\x00"), "\t")
+	f := strings.Fields(meta) // <mode> <type> <oid>
+	if !ok || len(f) != 3 {
+		return true
+	}
+	return (f[0] == "100755") != (fi.Mode().Perm()&0o111 != 0)
+}
+
 // fileModeTracked: git của repo có theo dõi bit thực thi không (core.fileMode, mặc định true).
 func fileModeTracked(ctx context.Context, dir string) bool {
 	out, err := gitrepo.Run(ctx, dir, "config", "--bool", "core.fileMode")
@@ -570,8 +588,13 @@ const (
 // mergeSkipped: không trộn được (tệp bị xoá một phía, nhị phân, lỗi git).
 func mergeInMemory(ctx context.Context, origin, base, snap, rel string) ([]byte, mergeOutcome) {
 	ours := filepath.Join(origin, filepath.FromSlash(rel))
-	if fi, err := os.Lstat(ours); err != nil || !fi.Mode().IsRegular() {
+	fi, err := os.Lstat(ours)
+	if err != nil || !fi.Mode().IsRegular() {
 		return nil, mergeSkipped // người đã xoá tệp ở cây gốc
+	}
+	if execBitDiffers(ctx, origin, snap, rel, fi) {
+		// merge-file chỉ trộn nội dung: coi là sạch sẽ làm mất thay đổi quyền thực thi (chmod +x) của tác vụ.
+		return nil, mergeSkipped
 	}
 	cur, err := os.ReadFile(ours)
 	if err != nil || bytes.IndexByte(cur, 0) >= 0 {
