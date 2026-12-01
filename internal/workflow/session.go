@@ -492,6 +492,10 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 		if cd, ok := r.planContinuation(ctx, rs, o.Fresh, true, rs.t.State.ResumeFrom); ok && !o.Accept && !o.FixRound && !note {
 			if cd.Continue {
 				to, pre = task.StatusCreated, &cd
+			} else if planDocsMissing(rs.t) {
+				// Planner dừng hỏi trước khi viết kế hoạch: chạy lại bước plan với đề bài đầy đủ (b-feat không chạy được khi thiếu plan.md/tasks.md).
+				to = task.StatusCreated
+				contNotes = append(contNotes, "chạy lại bước plan (đề bài đầy đủ kèm câu trả lời) để viết plan.md/tasks.md: "+cd.Why)
 			} else if cd.Why != "" {
 				contNotes = append(contNotes, "không nối tiếp planner cũ: "+cd.Why)
 			}

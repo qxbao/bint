@@ -39,7 +39,9 @@ const probeNoImplRule = "KHÔNG ràng buộc chi tiết cài đặt mà yêu c�
 
 // probeRunRule: test runner có thể không typecheck (vitest), còn verify.command có (tsc, go vet, eslint); Bint chạy verify.command đầy đủ trước khi
 // đóng băng và trả tệp lỗi về b-goal (goalprobecheck.go).
-const probeRunRule = "Chạy riêng test bằng lệnh hẹp nhất, RỒI chạy cả các bước typecheck/lint mà `verify.command` của phiếu áp lên tệp test (vd. `tsc`, `go vet`, eslint; " +
+const probeRunRule = "Trước khi viết, ĐỌC định nghĩa thật (struct và trường, hằng, chữ ký hàm/phương thức) của mọi kiểu/hàm ĐÃ CÓ mà test dùng tới, " +
+	"đừng đoán tên trường hay hình dạng kiểu: test phải biên dịch được với mã hiện tại, trừ ký hiệu mới mà yêu cầu/tiêu chí nêu tên. " +
+	"Chạy riêng test bằng lệnh hẹp nhất, RỒI chạy cả các bước typecheck/lint mà `verify.command` của phiếu áp lên tệp test (vd. `tsc`, `go vet`, eslint; " +
 	"test runner như vitest không typecheck). Đỏ vì hành vi thiếu là bình thường; lỗi biên dịch/typecheck/lint/môi trường nằm trong chính tệp test thì sửa test " +
 	"(fixture dựng bằng hàm/kiểu thật của dự án, không ép kiểu bừa). Trước khi đóng băng Bint chạy `verify.command` đầy đủ và trả tệp còn lỗi của chính nó về bước này."
 
@@ -232,7 +234,8 @@ func checkDropGoal(t *task.Task, drop bool) error {
 }
 
 // dropGoal gỡ thước đo thăm dò đóng băng của tác vụ B′ theo yêu cầu của người: xoá GoalTest, gỡ đường dẫn khỏi scope.deny, vô hiệu các lần
-// chạy cổng mục tiêu cũ, và đặt GoalDropped để b-goal không chạy lại. Tệp test vẫn còn trên đĩa.
+// chạy cổng mục tiêu cũ, và đặt GoalDropped để b-goal không chạy lại. Tệp test vẫn còn trên đĩa: DroppedGoal ghi lại để đề bài b-feat
+// kế tiếp (droppedGoalBlock) báo chúng không còn đóng băng.
 func (r *Runner) dropGoal(rs *runState) {
 	gt := rs.t.State.GoalTest
 	if gt == nil {
@@ -241,6 +244,7 @@ func (r *Runner) dropGoal(rs *runState) {
 	paths := gt.Paths()
 	t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
 		t.State.GoalTest, t.State.GoalDropped = nil, true
+		t.State.DroppedGoal, t.State.DroppedGoalAt = appendUnique(t.State.DroppedGoal, paths...), r.at()
 		t.Ticket.Scope.Deny = slices.DeleteFunc(slices.Clone(t.Ticket.Scope.Deny), func(d string) bool { return slices.Contains(paths, d) })
 		for i := range t.State.GoalChecks {
 			t.State.GoalChecks[i].Voided = true
@@ -253,4 +257,25 @@ func (r *Runner) dropGoal(rs *runState) {
 	}
 	rs.t = t
 	rs.res.Notes = append(rs.res.Notes, "người dùng gỡ thước đo thăm dò đóng băng (--drop-goal): "+strings.Join(paths, ", "))
+}
+
+// droppedGoalBlock báo cho b-feat các tệp thước đo người đã gỡ (--drop-goal) mà còn nằm dưới root: chúng không còn đóng băng, không còn
+// là thước đo của tác vụ, agent xoá hoặc sửa theo câu trả lời của người. since khác rỗng: chỉ báo khi lần gỡ xảy ra từ mốc đó (lời
+// nhắn nối tiếp phiên chỉ cần thông tin mới). Rỗng khi không có gì để báo.
+func droppedGoalBlock(root string, t *task.Task, since string) string {
+	if len(t.State.DroppedGoal) == 0 || t.State.GoalTest != nil || (since != "" && t.State.DroppedGoalAt < since) {
+		return ""
+	}
+	var left []string
+	for _, p := range t.State.DroppedGoal {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err == nil {
+			left = append(left, p)
+		}
+	}
+	if len(left) == 0 {
+		return ""
+	}
+	return "\nNgười dùng đã gỡ thước đo thăm dò đóng băng: " + strings.Join(left, ", ") + ". Các tệp này KHÔNG còn đóng băng, không còn trong " +
+		"scope.deny và không còn là thước đo của tác vụ: xoá hoặc sửa chúng theo câu trả lời của người dùng (không có chỉ dẫn riêng thì xoá ca sai " +
+		"với mã cũ/thực tế, giữ ca còn đúng). Đừng dừng hỏi lại chỉ vì chúng đỏ.\n"
 }

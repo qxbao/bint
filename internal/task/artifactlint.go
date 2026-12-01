@@ -44,6 +44,25 @@ type ArtifactReport struct {
 // Blocking: có lỗi cấu trúc. Câu hỏi mở không làm Blocking() true; nơi gọi xét riêng.
 func (r ArtifactReport) Blocking() bool { return len(r.Errors) > 0 }
 
+// AwaitingAnswers: requirement.md còn câu hỏi mở và lỗi chặn duy nhất là plan.md/tasks.md chưa có (hoặc rỗng). Planner được phép
+// dừng hỏi trước khi viết kế hoạch: đây là chờ câu trả lời, không phải artifact hỏng (nơi gọi xử lý như câu hỏi mở).
+func (r ArtifactReport) AwaitingAnswers() bool {
+	return len(r.OpenQuestions) > 0 && r.OnlyPlanDocsMissing()
+}
+
+// OnlyPlanDocsMissing: có lỗi chặn và mọi lỗi đều là plan.md/tasks.md chưa có hoặc rỗng (requirement.md dùng được).
+func (r ArtifactReport) OnlyPlanDocsMissing() bool {
+	if len(r.Errors) == 0 {
+		return false
+	}
+	for _, e := range r.Errors {
+		if (e.Code != "artifact_missing" && e.Code != "artifact_empty") || (e.Artifact != artPlan && e.Artifact != artTasks) {
+			return false
+		}
+	}
+	return true
+}
+
 var (
 	lintHeadingRe  = regexp.MustCompile(`^ {0,3}(#{1,2})\s+(.+?)\s*$`)
 	lintDeepHeadRe = regexp.MustCompile(`^ {0,3}#{3,}\s+(.+?)\s*$`)

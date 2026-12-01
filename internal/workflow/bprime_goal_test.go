@@ -290,6 +290,13 @@ func TestBPrimeGoalReviewGoal(t *testing.T) {
 		if bpCount(h2.calls, StepGoal) != 1 {
 			t.Errorf("(L5×N2) b-goal không được chạy lại: calls=%v", h2.calls)
 		}
+		// Đợt callbot A4: tệp thước đo còn trên đĩa sau khi gỡ; b-feat kế tiếp phải được báo nó không còn đóng băng (không thì agent dừng hỏi lại).
+		if !slices.Equal(tk.State.DroppedGoal, []string{bpProbeRel}) {
+			t.Errorf("(L5×N2) DroppedGoal = %v", tk.State.DroppedGoal)
+		}
+		if p, _, _ := bpReq(t, h2, StepFeat, bpCount(h2.calls, StepFeat)-1); !strings.Contains(p, "gỡ thước đo thăm dò đóng băng") || !strings.Contains(p, bpProbeRel) {
+			t.Errorf("(L5×N2) đề bài b-feat sau --drop-goal phải báo tệp thước đo đã gỡ:\n%s", p)
+		}
 	})
 
 	// L6×N2: trả lời rồi resume thường giữ nguyên thước đo.

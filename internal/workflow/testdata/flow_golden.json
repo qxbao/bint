@@ -8546,7 +8546,7 @@
       ],
       "prompts": [
         "21587:81c2228405e3d8bb",
-        "8183:2ddaf2a0b6d78c0d",
+        "8524:d0b8882821a3ff01",
         "11886:a38ef60173129a85",
         "16973:db5b47b9ec977536"
       ],
@@ -8562,7 +8562,6 @@
           ],
           "notes": [
             "cỡ kế hoạch: nhỏ (kết luận của b-req khớp số đo của Bint; tối đa 5 tệp/nhóm bề mặt): chạy b-feat ngay, kiểm chứng, review và Kiểm tra mục tiêu giữ như đường đầy đủ",
-            "sửa ngoài scope.allow: goal_check.sh",
             "kiểm tra mục tiêu độc lập đã đóng băng: goal_check.sh",
             "sửa ngoài scope.allow: done.txt"
           ]
@@ -8618,7 +8617,7 @@
       ],
       "prompts": [
         "21585:50c986f3ccf6d0a2",
-        "8183:2ddaf2a0b6d78c0d",
+        "8524:d0b8882821a3ff01",
         "11886:a38ef60173129a85",
         "16973:db5b47b9ec977536"
       ],
@@ -8634,7 +8633,6 @@
           ],
           "notes": [
             "cỡ kế hoạch: nhỏ (kết luận của b-req khớp số đo của Bint; tối đa 5 tệp/nhóm bề mặt): chạy b-feat ngay, kiểm chứng, review và Kiểm tra mục tiêu giữ như đường đầy đủ",
-            "sửa ngoài scope.allow: goal_check.sh",
             "kiểm tra mục tiêu độc lập đã đóng băng: goal_check.sh",
             "sửa ngoài scope.allow: done.txt"
           ]
@@ -9249,7 +9247,7 @@
       ],
       "prompts": [
         "20334:2c4baec8eaf23226",
-        "8183:2ddaf2a0b6d78c0d",
+        "8524:d0b8882821a3ff01",
         "11886:a38ef60173129a85",
         "16973:db5b47b9ec977536"
       ],
@@ -9270,7 +9268,6 @@
             "b-review:completed"
           ],
           "notes": [
-            "sửa ngoài scope.allow: goal_check.sh",
             "kiểm tra mục tiêu độc lập đã đóng băng: goal_check.sh",
             "sửa ngoài scope.allow: done.txt"
           ]
@@ -9502,7 +9499,7 @@
           "task_status": "planned",
           "step": "b-goal",
           "subagent": "bint-implementer",
-          "prompt": "8366:b9f2fd435928d938"
+          "prompt": "8707:6513853e838d623f"
         },
         {
           "call": "complete",
@@ -9511,7 +9508,6 @@
           "command": "bint run next \u003cULID\u003e --json",
           "notes": [
             "b-goal: chi phí của subagent agent-b-goal unknown — chưa có SubagentStop của agent-b-goal (hook chưa cài hoặc chưa tới) (max_cost_usd chỉ là chỉ dẫn)",
-            "sửa ngoài scope.allow: goal_check.sh",
             "kiểm tra mục tiêu độc lập đã đóng băng: goal_check.sh",
             "gọi `bint run next \u003cULID\u003e --json` để lấy bước tiếp theo"
           ],

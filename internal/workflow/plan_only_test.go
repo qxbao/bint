@@ -184,6 +184,11 @@ func TestPlanOnlyInWorktreeProtectedChangeBlocksLandAndDone(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(h.root, "migrations", "001.sql")); string(got) != "--\n" {
 		t.Fatalf("tệp không được tới cây gốc: %q", got)
 	}
+	// Đợt callbot A6 ghi tệp chặn land vào PendingPaths, nhưng không với phiếu chỉ lập kế hoạch: PendingPaths làm phiếu
+	// mất cổng nhẹ (planOnlyTask). Approve không cờ tính lại từ diff của worktree.
+	if pp := loadTask(t, h, id).State.PendingPaths; len(pp) != 0 {
+		t.Fatalf("phiếu chỉ lập kế hoạch không được ghi PendingPaths: %v", pp)
+	}
 	if _, _, err := r.SetStatus(ctx, id, task.StatusDone, TransitionOptions{Reason: "xong"}); !errors.As(err, &nd) ||
 		!strings.Contains(strings.Join(nd.Blockers, ";"), "migrations/001.sql") {
 		t.Fatalf("done phải bị chặn: %v", err)

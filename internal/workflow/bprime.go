@@ -95,7 +95,7 @@ func (r *Runner) bprimeImplementBlocks(rs *runState) string {
 	case t.State.BPrimePhase == "" && r.bprimeSplit(rs):
 		s = bprimeCoreBlock(t, t.State.BPrimeCoreFix > 0)
 	}
-	return s + bprimeCheckBlock(t)
+	return s + droppedGoalBlock(r.Root, t, "") + bprimeCheckBlock(t)
 }
 
 // bprimeCheckBlock là khối đề bài b-feat B′ về kiểm hẹp theo mốc (giai đoạn 3): kết quả kiểm chứng đầu tiên phải đến sớm.

@@ -609,6 +609,10 @@ type State struct {
 	GoalTest *GoalTest `json:"goal_test,omitempty"`
 	// GoalDropped (luồng B′): thước đo thăm dò đã bị gỡ (`bint run resume --drop-goal`) hoặc b-goal không để lại tệp thăm dò hợp lệ; b-goal không chạy lại.
 	GoalDropped bool `json:"goal_dropped,omitempty"`
+	// DroppedGoal là các tệp thước đo người đã gỡ bằng --drop-goal (lúc DroppedGoalAt): tệp vẫn nằm trên đĩa, nên đề bài b-feat kế tiếp
+	// phải báo chúng không còn đóng băng (agent được xoá/sửa theo câu trả lời), không thì agent tưởng vẫn bị cấm chạm và dừng hỏi lại.
+	DroppedGoal   []string `json:"dropped_goal,omitempty"`
+	DroppedGoalAt string   `json:"dropped_goal_at,omitempty"`
 	// GoalProbeFixes đếm số lần Bint trả b-goal sửa tệp test trước khi đóng băng vì verify.command đầy đủ báo lỗi biên dịch/typecheck/lint nằm
 	// trong chính các tệp đó (goalprobecheck.go); GoalProbeIssues là các lỗi của lần trả gần nhất, đưa vào đề bài b-goal kế tiếp, xoá khi đóng băng.
 	GoalProbeFixes  int      `json:"goal_probe_fixes,omitempty"`

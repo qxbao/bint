@@ -97,10 +97,26 @@ func (e *Env) withoutIntactGoal(root string, t *task.Task, files []string) []str
 	return out
 }
 
+// goalCandidate: tệp p là tệp ứng viên đóng băng của b-goal vừa chạy. B′ có thăm dò nền vừa gộp: đúng các tệp đã gộp (rs.probeFiles);
+// B′ chạy tuần tự sau lõi: tệp mới trong Touched kể từ lúc lõi xong (không thuộc BPrimeCoreTouched); luồng thường: mọi tệp đã chạm
+// (b-goal chạy trước b-feat).
+func goalCandidate(rs *runState, p string) bool {
+	if !task.IsBPrime(rs.t) {
+		return true
+	}
+	if rs.probeFiles != nil {
+		return slices.Contains(rs.probeFiles, p)
+	}
+	return !slices.Contains(rs.t.State.BPrimeCoreTouched, p)
+}
+
 // afterGoal là cổng sau bước b-goal: kiểm phạm vi, đo tệp đã viết, ghi đóng băng + scope.deny, chạy cổng mốc (không chặn) và làm mới
 // fingerprint của LastPlan để b-feat vẫn nối tiếp phiên b-req (cây đổi chỉ vì tệp test).
 func (r *Runner) afterGoal(ctx context.Context, rs *runState) bool {
-	if !r.checkScope(ctx, rs) {
+	rs.goalScope = true
+	scoped := r.checkScope(ctx, rs)
+	rs.goalScope = false
+	if !scoped {
 		// Dừng chờ duyệt (hoặc huỷ/lỗi) khi agent b-goal đã xong: resume chạy lại từ đây (stepGoalCheck), không gọi lại agent.
 		if t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
 			t.State.GoalAwaitingCheck, t.State.GoalCheckRunID = true, lastStepRunID(rs)
@@ -113,13 +129,10 @@ func (r *Runner) afterGoal(ctx context.Context, rs *runState) bool {
 	var files []task.GoalFile
 	bprime := task.IsBPrime(rs.t)
 	cands := rs.t.State.Touched
-	if bprime {
-		if rs.probeFiles != nil {
-			cands = rs.probeFiles // thăm dò nền đã gộp: đúng các tệp thăm dò vừa chép vào cây
-		} else {
-			// b-goal chạy tuần tự sau lõi: tệp thăm dò = tệp mới trong Touched kể từ lúc lõi xong.
-			cands = slices.DeleteFunc(slices.Clone(cands), func(p string) bool { return slices.Contains(rs.t.State.BPrimeCoreTouched, p) })
-		}
+	if bprime && rs.probeFiles != nil {
+		cands = rs.probeFiles // thăm dò nền đã gộp: đúng các tệp thăm dò vừa chép vào cây
+	} else {
+		cands = slices.DeleteFunc(slices.Clone(cands), func(p string) bool { return !goalCandidate(rs, p) })
 	}
 	for _, p := range cands {
 		if sum, ok := fileSHA256(r.Root, p); ok {
@@ -191,7 +204,12 @@ func (r *Runner) afterGoal(ctx context.Context, rs *runState) bool {
 		return false
 	}
 	if g := rs.t.State.LastGoalCheck(); g != nil && g.Passed && g.Reason == goalReasonBaseline {
-		rs.res.Notes = append(rs.res.Notes, "cổng mục tiêu xanh ngay sau b-goal (trước khi b-feat sửa gì): test có thể quá yếu hoặc chức năng đã có sẵn, xem "+g.Log)
+		if bprime {
+			// B′: thăm dò được gộp SAU khi lõi đã xong, nên xanh là kết quả mong đợi, không phải dấu hiệu test yếu.
+			rs.res.Notes = append(rs.res.Notes, "thước đo xanh trên lõi vừa gộp, xem "+g.Log)
+		} else {
+			rs.res.Notes = append(rs.res.Notes, "cổng mục tiêu xanh ngay sau b-goal (trước khi b-feat sửa gì): test có thể quá yếu hoặc chức năng đã có sẵn, xem "+g.Log)
+		}
 	}
 	r.refreshLastPlan(ctx, rs)
 	if bprime && rs.probeFiles == nil && !r.probeConfirmGate(rs) {

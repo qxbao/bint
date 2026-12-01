@@ -1438,7 +1438,9 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
     `bint run b-req --task <id>` **nối tiếp planner cũ** với nguyên văn các dòng đã trả lời (planner cập nhật requirement/plan/tasks; thêm
     câu hỏi mới thì tác vụ dừng chờ người lần nữa); hết câu hỏi thì b-do đi tiếp b-feat trong cùng lượt. Chưa trả lời hết, artifact lỗi cấu
     trúc, hoặc không nối tiếp được (cây đổi, `--fresh`, không có phiên…) thì giữ hành vi cũ: b-do vào thẳng b-feat (không chạy lại b-req từ
-    đầu, `notes` nêu lý do), `b-req --task` chạy planner mới.
+    đầu, `notes` nêu lý do), `b-req --task` chạy planner mới. Ngoại lệ: planner dừng hỏi **trước khi viết** `plan.md`/`tasks.md` thì tác vụ dừng vì
+    câu hỏi mở (không phải "artifact chưa đạt hợp đồng"), và khi không nối tiếp được, resume chạy lại b-req với đề bài đầy đủ kèm các dòng đã trả lời
+    (cả driver session) thay vì vào thẳng b-feat rồi chặn lại vì thiếu kế hoạch.
   - *`next`* mở bước (chuyển trạng thái, giới hạn, khoá worktree, ảnh chụp trước, đề bài, sự kiện bắt đầu), ghi
     `State.pending_step` (lượt, bước, ảnh chụp, đề bài, `lease_until`) rồi trả flock; **gọi lại khi bước còn hạn trả đúng
     bước đó** (cùng `run_id`, cùng prompt), không mở bước mới. Phần việc không cần agent chạy ngay trong `next`: kiểm
@@ -1759,7 +1761,10 @@ giai đoạn 4 **đảo thứ tự spec → test → mã**.
    `Loại đầu vào:`) vào cây, đóng băng chúng khi có ít nhất một tệp mang dòng nhãn, rồi chạy cổng mốc. Tệp chạm đường dẫn bảo vệ/`scope.deny`, hoặc trùng đường dẫn với tệp
    b-feat đã sửa (giữ bản b-feat), không được gộp (ghi chú). Thăm dò rỗng, lỗi, quá trần hoặc không có tệp nhãn: không đóng băng, **không có lượt mở rộng**, đi thẳng sang review.
 4. Đúng **một lượt b-feat mở rộng** (nối tiếp phiên lõi khi được): loại đầu vào còn lại, mọi nơi dữ liệu đi qua, làm thước đo đóng băng xanh. Thước đo có vẻ sai thì b-feat dừng và hỏi
-   (`--question`); người trả lời để giữ thước đo hoặc `bint run resume <id> --drop-goal` (chỉ người) để gỡ. Chính thước đo hỏng (lỗi biên dịch, panic, tệp dữ liệu
+   (`--question`); người trả lời để giữ thước đo hoặc `bint run resume <id> --drop-goal` (chỉ người) để gỡ. Tệp thước đo đã gỡ vẫn nằm trên đĩa: đề bài b-feat kế tiếp
+   (và lời nhắn nối tiếp phiên) nêu tên chúng là không còn đóng băng để agent xoá/sửa theo câu trả lời (`state.dropped_goal`). Trước khi đóng băng, Bint còn chạy
+   `go vet` trên mọi gói Go chứa tệp thăm dò (kể cả gói mới mà lệnh thu hẹp không phủ) và coi trường/phương thức đoán sai trên kiểu đã có là lỗi của chính
+   tệp thăm dò (trả b-goal sửa). Chính thước đo hỏng (lỗi biên dịch, panic, tệp dữ liệu
    không còn): người sửa test, xem `git diff`, rồi `bint run resume <id> --refreeze-goal` (mọi luồng b-do, chỉ người) để đóng băng lại bản đã sửa; tệp đã xoá thì
    thôi đóng băng riêng tệp đó. Tệp đóng băng bị đổi giữa hai lượt thì Bint chặn ngay trước khi b-feat bắt đầu, không chạy b-feat cho kết cục đã biết.
 5. Một lượt b-review ngữ cảnh sạch (không thấy `plan.md`/`tasks.md`; thân chỉ dẫn riêng của B′, không phải thân skill b-review), tối đa một vòng sửa có trần.

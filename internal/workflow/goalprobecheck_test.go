@@ -67,6 +67,26 @@ func TestProbeOwnErrors(t *testing.T) {
 	}
 }
 
+// Luồng B′ (thăm dò kiểm sau khi lõi xong): trường/phương thức đoán sai trên kiểu ĐÃ CÓ là lỗi của tệp thăm dò (đợt callbot A7), ký hiệu mới
+// hoàn toàn vẫn là đỏ vì chức năng. Luồng thường giữ cách phân loại cũ.
+func TestProbeOwnErrorsShapeStrict(t *testing.T) {
+	probe := []string{"test/contract/flow_probe_test.go"}
+	log := "# x/test/contract\n" +
+		"test/contract/flow_probe_test.go:10:20: unknown field DID in struct literal of type domain.Trigger\n" +
+		"test/contract/flow_probe_test.go:14:9: req.Tools undefined (type ports.LLMRequest has no field or method Tools)\n" +
+		"test/contract/flow_probe_test.go:20:9: undefined: domain.NodeEnd\n"
+	if got := probeOwnErrorsMode(log, probe, false); len(got) != 0 {
+		t.Fatalf("luồng thường: thiếu trường/ký hiệu là đỏ vì chức năng, got %q", got)
+	}
+	want := []string{
+		"test/contract/flow_probe_test.go:10: unknown field DID in struct literal of type domain.Trigger",
+		"test/contract/flow_probe_test.go:14: req.Tools undefined (type ports.LLMRequest has no field or method Tools)",
+	}
+	if got := probeOwnErrorsMode(log, probe, true); !slices.Equal(got, want) {
+		t.Fatalf("B′:\n got  %q\n want %q", got, want)
+	}
+}
+
 // Kịch bản phase 3 (mục 4): thăm dò qua test runner nhưng verify.command đầy đủ (typecheck) đỏ vì chính nó. Bint không đóng băng, trả b-goal sửa
 // kèm lỗi; bản sửa qua typecheck thì mới đóng băng. Luôn hỏng thì sau goalProbeFixMax lần trả vẫn đóng băng kèm ghi chú (không lặp vô hạn).
 func TestProbeSelfCheckSendsBackBrokenProbe(t *testing.T) {

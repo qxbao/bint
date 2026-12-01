@@ -862,6 +862,10 @@ Không đổi trạng thái; tiếp tục bằng bint run resume <task-id>. Xem 
 					return nil
 				}
 				fmt.Fprintf(stdio.Out, "%s: không có gì chờ duyệt.\n", t.State.ID)
+				if task.Paused(t.State.Status) && strings.TrimSpace(t.State.Reason) != "" {
+					// Tác vụ đang dừng vì lý do khác (không phải chờ duyệt): nêu lý do để người không tưởng approve đã gỡ được.
+					fmt.Fprintf(stdio.Out, "Tác vụ đang %s vì: %s\n", t.State.Status, t.State.Reason)
+				}
 				return nil
 			}
 			if a.VerifyCommand != "" {

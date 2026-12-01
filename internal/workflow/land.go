@@ -99,13 +99,41 @@ func (e *ErrDiscardRequired) Error() string {
 // doneBlockersFor gom điều chặn done của tác vụ t: bằng chứng (task.DoneBlockers), thay đổi chạm đường dẫn
 // bảo vệ/deny chưa duyệt. in/inErr là kết quả DoneInputDetailed; pg là planGateFor tính trước (ngoài khoá phiếu).
 func (e *Env) doneBlockersFor(ctx context.Context, t *task.Task, in task.DoneInput, inErr error, pg planGate) []string {
-	ev, hard := e.doneBlockersSplit(ctx, t, in, inErr, pg)
+	ev, hard, _ := e.doneBlockersSplit(ctx, t, in, inErr, pg)
 	return append(ev, hard...)
 }
 
+// recordPending ghi các tệp chưa duyệt vừa chặn land/done vào PendingPaths: `bint task approve <id>` (không cờ) duyệt đúng
+// danh sách người vừa thấy trong thông báo chặn, kể cả khi lúc duyệt diff tính lại khác (cây gốc đổi, worktree đã gỡ). Lỗi
+// ghi chỉ làm mất phần ghi nhớ này (approve vẫn tính lại từ diff). Phiếu chỉ lập kế hoạch (planOnlyTask) không ghi:
+// PendingPaths làm phiếu mất tư cách đó, cổng done/land đổi sang cổng của phiếu có bước ghi (đòi kiểm chứng, không
+// đóng được bằng ClosePlan); approve không cờ vẫn tính lại danh sách này từ diff của worktree.
+func (e *Env) recordPending(id string, pend []string) {
+	if len(pend) == 0 {
+		return
+	}
+	_, _ = e.Tasks.Update(id, e.now(), func(t *task.Task) error {
+		if task.Terminal(t.State.Status) || e.planOnlyTask(t) {
+			return errNoChange
+		}
+		approved := ApprovedPaths(t)
+		before := len(t.State.PendingPaths)
+		for _, p := range pend {
+			if !slices.Contains(approved, p) {
+				t.State.PendingPaths = appendUnique(t.State.PendingPaths, p)
+			}
+		}
+		if len(t.State.PendingPaths) == before {
+			return errNoChange
+		}
+		return nil
+	})
+}
+
 // doneBlockersSplit như doneBlockersFor nhưng tách điều chặn về bằng chứng (kiểm chứng, tiêu chí: người có thể --force)
-// khỏi điều chặn cứng (đường dẫn bảo vệ/deny chưa duyệt, thay đổi lạ của phiếu chỉ lập kế hoạch, lỗi tính toán).
-func (e *Env) doneBlockersSplit(ctx context.Context, t *task.Task, in task.DoneInput, inErr error, pg planGate) (evidence, hard []string) {
+// khỏi điều chặn cứng (đường dẫn bảo vệ/deny chưa duyệt, thay đổi lạ của phiếu chỉ lập kế hoạch, lỗi tính toán). pending là
+// các tệp chưa duyệt tính từ diff hiện tại (nơi gọi ghi chúng vào PendingPaths khi chặn: recordPending).
+func (e *Env) doneBlockersSplit(ctx context.Context, t *task.Task, in task.DoneInput, inErr error, pg planGate) (evidence, hard, pending []string) {
 	if pg.PlanOnly && e.planOnlyTask(t) { // kiểm lại: trạng thái phiếu có thể đã đổi từ lúc tính pg
 		// Phiếu chỉ lập kế hoạch: không có mã để kiểm chứng. Ở cây chung UnapprovedChanges (diff so với Base) sẽ gán
 		// nhầm commit của người khác cho nó nên bỏ qua. Ở worktree riêng không có ai khác ghi: thay đổi chạm đường
@@ -122,9 +150,10 @@ func (e *Env) doneBlockersSplit(ctx context.Context, t *task.Task, in task.DoneI
 				blockers = append(blockers, "không xác định được tệp đã sửa: "+err.Error())
 			case len(pend) > 0:
 				blockers = append(blockers, "thay đổi chạm đường dẫn bảo vệ/deny chưa được duyệt: "+strings.Join(pend, ", ")+" (bint task approve)")
+				pending = pend
 			}
 		}
-		return nil, blockers
+		return nil, blockers, pending
 	}
 	in.VerifyConfirmed = e.VerifyConfirmed(t)
 	// Phân loại theo loại điều chặn (task.BlockerKind.Forceable), không so chuỗi: chỉ danh sách cho phép tường minh
@@ -148,9 +177,13 @@ func (e *Env) doneBlockersSplit(ctx context.Context, t *task.Task, in task.DoneI
 	case err != nil:
 		blockers = append(blockers, "không xác định được tệp đã sửa: "+err.Error())
 	case len(pend) > 0:
-		blockers = append(blockers, "thay đổi chạm đường dẫn bảo vệ/deny chưa được duyệt: "+strings.Join(pend, ", ")+" (bint task approve)")
+		pending = pend
+		// Tệp đã nằm trong PendingPaths được DoneBlockersTyped báo rồi: không lặp lại cùng tệp trong hai điều chặn.
+		if fresh := slices.DeleteFunc(slices.Clone(pend), func(p string) bool { return slices.Contains(t.State.PendingPaths, p) }); len(fresh) > 0 {
+			blockers = append(blockers, "thay đổi chạm đường dẫn bảo vệ/deny chưa được duyệt: "+strings.Join(fresh, ", ")+" (bint task approve)")
+		}
 	}
-	return evidence, blockers
+	return evidence, blockers, pending
 }
 
 // strayBlocker nêu vì sao phiếu chỉ lập kế hoạch không được hưởng cổng nhẹ: worktree có thay đổi ngoài mục tri
@@ -203,12 +236,13 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 	pg := e.planGateFor(ctx, t)
 	in, inErr := e.DoneInputDetailed(ctx, t)
 	in.IgnoreLanding = true
-	evBlockers, hardBlockers := e.doneBlockersSplit(ctx, t, in, inErr, pg)
+	evBlockers, hardBlockers, pend := e.doneBlockersSplit(ctx, t, in, inErr, pg)
 	var bypassed []string
 	if o.Force {
 		bypassed, evBlockers = evBlockers, nil
 	}
 	if blockers := append(evBlockers, hardBlockers...); len(blockers) > 0 {
+		e.recordPending(st.ID, pend)
 		return nil, &NotDoneError{Blockers: blockers}
 	}
 

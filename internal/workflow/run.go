@@ -279,6 +279,9 @@ type runState struct {
 	probe        *bprimeProbe
 	probeStarted bool
 	probeFiles   []string
+	// goalScope: checkScope đang chạy trong cổng sau b-goal (afterGoal): tệp thăm dò/kiểm tra mục tiêu b-goal vừa viết không được
+	// báo "sửa ngoài scope.allow" (chúng sắp được đóng băng và đưa vào scope.deny).
+	goalScope bool
 	// probeDir khác rỗng chỉ trong lúc startProbe dựng đề bài: worktree tạm của thăm dò (prompt nêu nó thay cho worktree tác vụ).
 	probeDir string
 	// goalPre: lần chạy verify.command đầy đủ để kiểm tệp test trước khi đóng băng (probeSelfCheck); goalGate mốc dùng lại kết quả nếu cùng lệnh, cùng cây.
@@ -841,6 +844,11 @@ func (r *Runner) armPlanContinuation(ctx context.Context, rs *runState) {
 	case !ok:
 	case cd.Continue:
 		rs.planCont = true
+	case planDocsMissing(rs.t):
+		// Planner dừng hỏi trước khi viết kế hoạch: b-feat không chạy được khi thiếu plan.md/tasks.md, nên chạy lại b-req với đề
+		// bài đầy đủ (có câu trả lời) thay vì chặn lại y hệt.
+		rs.planCont = true
+		rs.res.Notes = append(rs.res.Notes, "chạy lại "+plan.ID+" (đề bài đầy đủ kèm câu trả lời) để viết plan.md/tasks.md: "+cd.Why)
 	case cd.Why != "":
 		rs.res.Notes = append(rs.res.Notes, "không nối tiếp planner cũ: "+cd.Why)
 	}
@@ -2000,7 +2008,9 @@ func (r *Runner) afterStep(ctx context.Context, rs *runState, step string) bool 
 			r.fail(rs, step, err.Error())
 			return false
 		}
-		if rep.Blocking() {
+		if rep.Blocking() && !rep.AwaitingAnswers() {
+			// Planner dừng hỏi trước khi viết plan.md/tasks.md (AwaitingAnswers) đi qua stopOnQuestions bên dưới: lý do nêu câu
+			// hỏi và resume nối tiếp (hoặc chạy lại) planner để viết kế hoạch theo câu trả lời.
 			return r.stopOnPlanning(rs, rep)
 		}
 		for _, w := range rep.Warnings {
@@ -2627,7 +2637,7 @@ func (r *Runner) preflightFeat(rs *runState) bool {
 		return true
 	}
 	rep := task.LintPlanningTask(t, true)
-	if rep.Blocking() {
+	if rep.Blocking() && !rep.AwaitingAnswers() {
 		return r.stopOnPlanning(rs, rep)
 	}
 	if len(rep.OpenQuestions) > 0 {
@@ -2697,7 +2707,13 @@ func (r *Runner) checkScope(ctx context.Context, rs *runState) bool {
 	// Ngoài scope.allow (không bảo vệ, không deny): chỉ hỏi khi autonomy ask_always.
 	if len(sc.OutsideAllow) > 0 {
 		if rs.t.Ticket.Autonomy != task.AutonomyAskAlways {
-			rs.res.Notes = append(rs.res.Notes, "sửa ngoài scope.allow: "+strings.Join(sc.OutsideAllow, ", "))
+			outside := sc.OutsideAllow
+			if rs.goalScope {
+				outside = slices.DeleteFunc(slices.Clone(outside), func(p string) bool { return goalCandidate(rs, p) })
+			}
+			if len(outside) > 0 {
+				rs.res.Notes = append(rs.res.Notes, "sửa ngoài scope.allow: "+strings.Join(outside, ", "))
+			}
 		} else {
 			for _, f := range sc.OutsideAllow {
 				if !slices.Contains(approved, f) {
@@ -3244,6 +3260,12 @@ func (r *Runner) prompt(ctx context.Context, rs *runState, step, child string, s
 		fmt.Fprintf(&b, "\nĐường dẫn được bảo vệ (cần người duyệt): %s\n", strings.Join(r.Cfg.Limits.ProtectedPaths, ", "))
 	}
 	switch stepDef.Kind {
+	case flow.KindPlan:
+		// Chạy lại b-req sau khi người trả lời câu hỏi (planner cũ không nối tiếp được): giữ quyết định của người, viết kế hoạch theo đó.
+		if qs := answeredFor(t); len(qs) > 0 {
+			fmt.Fprintf(&b, "\nrequirement.md đã có câu hỏi được người dùng trả lời (nguyên văn; đây là quyết định của người dùng, làm theo):\n%s\n"+
+				"Giữ nguyên các dòng đã trả lời khi ghi lại requirement.md; viết plan.md và tasks.md theo các câu trả lời này.\n", strings.Join(qs, "\n"))
+		}
 	case flow.KindGoal:
 		if task.IsBPrime(t) {
 			b.WriteString(bprimeGoalBlock())

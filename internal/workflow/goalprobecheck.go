@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -76,12 +78,22 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 	rs.goalPre = &task.Verification{At: r.at(), Command: cmd, Confirmed: true, ExitCode: res.ExitCode, Passed: res.OK(), TimedOut: res.TimedOut, Log: log,
 		Worktree: task.WorktreeFingerprint(ctx, root), By: r.actor(), RunID: r.RunID}
 	r.logf("  kiểm tệp test trước khi đóng băng: %s → %s", cmd, passWord(res.OK()))
-	if res.OK() || res.TimedOut {
-		return false, true
+	bprime := task.IsBPrime(t)
+	var issues []string
+	if !res.OK() && !res.TimedOut {
+		issues = probeOwnErrorsMode(readTail(log, probeLogTail), paths, bprime)
 	}
-	issues := probeOwnErrors(readTail(log, probeLogTail), paths)
 	if len(issues) == 0 {
-		return false, true // đỏ vì hành vi/chức năng chưa có: mốc đỏ là bình thường
+		// Lệnh trên có thể không biên dịch gói chứa tệp thăm dò (gói mới bgraph chưa biết, lệnh thu hẹp theo đồ thị cũ): xanh/đỏ của nó không
+		// nói gì về việc tệp test có biên dịch được không (đợt callbot A7). Kiểm riêng các gói Go chứa tệp test.
+		vcmd, vlog, vissues, ok := r.probeCompileCheck(ctx, rs, root, paths, bprime)
+		if !ok {
+			return false, false
+		}
+		if len(vissues) == 0 {
+			return false, true // xanh, hoặc đỏ vì hành vi/chức năng chưa có: mốc đỏ là bình thường
+		}
+		cmd, log, issues = vcmd, vlog, vissues
 	}
 	rs.goalPre = nil
 	nt, err := r.Tasks.Update(t.State.ID, r.now(), func(t *task.Task) error {
@@ -98,6 +110,41 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 	rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("kiểm tra mục tiêu CHƯA đóng băng: `%s` báo %d lỗi biên dịch/typecheck/lint nằm trong chính tệp test (%s; log %s); "+
 		"trả b-goal sửa (lần %d/%d)", cmd, len(issues), strings.Join(paths, ", "), log, nt.State.GoalProbeFixes, goalProbeFixMax))
 	return true, true
+}
+
+// probeCompileCheck chạy `go vet` trên mọi gói chứa tệp Go trong paths (kể cả gói mới) khi root là gốc module Go, rồi trả các lỗi nằm trong chính
+// các tệp đó (probeOwnErrorsMode). Không có tệp Go hoặc root không có go.mod: không chạy (issues rỗng). ok=false khi workflow phải dừng.
+func (r *Runner) probeCompileCheck(ctx context.Context, rs *runState, root string, paths []string, shapeStrict bool) (cmd, log string, issues []string, ok bool) {
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		return "", "", nil, true
+	}
+	var pkgs []string
+	for _, p := range paths {
+		if !strings.HasSuffix(p, ".go") {
+			continue
+		}
+		d := path.Dir(filepath.ToSlash(p))
+		if d != "." {
+			d = "./" + d
+		}
+		if !slices.Contains(pkgs, d) {
+			pkgs = append(pkgs, d)
+		}
+	}
+	if len(pkgs) == 0 {
+		return "", "", nil, true
+	}
+	cmd = "go vet " + strings.Join(pkgs, " ")
+	log = rs.t.LogPath(fmt.Sprintf("probe-vet-%d.log", rs.t.State.GoalProbeFixes+1))
+	res, ok := r.runGateShell(ctx, rs, root, cmd, log, "probe-check")
+	if !ok {
+		return "", "", nil, false
+	}
+	r.logf("  biên dịch/vet gói chứa tệp test: %s → %s", cmd, passWord(res.OK()))
+	if res.OK() || res.TimedOut {
+		return cmd, log, nil, true
+	}
+	return cmd, log, probeOwnErrorsMode(readTail(log, probeLogTail), paths, shapeStrict), true
 }
 
 // runGateShell chạy cmd dưới khoá độc quyền như kiểm chứng (môi trường kiểm chứng, thư mục tạm riêng, hoạt động "goal"), log vào log. ok=false khi
@@ -197,10 +244,27 @@ func missingMsg(msg string) bool {
 	return false
 }
 
+// shapeMsg nhận thông điệp Go nói trường/phương thức không có trên một kiểu đã tồn tại (kiểu thì có, hình dạng test đoán sai).
+func shapeMsg(msg string) bool {
+	m := strings.ToLower(msg)
+	return strings.Contains(m, "unknown field") || strings.Contains(m, "has no field or method") || strings.Contains(m, "undefined (type")
+}
+
 // probeOwnErrors quét log của verify.command và trả các lỗi biên dịch/typecheck/lint ĐỊNH VỊ trong một tệp của files (đường dẫn dấu / tính từ
 // gốc repo) mà mã sản phẩm không sửa được. Lỗi khẳng định của test (assertion, stack trace) và lỗi "ký hiệu chưa có" (missingTS, missingMsg)
 // không tính: đó là đỏ vì chức năng. Mỗi mục dạng `tệp:dòng: thông điệp`, không trùng, tối đa probeIssueMax.
 func probeOwnErrors(log string, files []string) []string {
+	return probeOwnErrorsMode(log, files, false)
+}
+
+// probeOwnErrorsMode như probeOwnErrors; shapeStrict (luồng B′: thăm dò được kiểm SAU khi lõi đã xong) tính cả lỗi "trường/phương thức không có trên
+// kiểu ĐÃ CÓ" (unknown field, has no field or method) là lỗi của tệp test: thăm dò hộp đen đoán hình dạng kiểu hiện có (đợt callbot A7: `domain.Trigger{DID}`,
+// `ports.LLMRequest.Tools`) chứ không phải chức năng b-feat còn thiếu. Ký hiệu mới hoàn toàn (`undefined: X`) vẫn là đỏ vì chức năng.
+func probeOwnErrorsMode(log string, files []string, shapeStrict bool) []string {
+	missing := missingMsg
+	if shapeStrict {
+		missing = func(msg string) bool { return missingMsg(msg) && !shapeMsg(msg) }
+	}
 	var out []string
 	add := func(path, line, msg string) {
 		p := matchProbe(path, files)
@@ -236,7 +300,7 @@ func probeOwnErrors(log string, files []string) []string {
 			continue
 		}
 		if m := rustArrowRe.FindStringSubmatch(l); m != nil {
-			if rustMsg != "" && !missingRust[rustCode] && !missingMsg(rustMsg) {
+			if rustMsg != "" && !missingRust[rustCode] && !missing(rustMsg) {
 				add(m[1], m[2], strings.TrimSpace(rustCode+" "+rustMsg))
 			}
 			rustCode, rustMsg = "", ""
@@ -252,7 +316,7 @@ func probeOwnErrors(log string, files []string) []string {
 			continue
 		}
 		if m := goDiagRe.FindStringSubmatch(l); m != nil {
-			if !missingMsg(m[3]) {
+			if !missing(m[3]) {
 				add(m[1], m[2], m[3])
 			}
 			continue
@@ -262,7 +326,7 @@ func probeOwnErrors(log string, files []string) []string {
 			continue
 		}
 		if m := genericErrRe.FindStringSubmatch(l); m != nil {
-			if !missingMsg(m[3]) {
+			if !missing(m[3]) {
 				add(m[1], m[2], m[3])
 			}
 			continue

@@ -462,8 +462,17 @@ func unmetCriteriaBlock(t *task.Task) string {
 }
 
 // continuationExtra là phần nối thêm vào lời nhắn nối tiếp: câu trả lời cho câu hỏi của b-feat (sau awaiting_human của bước
-// implement) hoặc phát hiện nghiêm trọng của review (lớp review_fix).
+// implement) hoặc phát hiện nghiêm trọng của review (lớp review_fix), kèm thước đo B′ người vừa gỡ (--drop-goal) sau lúc dừng.
 func (r *Runner) continuationExtra(rs *runState, l *task.StepStop) string {
+	extra := ""
+	if rs.kindOf(l.Step) == flow.KindImplement {
+		extra = droppedGoalBlock(r.Root, rs.t, l.At) // thước đo vừa gỡ sau lúc dừng: phiên cũ vẫn tưởng tệp còn đóng băng
+	}
+	return r.continuationBase(rs, l) + extra
+}
+
+// continuationBase là phần nối thêm theo lớp dừng của continuationExtra.
+func (r *Runner) continuationBase(rs *runState, l *task.StepStop) string {
 	switch {
 	case l.StopClass == StopAwaitingHuman && rs.kindOf(l.Step) == flow.KindImplement:
 		return qaBlock(rs.t.State.AnsweredQuestions(l.Step))

@@ -201,17 +201,26 @@ func answeredFor(t *task.Task) []string {
 }
 
 // planResumeWhy trả lý do planner chưa nên được nối tiếp ("" = sẵn sàng): requirement.md phải có câu hỏi đã trả lời, không còn
-// câu hỏi mở và artifact không lỗi cấu trúc (không thì hành vi cũ tự chặn lại). Dùng chung cho driver session và driver process.
+// câu hỏi mở và artifact không lỗi cấu trúc ngoài việc plan.md/tasks.md chưa có (không thì hành vi cũ tự chặn lại). Dùng chung
+// cho driver session và driver process.
 func planResumeWhy(t *task.Task) string {
 	if len(answeredFor(t)) == 0 {
 		return "requirement.md chưa có câu hỏi nào được trả lời"
 	}
-	if rep := task.LintPlanningTask(t, true); rep.Blocking() {
+	// plan.md/tasks.md chưa có (planner dừng hỏi trước khi viết kế hoạch) không chặn: planner nối tiếp sẽ viết chúng.
+	if rep := task.LintPlanningTask(t, true); rep.Blocking() && !rep.OnlyPlanDocsMissing() {
 		return "artifact b-req còn lỗi cấu trúc, chưa nối tiếp planner"
 	} else if len(rep.OpenQuestions) > 0 {
 		return "requirement.md còn câu hỏi mở chưa trả lời, chưa nối tiếp planner"
 	}
 	return ""
+}
+
+// planDocsMissing: plan.md/tasks.md của tác vụ chưa có (planner dừng hỏi trước khi viết kế hoạch). Khi đó bước implement không
+// chạy được (preflightFeat chặn), nên resume sau câu trả lời phải chạy lại bước plan — nối tiếp phiên cũ nếu được, không thì
+// đề bài đầy đủ — thay vì vào thẳng b-feat.
+func planDocsMissing(t *task.Task) bool {
+	return task.LintPlanningTask(t, true).OnlyPlanDocsMissing()
 }
 
 // decideContinuation dựng dữ kiện (kể cả chụp fingerprint cây, chỉ khi cần) rồi quyết định nối tiếp cho bước sắp mở chạy bằng

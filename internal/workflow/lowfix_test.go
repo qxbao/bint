@@ -251,6 +251,36 @@ func TestLandedTaskResumesToDoneWhenWorktreeGone(t *testing.T) {
 	}
 }
 
+// Đợt callbot A5: tác vụ đã đưa về (worktree đã gỡ), người gỡ xung đột rồi `bint task verify` — lần kiểm chứng chạy trên cây gốc nên vân tay
+// khác vân tay worktree lúc land. Cổng done phải nhận nó (cây nó kiểm chính là cây gốc hiện tại), không chặn "mã đã thay đổi".
+func TestLandedVerifyOnOriginCountsForDone(t *testing.T) {
+	h, id := landedConflicted(t, false)
+	if err := writeAt(h.root, "app.txt", "a\nB-gop\nc\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, vr, err := h.runner().Env.Verify(context.Background(), id); err != nil || !vr.Verification.Passed {
+		t.Fatalf("verify sau land: %+v %v", vr, err)
+	}
+	if st, reason := resumeLanded(t, h, id, false); st != task.StatusDone {
+		t.Fatalf("verify trên cây gốc sau land phải đủ để done: %s %q", st, reason)
+	}
+	// Cây gốc đổi sau lần verify đó: lần verify không còn là bằng chứng (giữ vân tay lúc land).
+	h2, id2 := landedConflicted(t, false)
+	if err := writeAt(h2.root, "app.txt", "a\nB-gop\nc\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h2.runner().Env.Verify(context.Background(), id2); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeAt(h2.root, "app.txt", "a\nB-gop-lai\nc\n"); err != nil {
+		t.Fatal(err)
+	}
+	in, err := h2.runner().Env.DoneInputFor(context.Background(), loadTask(t, h2, id2))
+	if err != nil || in.Worktree != loadTask(t, h2, id2).State.Landed.Fingerprint {
+		t.Fatalf("cây gốc đổi sau verify: phải giữ vân tay lúc land: %+v %v", in, err)
+	}
+}
+
 // C2: tệp mà cây gốc đã có đúng bản của tác vụ (đã cherry-pick từ cây gốc) không phải xung đột: bỏ qua khi áp, các tệp
 // khác vẫn được áp, Landed.Files vẫn liệt kê, kết quả có ghi chú; tệp khác nội dung vẫn là xung đột và cây gốc không đổi.
 func TestLandSkipsFilesIdenticalAtOrigin(t *testing.T) {

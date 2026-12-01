@@ -587,7 +587,7 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 	if o.Discard && !e.Human {
 		return nil, nil, fmt.Errorf("%w: --discard", ErrAgent)
 	}
-	var blockers []string
+	var blockers, donePending []string
 	var doneIn task.DoneInput
 	var doneErr error
 	var pg planGate
@@ -639,8 +639,10 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 			reason = strings.TrimSpace(reason + " [bỏ kết quả bước giữ " + h.Step + "]")
 		}
 		if to == task.StatusDone {
-			blockers = e.doneBlockersFor(ctx, t, doneIn, doneErr, pg)
+			ev, hard, pend := e.doneBlockersSplit(ctx, t, doneIn, doneErr, pg)
+			blockers = append(ev, hard...)
 			if len(blockers) > 0 && !o.Force {
+				donePending = pend
 				return &NotDoneError{Blockers: blockers}
 			}
 			// --force không bỏ qua "chưa đưa về": done rồi thì Land từ chối và thay đổi kẹt trong worktree
@@ -665,6 +667,10 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 		return t.State.Apply(to, e.actor(), reason, e.at())
 	})
 	if err != nil {
+		var nd *NotDoneError
+		if errors.As(err, &nd) {
+			e.recordPending(ref, donePending) // approve không cờ duyệt đúng các tệp vừa chặn done
+		}
 		return t, blockers, err
 	}
 	if task.Terminal(to) {
@@ -727,6 +733,9 @@ func (e *Env) DoneInputFor(ctx context.Context, t *task.Task) (task.DoneInput, e
 	if l := t.State.Landed; l != nil {
 		in.Worktree = l.Fingerprint // worktree có thể đã gỡ: dùng bản lưu lúc đưa về
 		in.LandConflicts = landConflictsLeft(t)
+		if fp := e.landedVerifyFP(ctx, t); fp != "" {
+			in.Worktree = fp
+		}
 		return in, nil
 	}
 	root, err := e.RootFor(t)
@@ -735,6 +744,37 @@ func (e *Env) DoneInputFor(ctx context.Context, t *task.Task) (task.DoneInput, e
 	}
 	in.Worktree = task.WorktreeFingerprint(ctx, root)
 	return in, nil
+}
+
+// landedVerifyFP: tác vụ đã đưa về mà lần kiểm chứng cuối chạy SAU khi đưa về (`bint task verify` khi worktree đã gỡ chạy trên cây gốc,
+// RootFor) thì vân tay của nó không bao giờ bằng vân tay worktree lúc land. Lần đó vẫn là bằng chứng hợp lệ nếu cây nó kiểm còn đúng là
+// cây hiện tại: vân tay khớp RootFor hiện tại, hoặc (chỉ HEAD đổi vì commit) ảnh chụp cây khớp. Trả vân tay để dùng làm in.Worktree,
+// "" khi không áp dụng (giữ vân tay lúc land).
+func (e *Env) landedVerifyFP(ctx context.Context, t *task.Task) string {
+	l, v := t.State.Landed, t.State.LastVerification()
+	if l == nil || v == nil || v.Worktree == "" || v.Worktree == l.Fingerprint || !verifiedAfter(v.At, l.At) {
+		return ""
+	}
+	root, err := e.RootFor(t)
+	if err != nil {
+		return ""
+	}
+	if task.WorktreeFingerprint(ctx, root) == v.Worktree {
+		return v.Worktree
+	}
+	if v.Tree != "" {
+		if cur, err := WorktreeSnapshot(ctx, root); err == nil && cur == v.Tree {
+			return v.Worktree
+		}
+	}
+	return ""
+}
+
+// verifiedAfter: thời điểm kiểm chứng at không sớm hơn mốc landAt (RFC 3339); không đọc được thì false.
+func verifiedAfter(at, landAt string) bool {
+	a, err1 := time.Parse(time.RFC3339Nano, at)
+	b, err2 := time.Parse(time.RFC3339Nano, landAt)
+	return err1 == nil && err2 == nil && !a.Before(b)
 }
 
 // DoneInputDetailed như DoneInputFor, thêm: khi mã đã đổi kể từ lần kiểm chứng cuối, có ảnh chụp lúc kiểm
@@ -1234,8 +1274,14 @@ func (e *Env) ApproveWith(ref string, in ApproveInput) (*task.Task, Approval, er
 		// Tính lại từ diff hiện tại (task chưa qua Runner/checkScope thì PendingPaths rỗng).
 		pending := append([]string{}, t.State.PendingPaths...)
 		pending = appendUnique(pending, explicit...)
-		if cur, derr := e.UnapprovedChanges(context.Background(), t); derr == nil {
+		cur, derr := e.UnapprovedChanges(context.Background(), t)
+		if derr == nil {
 			pending = appendUnique(pending, cur...)
+		} else if len(pending) == 0 && a.VerifyCommand == "" && a.PerfCommand == "" && a.SetupCommand == "" && !task.Terminal(t.State.Status) {
+			// Không tính được tệp chờ duyệt và không có gì khác để duyệt: báo lỗi thay vì "không có gì chờ duyệt" (người tưởng đã
+			// duyệt xong rồi bị chặn lại y hệt). Có tệp cụ thể thì duyệt bằng --path.
+			return fmt.Errorf("không xác định được thay đổi chờ duyệt của tác vụ %s: %w; duyệt từng tệp bằng `bint task approve %s --path <tệp>`",
+				t.State.ID, derr, t.State.ID)
 		}
 		if len(pending) > 0 {
 			prev := []string{}

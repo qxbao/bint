@@ -68,6 +68,27 @@ func TestLintPlanningMissingAndEmpty(t *testing.T) {
 	}
 }
 
+// Planner dừng hỏi trước khi viết plan.md/tasks.md: lỗi duy nhất là hai tệp đó chưa có, kèm câu hỏi mở → AwaitingAnswers (đợt callbot A1).
+// requirement.md hỏng, hay không có câu hỏi mở, thì vẫn là artifact lỗi.
+func TestAwaitingAnswersOnlyPlanDocsMissing(t *testing.T) {
+	reqOnly := map[string]string{"requirement": goodReq + "- [ ] Q-1: dùng bảng nào?\n"}
+	r := LintPlanningText(goodTicket(), reqOnly, true)
+	if !r.Blocking() || !r.OnlyPlanDocsMissing() || !r.AwaitingAnswers() {
+		t.Fatalf("chỉ thiếu plan/tasks + câu hỏi mở: %s %v", codes(r.Errors), r.OpenQuestions)
+	}
+	noQ := map[string]string{"requirement": goodReq}
+	if r := LintPlanningText(goodTicket(), noQ, true); !r.OnlyPlanDocsMissing() || r.AwaitingAnswers() {
+		t.Fatalf("không có câu hỏi mở thì không phải chờ câu trả lời: %s", codes(r.Errors))
+	}
+	broken := map[string]string{"requirement": "# Yêu cầu\n## Câu hỏi mở\n- [ ] Q-1: dùng bảng nào?\n"}
+	if r := LintPlanningText(goodTicket(), broken, true); r.OnlyPlanDocsMissing() || r.AwaitingAnswers() {
+		t.Fatalf("requirement.md lỗi cấu trúc vẫn là artifact lỗi: %s", codes(r.Errors))
+	}
+	if r := LintPlanningText(goodTicket(), goodDocs(), true); r.OnlyPlanDocsMissing() {
+		t.Fatal("không có lỗi thì không phải thiếu plan/tasks")
+	}
+}
+
 func TestLintPlanningDuplicateIDs(t *testing.T) {
 	d := goodDocs()
 	d["requirement"] = strings.Replace(goodReq, "- [ ] AC-1: app.txt chứa v2\n", "- [ ] AC-1: app.txt chứa v2\n- [ ] AC-1: app.txt chứa v2\n", 1)
