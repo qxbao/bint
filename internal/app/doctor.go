@@ -323,6 +323,7 @@ func flowChecks(r *DoctorReport, root string, cfg config.Config) {
 		known[d.Name] = true
 		for _, s := range d.Steps {
 			known[s.ID] = true
+			usedRoles[s.EffectiveRole()] = true // role "goal" của b-goal nằm trong Extra như role tuỳ biến
 		}
 	}
 	for _, f := range files {

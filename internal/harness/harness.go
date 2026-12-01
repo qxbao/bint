@@ -308,10 +308,10 @@ func StepRole(step string) string {
 }
 
 // Roles là danh sách role ghi đè được.
-var Roles = []string{"planner", "implementer", "reviewer"}
+var Roles = []string{"planner", "goal", "implementer", "reviewer"}
 
-// ParseRoleOverrides đọc các ghi đè dạng "role=harness" (role: planner | implementer |
-// reviewer, hoặc tên bước b-req | b-feat | b-review).
+// ParseRoleOverrides đọc các ghi đè dạng "role=harness" (role: planner | goal | implementer |
+// reviewer, hoặc tên bước b-req | b-goal | b-feat | b-review).
 func ParseRoleOverrides(specs []string) (map[string]string, error) {
 	out := map[string]string{}
 	for _, s := range specs {

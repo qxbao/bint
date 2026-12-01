@@ -656,7 +656,7 @@ func roleBases(fd flow.Def) map[string]string {
 	out := make(map[string]string, len(fd.Steps))
 	for _, s := range fd.Steps {
 		if _, ok := out[s.EffectiveRole()]; !ok {
-			out[s.EffectiveRole()] = flow.DefaultRole(s.Kind)
+			out[s.EffectiveRole()] = flow.BaseRole(s.Kind)
 		}
 	}
 	return out

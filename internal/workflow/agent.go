@@ -21,7 +21,7 @@ func DefaultAgents(cfg config.Config, command, model string) AgentFactory {
 func HarnessAgents(cfg config.Config, command, model string, sel adapters.Selection) AgentFactory {
 	models := map[string]string{}
 	if model != "" {
-		for _, role := range []string{"planner", "implementer", "reviewer"} {
+		for _, role := range []string{"planner", "goal", "implementer", "reviewer"} {
 			models[role] = model
 		}
 	}

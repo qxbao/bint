@@ -25,14 +25,14 @@ type StepSpec struct {
 	Kind  flow.Kind
 	Skill string
 	// Role là role của bước (role tuỳ biến của flow, hoặc role gốc theo kind); Base là role gốc theo kind
-	// (flow.DefaultRole): role chưa cấu hình rơi về Base.
+	// (flow.BaseRole): role chưa cấu hình rơi về Base.
 	Role, Base string
 	ReadOnly   bool
 }
 
 // specOf dựng StepSpec từ một bước của flow.
 func specOf(s flow.Step) StepSpec {
-	return StepSpec{ID: s.ID, Kind: s.Kind, Skill: s.Skill, Role: s.EffectiveRole(), Base: flow.DefaultRole(s.Kind),
+	return StepSpec{ID: s.ID, Kind: s.Kind, Skill: s.Skill, Role: s.EffectiveRole(), Base: flow.BaseRole(s.Kind),
 		ReadOnly: readOnlyKind(s.Kind)}
 }
 

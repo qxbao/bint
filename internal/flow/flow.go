@@ -45,17 +45,29 @@ func (k Kind) rank() int {
 	return -1
 }
 
-// DefaultRole là role mặc định của bước theo kind (role nhận harness/model/quyền MCP từ cấu hình).
+// DefaultRole là role mặc định của bước theo kind (role nhận harness/model/quyền MCP từ cấu hình). Bước goal có role riêng
+// "goal" (roles.goal, harnesses.<h>.models.goal); chưa đặt thì rơi về BaseRole(KindGoal) = planner.
 func DefaultRole(k Kind) string {
 	switch k {
-	case KindPlan, KindGoal:
+	case KindPlan:
 		return "planner"
+	case KindGoal:
+		return "goal"
 	case KindImplement:
 		return "implementer"
 	case KindReview:
 		return "reviewer"
 	}
 	return ""
+}
+
+// BaseRole là role gốc của kind: role của bước chưa được cấu hình (harness, model, quyền MCP) rơi về role này.
+// Khác DefaultRole ở kind goal: role riêng "goal" rơi về planner.
+func BaseRole(k Kind) string {
+	if k == KindGoal {
+		return "planner"
+	}
+	return DefaultRole(k)
 }
 
 // Step là một bước của flow.
