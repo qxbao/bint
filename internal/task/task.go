@@ -549,7 +549,11 @@ type State struct {
 	// PerfBaselineTried: đã thử đo mốc hiệu năng một lần (kể cả khi lệnh hỏng); không đo lại để mốc không rơi vào cây đã sửa.
 	PerfBaselineTried bool `json:"perf_baseline_tried,omitempty"`
 	// PendingPaths là tệp đã sửa chạm đường dẫn bảo vệ/deny đang chờ người duyệt.
-	PendingPaths []string      `json:"pending_paths,omitempty"`
+	PendingPaths []string `json:"pending_paths,omitempty"`
+	// BlockedPaths: các tệp bảo vệ/deny chưa duyệt mà lần land/done bị chặn gần nhất đã nêu. Chỉ để `bint task approve <id>`
+	// (không cờ) duyệt đúng danh sách người vừa thấy kể cả khi diff tính lại khác; KHÔNG phải điều chặn (cổng tính từ diff),
+	// nên tệp đã hoàn tác không còn chặn land/done.
+	BlockedPaths []string      `json:"blocked_paths,omitempty"`
 	Errors       []ErrorRecord `json:"errors,omitempty"`
 	Runs         []string      `json:"runs,omitempty"`
 	Runner       *Runner       `json:"runner,omitempty"`

@@ -56,15 +56,16 @@ func TestLandForceKeepsHardBlockers(t *testing.T) {
 			t.Fatalf("--force không được bỏ qua lệnh chưa xác nhận: %v", err)
 		}
 	})
-	// Đợt callbot A6: tệp bảo vệ vừa chặn land được ghi vào PendingPaths để `bint task approve <id>` (không cờ) duyệt
-	// đúng danh sách người vừa thấy, kể cả khi lúc duyệt diff tính lại khác.
-	t.Run("đường dẫn bảo vệ ghi PendingPaths", func(t *testing.T) {
+	// Đợt callbot A6: tệp bảo vệ vừa chặn land được nhớ ở BlockedPaths để `bint task approve <id>` (không cờ) duyệt đúng
+	// danh sách người vừa thấy, kể cả khi lúc duyệt diff tính lại khác. BlockedPaths không phải điều chặn: hoàn tác tệp thì
+	// land qua (không kẹt như khi ghi vào PendingPaths).
+	t.Run("đường dẫn bảo vệ ghi BlockedPaths", func(t *testing.T) {
 		h, r, id := setup(t)
 		root, err := r.Env.RootFor(loadTask(t, h, id))
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := filepath.Join(root, "migrations", "001.sql")
+		p := filepath.Join(root, "migrations", "002.sql") // tệp mới: xoá đi là hoàn tác trọn vẹn
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -72,11 +73,33 @@ func TestLandForceKeepsHardBlockers(t *testing.T) {
 			t.Fatal(err)
 		}
 		var nd *NotDoneError
-		if _, err := r.Land(ctx, id, LandOptions{}); !errors.As(err, &nd) || !strings.Contains(err.Error(), "migrations/001.sql") {
-			t.Fatalf("land phải bị chặn vì migrations/001.sql: %v", err)
+		if _, err := r.Land(ctx, id, LandOptions{}); !errors.As(err, &nd) || !strings.Contains(err.Error(), "migrations/002.sql") {
+			t.Fatalf("land phải bị chặn vì migrations/002.sql: %v", err)
 		}
-		if pp := loadTask(t, h, id).State.PendingPaths; !slices.Contains(pp, "migrations/001.sql") {
-			t.Fatalf("land bị chặn phải ghi PendingPaths: %v", pp)
+		if st := loadTask(t, h, id).State; len(st.PendingPaths) != 0 || !slices.Contains(st.BlockedPaths, "migrations/002.sql") {
+			t.Fatalf("land bị chặn: PendingPaths=%v BlockedPaths=%v", st.PendingPaths, st.BlockedPaths)
+		}
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Land(ctx, id, LandOptions{}); err != nil {
+			t.Fatalf("hoàn tác tệp bảo vệ rồi land phải qua: %v", err)
+		}
+	})
+	t.Run("approve không cờ duyệt BlockedPaths", func(t *testing.T) {
+		_, r, id := setup(t)
+		if _, err := r.Tasks.Update(id, time.Now(), func(tk *task.Task) error {
+			tk.State.BlockedPaths = []string{"migrations/009.sql"} // diff hiện tại không còn tệp này (vd. worktree đã đổi)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		human := *r.Env
+		human.Human = true
+		got, a, err := human.Approve(id)
+		if err != nil || !slices.Contains(a.Paths, "migrations/009.sql") || len(got.State.BlockedPaths) != 0 ||
+			!slices.Contains(ApprovedPaths(got), "migrations/009.sql") {
+			t.Fatalf("approve không cờ phải duyệt BlockedPaths: %+v %+v %v", a, got.State, err)
 		}
 	})
 }

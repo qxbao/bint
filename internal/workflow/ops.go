@@ -1273,6 +1273,7 @@ func (e *Env) ApproveWith(ref string, in ApproveInput) (*task.Task, Approval, er
 		}
 		// Tính lại từ diff hiện tại (task chưa qua Runner/checkScope thì PendingPaths rỗng).
 		pending := append([]string{}, t.State.PendingPaths...)
+		pending = appendUnique(pending, t.State.BlockedPaths...) // danh sách lần land/done bị chặn gần nhất đã nêu (recordPending)
 		pending = appendUnique(pending, explicit...)
 		cur, derr := e.UnapprovedChanges(context.Background(), t)
 		if derr == nil {
@@ -1290,7 +1291,7 @@ func (e *Env) ApproveWith(ref string, in ApproveInput) (*task.Task, Approval, er
 			}
 			t.State.ProtectedApproval = &task.Approval{Paths: appendUnique(prev, pending...), By: e.actor(), At: e.at()}
 			a.Paths = pending
-			t.State.PendingPaths = nil
+			t.State.PendingPaths, t.State.BlockedPaths = nil, nil
 		}
 		if len(explicit) > 0 && task.Paused(t.State.Status) && t.State.ResumeFrom != task.StatusPlanned {
 			// Hook deny trước khi sửa nên không có diff và b-feat chưa thực hiện

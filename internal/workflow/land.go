@@ -103,29 +103,29 @@ func (e *Env) doneBlockersFor(ctx context.Context, t *task.Task, in task.DoneInp
 	return append(ev, hard...)
 }
 
-// recordPending ghi các tệp chưa duyệt vừa chặn land/done vào PendingPaths: `bint task approve <id>` (không cờ) duyệt đúng
-// danh sách người vừa thấy trong thông báo chặn, kể cả khi lúc duyệt diff tính lại khác (cây gốc đổi, worktree đã gỡ). Lỗi
-// ghi chỉ làm mất phần ghi nhớ này (approve vẫn tính lại từ diff). Phiếu chỉ lập kế hoạch (planOnlyTask) không ghi:
-// PendingPaths làm phiếu mất tư cách đó, cổng done/land đổi sang cổng của phiếu có bước ghi (đòi kiểm chứng, không
-// đóng được bằng ClosePlan); approve không cờ vẫn tính lại danh sách này từ diff của worktree.
+// recordPending ghi các tệp chưa duyệt vừa chặn land/done vào BlockedPaths (thay danh sách lần chặn trước): `bint task approve
+// <id>` (không cờ) duyệt đúng danh sách người vừa thấy trong thông báo chặn, kể cả khi lúc duyệt diff tính lại khác (cây gốc
+// đổi, worktree đã gỡ). Không ghi vào PendingPaths: đó là điều chặn (task.DoneBlockersTyped) và làm phiếu chỉ lập kế hoạch
+// mất cổng nhẹ, nên tệp người đã hoàn tác sẽ chặn mãi. Lỗi ghi chỉ làm mất phần ghi nhớ này (approve vẫn tính lại từ diff).
 func (e *Env) recordPending(id string, pend []string) {
 	if len(pend) == 0 {
 		return
 	}
 	_, _ = e.Tasks.Update(id, e.now(), func(t *task.Task) error {
-		if task.Terminal(t.State.Status) || e.planOnlyTask(t) {
+		if task.Terminal(t.State.Status) {
 			return errNoChange
 		}
 		approved := ApprovedPaths(t)
-		before := len(t.State.PendingPaths)
+		var list []string
 		for _, p := range pend {
 			if !slices.Contains(approved, p) {
-				t.State.PendingPaths = appendUnique(t.State.PendingPaths, p)
+				list = appendUnique(list, p)
 			}
 		}
-		if len(t.State.PendingPaths) == before {
+		if slices.Equal(list, t.State.BlockedPaths) {
 			return errNoChange
 		}
+		t.State.BlockedPaths = list
 		return nil
 	})
 }
