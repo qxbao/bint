@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"bint/internal/dynrec"
 	"bint/internal/gitrepo"
 	"bint/internal/state"
 	"bint/internal/task"
@@ -18,6 +20,8 @@ type DoctorFixOptions struct {
 	Kind   DoctorFixKind
 	Path   string
 	TaskID string
+	// AllowDirty chỉ dùng với FixDynamicRecord: ghi bản ghi cả khi cây làm việc khác HEAD (bint test record --allow-dirty).
+	AllowDirty bool
 }
 
 // DoctorFixResult liệt kê các việc đã làm.
@@ -33,7 +37,7 @@ func (o DoctorFixOptions) Validate() error {
 		if strings.TrimSpace(o.Path) == "" {
 			return fmt.Errorf("sửa worktree mồ côi: thiếu đường dẫn")
 		}
-	case FixSpool:
+	case FixSpool, FixDynamicRecord:
 	default:
 		return fmt.Errorf("loại sửa %q không chạy qua dịch vụ này (dùng luồng xem trước tương ứng)", o.Kind)
 	}
@@ -47,6 +51,9 @@ func DescribeDoctorFix(ctx context.Context, dir string, o DoctorFixOptions) ([]s
 	}
 	if o.Kind == FixSpool {
 		return []string{"nạp các tệp spool vào cơ sở dữ liệu (events ingest)"}, nil
+	}
+	if o.Kind == FixDynamicRecord {
+		return []string{"ghi lại bản ghi dynamic của bgraph cho hệ sinh thái cũ hoặc thiếu (bint test record --if-stale): chạy test từng đơn vị nên có thể lâu, chỉ khi cây làm việc sạch"}, nil
 	}
 	ws, err := OpenWorkspace(ctx, dir, true)
 	if err != nil {
@@ -85,6 +92,17 @@ func FixDoctor(ctx context.Context, dir string, o DoctorFixOptions) (DoctorFixRe
 			return res, err
 		}
 		res.Actions = append(res.Actions, fmt.Sprintf("đã nạp spool (%d sự kiện mới)", ir.Events))
+		return res, nil
+	}
+	if o.Kind == FixDynamicRecord {
+		rr, err := TestRecord(ctx, dir, TestRecordOptions{IfStale: true, AllowDirty: o.AllowDirty})
+		if errors.Is(err, dynrec.ErrDirty) {
+			return res, fmt.Errorf("không ghi được bản ghi dynamic: %w; commit hoặc stash rồi sửa lại, hoặc tích ô ghi cả khi cây đang sửa (TUI) / chạy `bint test record --allow-dirty`", err)
+		}
+		if err != nil {
+			return res, err
+		}
+		res.Actions = append(res.Actions, strings.TrimSpace(strings.ReplaceAll(FormatRecordSummary(rr), "\n", "; ")))
 		return res, nil
 	}
 	ws, err := OpenWorkspace(ctx, dir, true)

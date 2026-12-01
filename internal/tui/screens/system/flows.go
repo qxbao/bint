@@ -550,7 +550,7 @@ func (m *Model) cmdDoctorFix() tea.Cmd {
 		return m.cmdSyncPlan(app.SyncDefaults(config.Default()))
 	}
 	o := app.DoctorFixOptions{Kind: fix.Kind, Path: fix.Path, TaskID: fix.TaskID}
-	var body []string
+	var body, checks []string
 	danger := false
 	switch fix.Kind {
 	case app.FixWorktree:
@@ -562,11 +562,19 @@ func (m *Model) cmdDoctorFix() tea.Cmd {
 		body = append(body, "", m.th.S(theme.Muted, m.t("sy.doc.fix.worktree.note")))
 	case app.FixSpool:
 		body = wrapText(m.t("sy.doc.fix.spool"), 72)
+	case app.FixDynamicRecord:
+		body = wrapText(m.t("sy.doc.fix.dynamic"), 72)
+		// Ghi cả khi cây đang sửa là lựa chọn rõ ràng của người dùng (ô chọn, mặc định tắt), như cờ --allow-dirty của bint test record.
+		checks = []string{m.t("sy.doc.fix.dynamic.dirty")}
 	default:
 		return nil
 	}
-	m.dlg = &dialog{c: confirm.Model{Title: m.t("sy.doc.fix.title"), Body: body, Danger: danger, YesLabel: m.t("sy.doc.fix.yes"), NoLabel: m.t("sy.cancel")},
-		onYes: func(string) tea.Cmd { return m.request("system.doctor_fix", o) }}
+	dlg := &dialog{c: confirm.Model{Title: m.t("sy.doc.fix.title"), Body: body, Danger: danger, YesLabel: m.t("sy.doc.fix.yes"), NoLabel: m.t("sy.cancel"), Checks: checks}}
+	dlg.onYes = func(string) tea.Cmd {
+		o.AllowDirty = o.Kind == app.FixDynamicRecord && dlg.c.Checked(0)
+		return m.request("system.doctor_fix", o)
+	}
+	m.dlg = dlg
 	return nil
 }
 

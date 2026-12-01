@@ -15,6 +15,7 @@ import (
 
 	"bint/internal/config"
 	"bint/internal/detect"
+	"bint/internal/dynrec"
 	"bint/internal/flow"
 	"bint/internal/fsafe"
 	"bint/internal/gitrepo"
@@ -61,6 +62,7 @@ const (
 	FixSpool          DoctorFixKind = "spool"           // nạp spool vào cơ sở dữ liệu (FixDoctor)
 	FixConfigTemplate DoctorFixKind = "config_template" // nâng mẫu cấu hình (luồng xem trước init --update)
 	FixSync           DoctorFixKind = "sync"            // xuất bản lại skill/subagent (luồng xem trước sync)
+	FixDynamicRecord  DoctorFixKind = "dynamic_record"  // ghi lại bản ghi dynamic của bgraph cũ/thiếu (FixDoctor, bint test record --if-stale)
 )
 
 // DoctorFix mô tả việc sửa. Path và TaskID chỉ có với FixWorktree.
@@ -303,6 +305,7 @@ func Doctor(ctx context.Context, dir string) *DoctorReport {
 			r.add("tham số runner", LevelInfo, "lệnh chọn lọc của bgraph không mang tùy chọn của %q; test cần cờ riêng (timeout, chạy tuần tự, cấu hình…) thì đặt workflow.verify.runner_args", tc)
 		}
 	}
+	dynamicChecks(ctx, r, repo.Toplevel, paths, cfg)
 	setupChecks(r, repo.Toplevel, paths, cfg)
 	flowChecks(r, filepath.Dir(filepath.Dir(src.Project)), cfg)
 	knowledgeChecks(r, filepath.Dir(filepath.Dir(src.Project)), cfg)
@@ -582,3 +585,35 @@ func gitAtLeast(v string, major, minor int) bool {
 // HookErrorLog là tệp (trong thư mục trạng thái) ghi lỗi của hook; hook không
 // bao giờ làm gián đoạn agent nên lỗi chỉ được ghi lại ở đây.
 const HookErrorLog = "hook-errors.log"
+
+// dynamicStatusTimeout chặn lần mở chỉ mục bgraph của dynamicChecks: doctor chạy ở nền của TUI nên không được treo lâu.
+const dynamicStatusTimeout = 20 * time.Second
+
+// dynamicChecks cảnh báo bản ghi lớp dynamic của bgraph cũ hoặc thiếu. workflow.verify.dynamic có thể bật mà bản ghi không dùng được thì lớp này không thu
+// hẹp gì (kiểm hẹp và cổng mục tiêu chạy cả gói) và không có tín hiệu nào khác báo điều đó. Chỉ xét khi đã có lệnh kiểm thử xác nhận (khi đó Bint mới
+// chọn test bằng bgraph) và dynamic khác off; lỗi hạ tầng (không mở được chỉ mục) bỏ qua lặng lẽ, doctor không nên đỏ vì phần phụ này.
+func dynamicChecks(ctx context.Context, r *DoctorReport, root string, paths state.Paths, cfg config.Config) {
+	mode := cfg.Workflow.Verify.Dynamic
+	if mode == "off" || cfg.Eval.TestCommand == nil || !paths.Initialized() {
+		return
+	}
+	stateDir := workflow.BgraphDir(filepath.Join(paths.Runtime, "tasks"))
+	cctx, cancel := context.WithTimeout(ctx, dynamicStatusTimeout)
+	defer cancel()
+	sts, err := dynrec.Status(cctx, root, stateDir, nil)
+	if err != nil && len(sts) == 0 {
+		return
+	}
+	for _, st := range dynrec.Relevant(mode, sts) {
+		name := "dynamic " + st.Eco
+		if !st.Stale && st.Records > 0 && st.EnvError == "" {
+			r.add(name, LevelOK, "%s", st.Describe())
+			continue
+		}
+		detail := st.Describe() + ": kiểm hẹp và cổng mục tiêu chạy cả gói thay vì thu hẹp theo hàm test; làm mới: bint test record (thêm --allow-dirty nếu cây đang sửa)"
+		if at, res := dynrec.NextRefresh(stateDir); !at.IsZero() {
+			detail += fmt.Sprintf("; lượt tự làm mới nền (chỉ khi cây sạch) kế tiếp không trước %s (lượt trước: %s)", at.Local().Format("15:04 02/01"), res)
+		}
+		r.addFix(DoctorFix{Kind: FixDynamicRecord}, name, LevelWarn, "%s", detail)
+	}
+}

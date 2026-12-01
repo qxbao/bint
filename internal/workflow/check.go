@@ -185,6 +185,11 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 	}
 	res.Background = lastBackground(t)
 	res.Note = bgRedNote(t)
+	if run {
+		if dn := dynamicNote(ctx, e.Cfg.Workflow.Verify.Dynamic, root, e.Tasks.Dir, sel); dn != "" {
+			res.Note = strings.TrimSpace(res.Note + "\n" + dn)
+		}
+	}
 	return t, res, nil
 }
 

@@ -56,14 +56,22 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 	// Riêng khi bgraph thu hẹp được thành `go test` (goalCommand, mang cờ build của verify.command) thì dùng lệnh đó: `go test` biên dịch tệp test
 	// nên lỗi kiểu/cú pháp vẫn lộ ra, và luồng gọn không phải chạy cả bộ. Cùng lệnh, cùng cây thì cổng mốc dùng lại kết quả (rs.goalPre).
 	cmd := strings.TrimSpace(t.Ticket.Verify.Command)
-	if ran, narrow := r.goalCommand(t, root); narrow != nil && len(narrow.Commands) > 0 &&
+	ran, narrow := r.goalCommand(t, root)
+	if narrow != nil && len(narrow.Commands) > 0 &&
 		!slices.ContainsFunc(narrow.Commands, func(c affected.Command) bool { return c.Runner != "go" }) {
 		cmd = ran
+	} else {
+		narrow = nil
 	}
 	log := t.LogPath(fmt.Sprintf("probe-check-%d.log", t.State.GoalProbeFixes+1))
 	res, ok := r.runGateShell(ctx, rs, root, cmd, log, "probe-check")
 	if !ok {
 		return false, false
+	}
+	if narrow != nil {
+		if dn := dynamicNote(ctx, r.Cfg.Workflow.Verify.Dynamic, root, r.Tasks.Dir, *narrow); dn != "" {
+			rs.res.Notes = append(rs.res.Notes, "kiểm tra mục tiêu: "+dn)
+		}
 	}
 	rs.goalPre = &task.Verification{At: r.at(), Command: cmd, Confirmed: true, ExitCode: res.ExitCode, Passed: res.OK(), TimedOut: res.TimedOut, Log: log,
 		Worktree: task.WorktreeFingerprint(ctx, root), By: r.actor(), RunID: r.RunID}

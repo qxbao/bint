@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/qxbao/bgraph"
@@ -235,4 +236,78 @@ func Finish(stateDir string, res Result, err error) {
 		m.Result = "fresh"
 	}
 	writeMarker(stateDir, m)
+}
+
+// Relevant giữ các hệ sinh thái mà lớp dynamic đang được dùng (hoặc cần được dùng) theo workflow.verify.dynamic: off không giữ gì; on giữ mọi hệ có đơn
+// vị test; auto (theo bgraph.toml, Bint không đọc được ở đây) chỉ giữ hệ đã có bản ghi, vì chưa từng ghi thì không biết người dùng có bật nó không.
+func Relevant(mode string, sts []EcoStatus) []EcoStatus {
+	var out []EcoStatus
+	for _, st := range sts {
+		switch mode {
+		case "off":
+		case "on":
+			if st.TestUnits > 0 || st.Records > 0 {
+				out = append(out, st)
+			}
+		default:
+			if st.Records > 0 {
+				out = append(out, st)
+			}
+		}
+	}
+	return out
+}
+
+// NextRefresh trả thời điểm sớm nhất lượt làm mới nền tự thử lại và kết cục lượt trước ("ok", "fresh", "dirty", "error: …"); zero khi chưa có lượt nào.
+func NextRefresh(stateDir string) (time.Time, string) {
+	m := readMarker(stateDir)
+	return m.RetryAfter, m.Result
+}
+
+// Describe là mô tả một dòng của trạng thái: cũ/thiếu/dùng được, kèm số bản ghi dùng được ở HEAD.
+func (st EcoStatus) Describe() string {
+	switch {
+	case st.EnvError != "":
+		return fmt.Sprintf("không tính được môi trường nên không biết bản ghi dùng được hay không (%s)", st.EnvError)
+	case st.Records == 0:
+		return fmt.Sprintf("chưa có bản ghi cho %d đơn vị test", st.TestUnits)
+	case st.Stale:
+		return fmt.Sprintf("bản ghi cũ: %d/%d đơn vị đã ghi dùng được ở HEAD (cần từ một nửa)", st.Usable, st.Units)
+	}
+	return fmt.Sprintf("bản ghi dùng được: %d/%d đơn vị đã ghi ở HEAD", st.Usable, st.Units)
+}
+
+// statusTTL là thời gian giữ kết quả Status trong bộ nhớ của StatusCached: Status mở chỉ mục bgraph (vài giây) nên không gọi lại ở mỗi lần kiểm hẹp.
+const statusTTL = 10 * time.Minute
+
+var statusCache struct {
+	sync.Mutex
+	m map[string]cachedStatus
+}
+
+type cachedStatus struct {
+	at  time.Time
+	sts []EcoStatus
+}
+
+// StatusCached như Status nhưng dùng lại kết quả trong statusTTL cho cùng (root, stateDir). Lỗi không được nhớ.
+func StatusCached(ctx context.Context, root, stateDir string, ecos []string) ([]EcoStatus, error) {
+	key := root + "\x00" + stateDir + "\x00" + strings.Join(ecos, ",")
+	statusCache.Lock()
+	if c, ok := statusCache.m[key]; ok && time.Since(c.at) < statusTTL {
+		statusCache.Unlock()
+		return c.sts, nil
+	}
+	statusCache.Unlock()
+	sts, err := Status(ctx, root, stateDir, ecos)
+	if err != nil {
+		return sts, err
+	}
+	statusCache.Lock()
+	if statusCache.m == nil {
+		statusCache.m = map[string]cachedStatus{}
+	}
+	statusCache.m[key] = cachedStatus{at: time.Now(), sts: sts}
+	statusCache.Unlock()
+	return sts, nil
 }
