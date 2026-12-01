@@ -84,6 +84,7 @@ func recordRoles(r *Runner) map[string]string {
 	orig := r.Agent
 	r.Agent = func(spec StepSpec, maxCost *float64, maxTurns *int) (eval.Agent, error) {
 		roles[spec.ID] = spec.Role
+		roles[spec.ID+"/base"] = spec.Base
 		return orig(spec, maxCost, maxTurns)
 	}
 	return roles
@@ -103,8 +104,9 @@ func TestGoalFreezeBlackBox(t *testing.T) {
 		if got := strings.Join(h.calls, ","); got != "b-req,b-goal,b-feat,b-review" {
 			t.Fatalf("bước đã chạy: %s", got)
 		}
-		if roles[StepGoal] != "planner" {
-			t.Errorf("b-goal phải theo role planner, được %q", roles[StepGoal])
+		// b-goal có role riêng "goal" (roles.goal, models.goal); chưa cấu hình thì rơi về role gốc planner.
+		if roles[StepGoal] != "goal" || roles[StepGoal+"/base"] != "planner" {
+			t.Errorf("b-goal phải theo role goal (gốc planner), được %q (gốc %q)", roles[StepGoal], roles[StepGoal+"/base"])
 		}
 		tk := loadTask(t, h, res.TaskID)
 		// Đề bài b-goal: có mục tiêu, không có plan/tasks.

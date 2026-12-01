@@ -42,7 +42,9 @@ const (
 	rSplit     = "mảnh của chuỗi nối (\"…`bint evolve evaluate <id>\" + \" --regression --yes`\"): thông điệp đầy đủ được viết lại lúc chạy, cờ nằm trong lệnh bint được đổi thành tham chiếu TUI"
 	rAgentGate = "lỗi chỉ trả cho phiên agent (cổng chỉ-dành-cho-người); TUI luôn chạy với người nên không bao giờ hiện"
 	rCLIOnly   = "chỉ có ở chế độ không tương tác của CLI; TUI luôn tương tác (xác nhận bằng hộp thoại)"
-	rSession   = "thông điệp của giao thức driver session (bint run next/complete) gửi cho phiên điều phối qua CLI/JSON: hai lệnh đó nằm trong Excluded của TUI (không phải thao tác của người) nên không có hành động để chỉ tới"
+	// rTestRecord: `bint test record` nằm trong Excluded của bảng phủ TUI (internal/tui/actions/coverage.go): không có hành động để chỉ tới.
+	rTestRecord = "lệnh bint test record không có hành động trong sổ TUI (Excluded của bảng phủ: công cụ dòng lệnh, chạy cỡ cả bộ test); gợi ý giữ tên lệnh CLI"
+	rSession    = "thông điệp của giao thức driver session (bint run next/complete) gửi cho phiên điều phối qua CLI/JSON: hai lệnh đó nằm trong Excluded của TUI (không phải thao tác của người) nên không có hành động để chỉ tới"
 )
 
 var baseExclusions = []exclusion{
@@ -57,6 +59,10 @@ var baseExclusions = []exclusion{
 	{"app/iso_sync.go", "bint iso sync", "lệnh của máy (profile tài khoản ngoài repo) chưa có màn TUI: gợi ý trust lại hook dự án sau khi trust ở máy thật giữ tên lệnh CLI"},
 	{"app/iso_import.go", "bint iso import", "lệnh của máy (profile tài khoản ngoài repo) chưa có màn TUI: tên lệnh trong thông báo lỗi chặn phiên agent giữ tên lệnh CLI"},
 	{"app/doctor_iso.go", "bint iso gc", "lệnh của máy (profile tài khoản ngoài repo) chưa có màn TUI: gợi ý dọn trong dòng iso của doctor giữ tên lệnh CLI"},
+	{"app/doctor.go", "làm mới: bint test record (thêm --allow-dirty", rTestRecord + ": gợi ý làm mới trong dòng dynamic của doctor"},
+	{"app/doctor_fix.go", "(bint test record --if-stale)", rTestRecord + ": mô tả kế hoạch của doctor fix dynamic-record (TUI chạy cùng việc đó bằng nút sửa của thẻ Doctor)"},
+	{"app/doctor_fix.go", "`bint test record --allow-dirty`", rTestRecord + ": lỗi cây bẩn của doctor fix; câu đã nêu lối của TUI (ô ghi cả khi cây đang sửa) trước lệnh CLI"},
+	{"workflow/dynnote.go", "Làm mới bản ghi: `bint test record`", rTestRecord + ": ghi chú lượt chạy khi lớp dynamic không thu hẹp được (bint doctor trong cùng câu vẫn có thẻ Doctor)"},
 	{"app/doctor.go", "chưa xác minh cite_knowledge", "hướng dẫn sửa cấu hình Codex bằng tay; lệnh init --mcp được viết lại, phần còn lại là tên khoá cấu hình"},
 	{"workflow/run.go", "Bạn đang chạy dưới", rAgent},
 	{"workflow/bprime_goal.go", " --step b-feat --question", rAgent + " (đề bài b-feat B′: lối thoát khi thước đo có vẻ sai)"},

@@ -3,10 +3,12 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 
 	"bint/internal/config"
 	"bint/internal/eval"
+	"bint/internal/flow"
 	"bint/internal/task"
 	"bint/internal/workflow"
 )
@@ -27,6 +29,68 @@ func TestAgentChoicesResumeKeepsSavedHarnessAndModel(t *testing.T) {
 	for role, choice := range got {
 		if choice.Harness != "codex" || choice.Model != "gpt-saved" {
 			t.Errorf("%s changed on resume: %+v", role, choice)
+		}
+	}
+}
+
+// Role goal (b-goal) tách khỏi planner sau khi phiếu đã chụp lựa chọn: resume theo lựa chọn đã chụp của planner,
+// trừ khi cấu hình harness riêng cho goal (roles.goal) hoặc model riêng (models.goal) trên harness đó.
+func TestAgentChoicesGoalInheritsSavedPlanner(t *testing.T) {
+	prior := map[string]task.AgentChoice{"planner": {Harness: "codex", Model: "gpt-saved"}}
+	base := config.Default()
+	base.Harnesses.Enabled = append(base.Harnesses.Enabled, "codex")
+
+	got, err := agentChoices(base, prior, "", nil, "", "b-do")
+	if err != nil || got["goal"] != (task.AgentChoice{Harness: "codex", Model: "gpt-saved"}) {
+		t.Fatalf("goal phải theo planner đã chụp: %+v %v", got["goal"], err)
+	}
+
+	withModel := base
+	withModel.Harnesses.Codex.Models.Extra = map[string]string{"goal": "gpt-goal"}
+	if got, err := agentChoices(withModel, prior, "", nil, "", "b-do"); err != nil || got["goal"] != (task.AgentChoice{Harness: "codex", Model: "gpt-goal"}) {
+		t.Fatalf("models.goal phải thắng model của planner: %+v %v", got["goal"], err)
+	}
+
+	withRole := base
+	withRole.Roles.Extra = map[string]string{"goal": "claude"}
+	if got, err := agentChoices(withRole, prior, "", nil, "", "b-do"); err != nil || got["goal"].Harness != "claude" {
+		t.Fatalf("roles.goal phải thắng lựa chọn đã chụp của planner: %+v %v", got["goal"], err)
+	}
+}
+
+// Role goal chỉ được tính khi b-goal còn chạy được: phiếu đã lập kế hoạch mà requirement.md có mục kiểm tra mục tiêu
+// (và có lệnh kiểm chứng) thì có; thiếu mục, thiếu lệnh, đã đóng băng hay đường nhanh thì không.
+func TestRolesForRunGoalOnlyWhenGoalCanRun(t *testing.T) {
+	fd, _ := flow.GetBuiltin(workflow.StepDo)
+	mk := func(req string, edit func(*task.Task)) *task.Task {
+		tk := &task.Task{Dir: t.TempDir(), State: task.State{Status: task.StatusPlanned, Workflow: workflow.StepDo}}
+		tk.Ticket.Verify.Command = "go test ./..."
+		if err := os.WriteFile(tk.ArtifactPath("requirement"), []byte(req), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if edit != nil {
+			edit(tk)
+		}
+		return tk
+	}
+	withGoal := "# Yêu cầu\n\n## Kiểm tra mục tiêu\n\nChạy go test ./... thấy v2.\n"
+	for _, c := range []struct {
+		name string
+		tk   *task.Task
+		want bool
+	}{
+		{"có mục kiểm tra", mk(withGoal, nil), true},
+		{"thiếu mục kiểm tra", mk("# Yêu cầu\n", nil), false},
+		{"thiếu lệnh kiểm chứng", mk(withGoal, func(tk *task.Task) { tk.Ticket.Verify.Command = "" }), false},
+		{"đã đóng băng", mk(withGoal, func(tk *task.Task) { tk.State.GoalTest = &task.GoalTest{} }), false},
+		{"đường nhanh", mk(withGoal, func(tk *task.Task) { tk.State.Classification = &task.Classification{Fast: true} }), false},
+		{"B′ không cần mục", mk("# Yêu cầu\n", func(tk *task.Task) {
+			tk.State.Classification = &task.Classification{Variant: task.VariantBPrime}
+		}), true},
+		{"bước plan sẽ chạy", mk("", func(tk *task.Task) { tk.State.Status = task.StatusCreated; tk.Ticket.Verify.Command = "" }), true},
+	} {
+		if got := rolesForRun(fd, c.tk, false)["goal"]; got != c.want {
+			t.Errorf("%s: goal active = %v, muốn %v", c.name, got, c.want)
 		}
 	}
 }

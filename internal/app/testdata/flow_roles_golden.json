@@ -8,11 +8,13 @@
   },
   "roles_for_run": {
     "b-do/blocked/resume=/plan=nil/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/blocked/resume=/plan=nil/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -24,11 +26,13 @@
       "implementer"
     ],
     "b-do/blocked/resume=/plan=plan/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/blocked/resume=/plan=plan/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -75,11 +79,13 @@
       "implementer"
     ],
     "b-do/created/resume=/plan=nil/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/created/resume=/plan=nil/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -91,20 +97,24 @@
       "implementer"
     ],
     "b-do/created/resume=/plan=plan/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/created/resume=/plan=plan/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
     "b-do/created/resume=in_review/plan=nil/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/created/resume=in_review/plan=nil/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -116,20 +126,24 @@
       "implementer"
     ],
     "b-do/created/resume=in_review/plan=plan/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/created/resume=in_review/plan=plan/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
     "b-do/created/resume=planned/plan=nil/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/created/resume=planned/plan=nil/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -141,20 +155,24 @@
       "implementer"
     ],
     "b-do/created/resume=planned/plan=plan/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/created/resume=planned/plan=plan/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
     "b-do/failed/resume=/plan=nil/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/failed/resume=/plan=nil/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -166,11 +184,13 @@
       "implementer"
     ],
     "b-do/failed/resume=/plan=plan/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/failed/resume=/plan=plan/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -343,11 +363,13 @@
       "implementer"
     ],
     "b-do/interrupted/resume=/plan=nil/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/interrupted/resume=/plan=nil/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -359,11 +381,13 @@
       "implementer"
     ],
     "b-do/interrupted/resume=/plan=plan/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/interrupted/resume=/plan=plan/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -410,11 +434,13 @@
       "implementer"
     ],
     "b-do/nil_task/noreview=false": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do/nil_task/noreview=true": [
+      "goal",
       "implementer",
       "planner"
     ],
@@ -1636,11 +1662,13 @@
   },
   "workflow_roles": {
     "": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
     ],
     "b-do": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"
@@ -1655,6 +1683,7 @@
       "reviewer"
     ],
     "bogus": [
+      "goal",
       "implementer",
       "planner",
       "reviewer"

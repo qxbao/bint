@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -552,6 +553,16 @@ func agentChoicesForRoles(cfg config.Config, previous map[string]task.AgentChoic
 		// Older snapshots wrote zero values for roles not selected by a single
 		// step. Only a resolved harness identifies an effective snapshot.
 		saved = saved && choice.Harness != ""
+		if !saved && base != role && cfg.Roles.For(role) == "" {
+			// Role kế thừa role gốc (goal → planner) chưa được chụp (phiếu tạo trước khi có role này, hoặc lượt trước nó
+			// chưa chạy) và không cấu hình harness riêng: theo lựa chọn đã chụp của role gốc, như lúc chưa tách role.
+			if bc := previous[base]; bc.Harness != "" {
+				choice, saved = bc, true
+				if m := cfg.Harnesses.Models(bc.Harness).For(role); m != "" {
+					choice.Model = m // models.<role> riêng trên harness đó vẫn thắng model của role gốc
+				}
+			}
+		}
 		if !active[role] {
 			if saved {
 				choices[role] = choice
@@ -593,27 +604,51 @@ func rolesForRun(fd flow.Def, t *task.Task, noReview bool) map[string]bool {
 	if pl, ok := fd.FirstOfKind(flow.KindPlan); ok {
 		planRole = pl.EffectiveRole()
 	}
-	if t != nil {
-		status := t.State.Status
-		if task.Paused(status) {
-			status = t.State.ResumeFrom
-			if status == "" {
-				status = task.StatusCreated
-			}
-		}
-		if status != task.StatusCreated {
-			delete(active, planRole)
-			return active
-		}
-		if c := t.State.Classification; c != nil && planRole != "" {
-			if pl, _ := fd.FirstOfKind(flow.KindPlan); !pl.Optional {
-				active[planRole] = true // bước plan bắt buộc luôn chạy, phân loại không bỏ được
-			} else {
-				active[planRole] = c.Plan
-			}
+	if t == nil {
+		return active
+	}
+	status := t.State.Status
+	if task.Paused(status) {
+		status = t.State.ResumeFrom
+		if status == "" {
+			status = task.StatusCreated
 		}
 	}
+	if status != task.StatusCreated {
+		delete(active, planRole)
+	} else if c := t.State.Classification; c != nil && planRole != "" {
+		if pl, _ := fd.FirstOfKind(flow.KindPlan); !pl.Optional {
+			active[planRole] = true // bước plan bắt buộc luôn chạy, phân loại không bỏ được
+		} else {
+			active[planRole] = c.Plan
+		}
+	}
+	if g, ok := fd.FirstOfKind(flow.KindGoal); ok && g.EffectiveRole() != planRole && !goalMayRun(t, planRole != "" && active[planRole]) {
+		delete(active, g.EffectiveRole())
+	}
 	return active
+}
+
+// goalMayRun: bước b-goal (role goal) còn có thể chạy ở lượt này. b-goal chỉ chạy khi phiếu có lệnh kiểm chứng, chưa đóng
+// băng/gỡ thước đo, và requirement.md có mục kiểm tra mục tiêu (workflow.goalPending) hoặc là phiếu B′ (bprimeSplit). Bước plan sẽ chạy
+// thì chưa biết requirement.md nên vẫn tính; không thì đọc requirement.md hiện có. Không tính thì harness của role goal
+// (mặc định theo planner) không chặn lượt chạy không dùng tới nó.
+func goalMayRun(t *task.Task, planRuns bool) bool {
+	st := &t.State
+	if st.GoalTest != nil || st.GoalDropped || (st.Classification != nil && st.Classification.Fast) {
+		return false
+	}
+	if planRuns {
+		return true
+	}
+	if strings.TrimSpace(t.Ticket.Verify.Command) == "" {
+		return false
+	}
+	if task.IsBPrime(t) {
+		return true // B′: thăm dò hộp đen chạy theo tiêu chí của yêu cầu, không cần mục kiểm tra trong requirement.md (bprimeSplit)
+	}
+	data, err := os.ReadFile(t.ArtifactPath("requirement"))
+	return err == nil && task.GoalCheck(string(data)) != ""
 }
 
 // configuredRoleModel là model hiệu lực của role trên harness: models.<role> → models.<role gốc> → model chung của harness.

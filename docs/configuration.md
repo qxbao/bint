@@ -57,7 +57,7 @@ Nếu đặt `state.dir` là đường dẫn tuyệt đối (thường trong `.b
 |---|---|---|
 | `roles.planner` | Lập kế hoạch (`b-req`) | `opus` / `gpt-6-astra` / `gemini-4-argon-high` |
 | `roles.implementer` | Thực thi (`b-feat`) | `sonnet` / `gpt-6-luna` / `gemini-3.8-flash-medium` |
-| `roles.goal` | Viết kiểm tra mục tiêu độc lập (`b-goal`, chỉ trong `b-do`); đặt qua khoá cùng cấp như role tuỳ biến | theo `models.goal`, không có thì theo `planner` |
+| `roles.goal` | Viết kiểm tra mục tiêu độc lập (`b-goal`, chỉ trong `b-do`); đặt qua khoá cùng cấp như role tuỳ biến. Chưa đặt thì theo `planner`, kể cả harness/model `planner` đã chụp khi resume phiếu cũ; chỉ được kiểm (harness đã bật) khi b-goal còn chạy được ở lượt đó | theo `models.goal`, không có thì theo `planner` |
 | `roles.reviewer` | Đánh giá (`b-review`) | `opus` / `gpt-6-astra` / `gemini-4-argon-high` |
 | `roles.evolver` | Soạn đề xuất tiến hoá L1/L2 | `opus` / `gpt-6-astra` / `gemini-4-argon-high` |
 | `roles.reflector` | Rút bài học từ thất bại (kế hoạch E) | `opus` (chỉ hỗ trợ `claude`) |
