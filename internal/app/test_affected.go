@@ -64,7 +64,7 @@ func TestAffected(ctx context.Context, dir string, o TestAffectedOptions) (TestA
 		tasksDir = filepath.Join(ws.Paths.Runtime, "tasks")
 	}
 	res.Selection = workflow.SelectAffected(ctx, root, commit, workflow.SelectOpts{BintConfigFull: cfg.Workflow.Verify.BintConfigFull, TasksDir: tasksDir,
-		Dynamic: cfg.Workflow.Verify.Dynamic})
+		Dynamic: cfg.Workflow.Verify.Dynamic, DynamicRecord: cfg.Workflow.Verify.DynamicRecord})
 	sel := res.Selection
 	switch sel.Scope {
 	case affected.TierNone:

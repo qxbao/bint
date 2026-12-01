@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"bint/internal/app"
+	"bint/internal/dynrec"
 )
 
 func newTestCmd(stdio IO) *cobra.Command {
@@ -15,6 +18,100 @@ func newTestCmd(stdio IO) *cobra.Command {
 		Short: "Công cụ kiểm thử theo thay đổi",
 	}
 	c.AddCommand(newTestAffectedCmd(stdio))
+	c.AddCommand(newTestRecordCmd(stdio))
+	return c
+}
+
+func newTestRecordCmd(stdio IO) *cobra.Command {
+	var (
+		ecos       []string
+		units      string
+		jobs       int
+		timeout    time.Duration
+		allowDirty bool
+		ifStale    bool
+		quiet      bool
+		stateDir   string
+		status     bool
+		asJSON     bool
+	)
+	c := &cobra.Command{
+		Use:   "record",
+		Short: "Ghi/làm mới bản ghi của lớp dynamic bgraph cho dự án",
+		Long: `Chạy từng đơn vị test trong tiến trình riêng để bgraph ghi lại các tệp mà test đã đọc (lớp dynamic, xem
+docs/dynamic-layer.md của bgraph) và lưu vào thư mục state của dự án — đúng chỗ các lần chọn test của Bint
+(bint test affected, kiểm chứng, cổng mục tiêu) đọc, với workflow.verify.dynamic = on hoặc bgraph.toml [dynamic_layer].
+Thay cho việc chạy tay 'bgraph record --out <state>/bgraph/dynamic/<eco>.jsonl'.
+
+Mặc định ghi các hệ sinh thái trong [dynamic_layer] ecosystems của bgraph.toml, không có thì mọi hệ sinh thái có đơn vị test; --eco chọn
+riêng. Tốn cỡ chạy cả bộ test, một lần mỗi đơn vị. bgraph từ chối ghi cây làm việc khác HEAD (--allow-dirty để ghi vẫn).
+
+--if-stale chỉ ghi hệ sinh thái có bản ghi thiếu hoặc cũ, không làm gì nếu mọi thứ còn dùng được. Đây là lệnh mà lượt làm mới nền chạy
+(workflow.verify.dynamic_record: auto): khi dynamic bật mà chưa có bản ghi, lần chọn test kế tiếp tách một tiến trình nền chạy lệnh này,
+tối đa vài giờ một lần, nhật ký ở <state>/bgraph/dynamic-refresh.log.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir, err := cwd()
+			if err != nil {
+				return err
+			}
+			if status {
+				var es []string
+				for _, e := range ecos {
+					es = append(es, strings.Split(e, ",")...)
+				}
+				sts, err := app.TestRecordStatus(cmd.Context(), dir, stateDir, es)
+				if err != nil {
+					return err
+				}
+				if asJSON {
+					if sts == nil {
+						sts = []dynrec.EcoStatus{}
+					}
+					return writeJSON(stdio.Out, sts)
+				}
+				fmt.Fprint(stdio.Out, app.FormatRecordStatus(sts))
+				return nil
+			}
+			o := app.TestRecordOptions{Units: units, Jobs: jobs, Timeout: timeout, AllowDirty: allowDirty, IfStale: ifStale, StateDir: stateDir}
+			for _, e := range ecos {
+				for _, p := range strings.Split(e, ",") {
+					if p = strings.TrimSpace(p); p != "" {
+						o.Eco = append(o.Eco, p)
+					}
+				}
+			}
+			if !quiet {
+				o.Out = stdio.Err
+			}
+			res, err := app.TestRecord(cmd.Context(), dir, o)
+			if errors.Is(err, dynrec.ErrBusy) && ifStale {
+				return nil // lượt khác đang ghi: không phải lỗi của lượt nền
+			}
+			if err != nil {
+				return err
+			}
+			if !quiet {
+				fmt.Fprint(stdio.Out, app.FormatRecordSummary(res))
+				if !strings.HasSuffix(app.FormatRecordSummary(res), "\n") {
+					fmt.Fprintln(stdio.Out)
+				}
+			}
+			return nil
+		},
+	}
+	f := c.Flags()
+	f.StringSliceVar(&ecos, "eco", nil, "chỉ ghi các hệ sinh thái này (python,node,jvm,dotnet,ruby,php,go); lặp cờ hoặc ngăn cách bằng dấu phẩy")
+	f.StringVar(&units, "units", "", "chỉ ghi các đơn vị test khớp glob này")
+	f.IntVar(&jobs, "jobs", 0, "số đơn vị chạy song song (mặc định theo bgraph)")
+	f.DurationVar(&timeout, "timeout", 0, "giới hạn thời gian mỗi đơn vị (mặc định theo bgraph: 10 phút)")
+	f.BoolVar(&allowDirty, "allow-dirty", false, "ghi cả khi cây làm việc khác HEAD")
+	f.BoolVar(&ifStale, "if-stale", false, "chỉ ghi hệ sinh thái có bản ghi thiếu hoặc cũ")
+	f.BoolVar(&quiet, "quiet", false, "không in tiến độ và tóm tắt")
+	f.BoolVar(&status, "status", false, "chỉ báo trạng thái bản ghi từng hệ sinh thái (mới/cũ/thiếu, bgraph dynamic status) rồi thoát, không ghi gì")
+	f.BoolVar(&asJSON, "json", false, "với --status: xuất JSON")
+	f.StringVar(&stateDir, "state-dir", "", "thư mục state của bgraph (mặc định <state>/bgraph của dự án)")
+	_ = f.MarkHidden("state-dir")
 	return c
 }
 

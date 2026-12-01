@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"bint/internal/affected"
+	"bint/internal/dynrec"
 	"bint/internal/gitrepo"
 	"bint/internal/task"
 	"bint/internal/testsel"
@@ -29,6 +30,8 @@ type SelectOpts struct {
 	PreviouslyFailed []string
 	// Dynamic: workflow.verify.dynamic (lớp dynamic của bgraph: auto/rỗng, on, off).
 	Dynamic string
+	// DynamicRecord: workflow.verify.dynamic_record (auto/rỗng: tự làm mới bản ghi dynamic ngầm; off: không).
+	DynamicRecord string
 }
 
 // SelectAffected chọn test bị ảnh hưởng bởi thay đổi của cây làm việc ở root (hoặc commit o.Head) so với base, bằng bgraph. Sổ phiếu
@@ -43,7 +46,58 @@ func SelectAffected(ctx context.Context, root, base string, o SelectOpts) affect
 	if o.TasksDir != "" {
 		in.StateDir = bgraphDirFor(o.TasksDir)
 	}
-	return testsel.Select(ctx, in)
+	sel := testsel.Select(ctx, in)
+	if in.StateDir != "" {
+		refreshDynamicRecords(ctx, root, in.StateDir, o, sel)
+	}
+	return sel
+}
+
+// BgraphDir là thư mục chỉ mục và bản ghi dynamic của bgraph ứng với thư mục tác vụ tasksDir; rỗng khi tasksDir rỗng.
+func BgraphDir(tasksDir string) string {
+	if tasksDir == "" {
+		return ""
+	}
+	return bgraphDirFor(tasksDir)
+}
+
+// refreshDynamicRecords tách lượt làm mới bản ghi dynamic ngầm (dynrec.MaybeRefresh) khi lớp dynamic đang bật mà có thể thiếu bản ghi: dynamic=on
+// (mọi hệ sinh thái), hoặc bgraph báo `dynamic_skipped: <eco>: no records` (bgraph.toml bật, chưa có bản ghi của <eco>). Ghi ở cây chính của repo
+// chứ không ở cây của tác vụ: root có thể là worktree tạm. Không chạy khi dynamic=off hoặc dynamic_record=off.
+func refreshDynamicRecords(ctx context.Context, root, stateDir string, o SelectOpts, sel affected.Selection) {
+	if o.Dynamic == "off" || o.DynamicRecord == "off" {
+		return
+	}
+	var ecos []string
+	if o.Dynamic != "on" {
+		for _, w := range sel.Warnings {
+			if w.Reason != "dynamic_skipped" {
+				continue
+			}
+			if eco, why, ok := strings.Cut(w.Detail, ": "); ok && strings.HasPrefix(why, "no records") {
+				ecos = append(ecos, eco)
+			}
+		}
+		if len(ecos) == 0 {
+			return
+		}
+	}
+	if main := mainCheckout(ctx, root); main != "" {
+		dynrec.MaybeRefresh(main, stateDir, ecos)
+	}
+}
+
+// mainCheckout trả thư mục làm việc chính của repo chứa root (nơi .git là thư mục), rỗng nếu không xác định được.
+func mainCheckout(ctx context.Context, root string) string {
+	out, err := gitrepo.Run(ctx, root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return ""
+	}
+	gd := filepath.Clean(strings.TrimSpace(out))
+	if filepath.Base(gd) != ".git" {
+		return ""
+	}
+	return filepath.Dir(gd)
 }
 
 // bgraphDirFor là thư mục chỉ mục bền của bgraph (<state>/bgraph) ứng với thư mục tác vụ tasksDir (<state>/runtime/tasks). Nằm ngoài cây
@@ -58,7 +112,7 @@ func (e *Env) selectFor(ctx context.Context, t *task.Task, root, base string, on
 		base = t.State.Base
 	}
 	return SelectAffected(ctx, root, base, SelectOpts{BintConfigFull: e.Cfg.Workflow.Verify.BintConfigFull, TasksDir: e.Tasks.Dir, Only: only,
-		Dynamic: e.Cfg.Workflow.Verify.Dynamic})
+		Dynamic: e.Cfg.Workflow.Verify.Dynamic, DynamicRecord: e.Cfg.Workflow.Verify.DynamicRecord})
 }
 
 // testRun là lệnh chạy cho một phần chọn: script của bgraph (kèm cờ go test của verify.command và workflow.verify.runner_args, xem

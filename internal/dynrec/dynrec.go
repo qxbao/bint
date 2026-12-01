@@ -1,0 +1,238 @@
+// Package dynrec tạo và làm mới bản ghi của lớp dynamic bgraph (`bgraph record`) cho Bint: lệnh `bint test record`, kiểm tra bản ghi cũ/thiếu,
+// và lượt làm mới chạy nền do các lần chọn test kích hoạt (MaybeRefresh). Bản ghi nằm ở <state>/bgraph/dynamic/<eco>.jsonl, đúng chỗ
+// bgraph.Select đọc, nên không cần `--out` hay `dynamic import`.
+//
+// Bản ghi khoá theo nội dung tệp (blob OID) nên còn dùng được qua các commit tới khi một phụ thuộc đổi; lượt nền chỉ chạy khi cây làm
+// việc sạch (bgraph từ chối ghi cây khác HEAD) và không chạy quá một lần mỗi cooldown.
+package dynrec
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/qxbao/bgraph"
+
+	"bint/internal/fslock"
+)
+
+// Ecos là các hệ sinh thái có lớp dynamic mà `bgraph dynamic status` kiểm tra được (thứ tự của bgraph).
+var Ecos = []string{"python", "node", "jvm", "dotnet", "ruby", "php", "go"}
+
+// Thời gian chờ giữa hai lượt làm mới nền, theo kết cục lượt trước.
+const (
+	CooldownOK    = 6 * time.Hour
+	CooldownDirty = 15 * time.Minute
+	CooldownFail  = time.Hour
+)
+
+// ErrDirty: cây làm việc khác HEAD, bgraph không ghi (dùng AllowDirty để ghi tay).
+var ErrDirty = errors.New("cây làm việc khác HEAD (commit hoặc stash, hoặc dùng --allow-dirty)")
+
+// ErrBusy: đang có lượt record khác giữ khoá.
+var ErrBusy = errors.New("đang có lượt record khác chạy")
+
+// Options của Record.
+type Options struct {
+	Root     string // thư mục trong repo
+	StateDir string // <state>/bgraph; rỗng là lỗi (bgraph không có chỗ ghi)
+	// Eco: các hệ sinh thái cần ghi, rỗng: theo bgraph ([dynamic_layer] ecosystems của bgraph.toml, không có thì mọi hệ sinh thái có đơn vị test).
+	Eco        []string
+	Units      string // glob đơn vị test
+	Jobs       int    // <= 0: mặc định của bgraph
+	Timeout    time.Duration
+	AllowDirty bool
+	// IfStale: chỉ ghi lại các hệ sinh thái có đơn vị test mà bản ghi thiếu hoặc cũ (Stale); không có gì cũ thì không ghi.
+	IfStale  bool
+	Progress func(done, total int, rec bgraph.DynamicRecord, elapsed time.Duration, tail string)
+}
+
+// Result là kết quả của Record.
+type Result struct {
+	// Stale: các hệ sinh thái được xác định là thiếu/cũ (chỉ với IfStale).
+	Stale []string
+	// Summary của lượt ghi; zero khi không ghi gì (Ran=false).
+	Summary bgraph.RecordSummary
+	Ran     bool
+}
+
+// Stale trả các hệ sinh thái trong ecos có đơn vị test mà bản ghi ở HEAD thiếu hoặc cũ: không dùng được bản nào, hoặc dưới nửa số đơn vị đã ghi còn dùng được.
+func Stale(ctx context.Context, ix *bgraph.Index, ecos []string) []string {
+	var out []string
+	for _, e := range ecos {
+		st, err := ix.DynamicStatusOf(ctx, e)
+		if err == nil && isStale(st) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// EcoStatus là trạng thái bản ghi của một hệ sinh thái so với HEAD (bgraph `dynamic status --eco`), kèm kết luận cũ/mới.
+type EcoStatus struct {
+	bgraph.DynamicStatus
+	// Stale: có đơn vị test mà bản ghi thiếu hoặc cũ (cùng tiêu chí với Stale/IfStale).
+	Stale bool `json:"stale"`
+}
+
+// isStale là tiêu chí cũ/thiếu dùng chung: có đơn vị test, môi trường tính được, và không bản nào dùng được hoặc dưới nửa số đơn vị đã ghi còn dùng được.
+func isStale(st bgraph.DynamicStatus) bool {
+	return st.TestUnits > 0 && st.EnvError == "" && (st.Usable == 0 || st.Usable*2 < st.Units)
+}
+
+// Status trả trạng thái bản ghi của các hệ sinh thái trong ecos (rỗng: mọi hệ sinh thái có lớp dynamic), bỏ hệ sinh thái không có bản ghi lẫn đơn vị test.
+// Mọi hệ sinh thái đều đi qua DynamicStatusOf của bgraph, không riêng Go.
+func Status(ctx context.Context, root, stateDir string, ecos []string) ([]EcoStatus, error) {
+	if stateDir == "" {
+		return nil, errors.New("không xác định được thư mục state của bgraph (dự án chưa `bint init`?)")
+	}
+	ix, err := bgraph.Open(ctx, root, bgraph.Options{StateDir: stateDir})
+	if err != nil {
+		return nil, err
+	}
+	defer ix.Close()
+	if len(ecos) == 0 {
+		ecos = Ecos
+	}
+	var out []EcoStatus
+	for _, e := range ecos {
+		st, err := ix.DynamicStatusOf(ctx, e)
+		if err != nil {
+			return out, fmt.Errorf("%s: %w", e, err)
+		}
+		if st.Records == 0 && st.TestUnits == 0 {
+			continue
+		}
+		out = append(out, EcoStatus{DynamicStatus: st, Stale: isStale(st)})
+	}
+	return out, nil
+}
+
+// lockPath, markerPath và logPath nằm cạnh thư mục bgraph, ngoài cây DataWatch theo dõi.
+func lockPath(stateDir string) string   { return filepath.Join(stateDir, "dynamic-refresh.lock") }
+func markerPath(stateDir string) string { return filepath.Join(stateDir, "dynamic-refresh.json") }
+func logPath(stateDir string) string    { return filepath.Join(stateDir, "dynamic-refresh.log") }
+
+// Record ghi bản ghi của lớp dynamic vào <StateDir>/dynamic/<eco>.jsonl. Giữ khoá độc quyền suốt lượt; có lượt khác đang chạy thì ErrBusy.
+func Record(ctx context.Context, o Options) (res Result, err error) {
+	if o.StateDir == "" {
+		return res, errors.New("không xác định được thư mục state của bgraph (dự án chưa `bint init`?)")
+	}
+	if err := os.MkdirAll(o.StateDir, 0o755); err != nil {
+		return res, err
+	}
+	lock, err := os.OpenFile(lockPath(o.StateDir), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return res, err
+	}
+	defer lock.Close()
+	if busy, err := fslock.Try(lock, true); err != nil {
+		return res, err
+	} else if busy {
+		return res, ErrBusy
+	}
+	ix, err := bgraph.Open(ctx, o.Root, bgraph.Options{StateDir: o.StateDir})
+	if err != nil {
+		return res, err
+	}
+	defer ix.Close()
+	ecos := o.Eco
+	if o.IfStale {
+		cand := ecos
+		if len(cand) == 0 {
+			cand = Ecos
+		}
+		if res.Stale = Stale(ctx, ix, cand); len(res.Stale) == 0 {
+			return res, nil
+		}
+		ecos = res.Stale
+	}
+	run := func(eco string) error {
+		sum, err := ix.Record(ctx, bgraph.RecordOptions{Eco: eco, Units: o.Units, Jobs: o.Jobs, Timeout: o.Timeout, AllowDirty: o.AllowDirty,
+			Progress: o.Progress})
+		res.Ran = true
+		res.Summary = mergeSummary(res.Summary, sum)
+		if err != nil && strings.Contains(err.Error(), "differs from HEAD") {
+			return ErrDirty
+		}
+		return err
+	}
+	if len(ecos) == 0 {
+		return res, run("")
+	}
+	for _, e := range ecos {
+		if err := run(e); err != nil {
+			return res, fmt.Errorf("%s: %w", e, err)
+		}
+	}
+	return res, nil
+}
+
+func mergeSummary(a, b bgraph.RecordSummary) bgraph.RecordSummary {
+	if a.Reasons == nil {
+		a.Reasons = map[string]int{}
+	}
+	a.Ecos = append(a.Ecos, b.Ecos...)
+	a.Units += b.Units
+	a.Recorded += b.Recorded
+	a.Complete += b.Complete
+	a.Incomplete += b.Incomplete
+	a.Failed += b.Failed
+	for k, v := range b.Reasons {
+		a.Reasons[k] += v
+	}
+	a.Skipped = append(a.Skipped, b.Skipped...)
+	a.Warnings = append(a.Warnings, b.Warnings...)
+	a.Commit, a.Env = b.Commit, b.Env
+	if b.Store != "" {
+		if a.Store != "" {
+			a.Store += ", "
+		}
+		a.Store += b.Store
+	}
+	a.Elapsed += b.Elapsed
+	return a
+}
+
+// marker là tệp nhớ lúc nào được thử làm mới nền lại.
+type marker struct {
+	RetryAfter time.Time `json:"retry_after"`
+	LastRun    time.Time `json:"last_run"`
+	Result     string    `json:"result"`
+}
+
+func readMarker(stateDir string) (m marker) {
+	if b, err := os.ReadFile(markerPath(stateDir)); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+func writeMarker(stateDir string, m marker) {
+	if b, err := json.Marshal(m); err == nil {
+		_ = os.MkdirAll(stateDir, 0o755)
+		_ = os.WriteFile(markerPath(stateDir), b, 0o644)
+	}
+}
+
+// Finish ghi kết cục của lượt nền vào marker để lần chọn sau biết khi nào thử lại (gọi ở cuối `bint test record --if-stale`).
+func Finish(stateDir string, res Result, err error) {
+	now := time.Now()
+	m := marker{LastRun: now, RetryAfter: now.Add(CooldownOK), Result: "ok"}
+	switch {
+	case errors.Is(err, ErrBusy):
+		return // lượt khác đang chạy sẽ tự ghi marker
+	case errors.Is(err, ErrDirty):
+		m.RetryAfter, m.Result = now.Add(CooldownDirty), "dirty"
+	case err != nil:
+		m.RetryAfter, m.Result = now.Add(CooldownFail), "error: "+err.Error()
+	case !res.Ran:
+		m.Result = "fresh"
+	}
+	writeMarker(stateDir, m)
+}
