@@ -2,8 +2,8 @@
 # tuỳ biến theo dự án đặt trong .bint/skills/overlays/ (lớp phủ) hoặc .bint/skills/<tên>/ (skill tuỳ biến)
 # rồi chạy `bint sync`.
 bint_version: 0.1.0-dev
-bint_revision: 248c2eea3ad931e3eb3ceb16fca931902cd7793b
-bint_revision_time: "2026-12-02T07:59:21Z"
+bint_revision: 7bb8ebd69d017d42d4eb023c67aaca1692b37761
+bint_revision_time: "2026-12-02T09:07:41Z"
 bint_modified: true
 skills:
   b-add-flow:
@@ -105,7 +105,7 @@ skills:
     variants:
       agents: 3b58f425abce9b8a
   b-ui:
-    sha256: b2e2d1b25a784566
+    sha256: 83cdce9f76a488d7
     published:
       - .agents/skills/b-ui/SKILL.md
       - .agents/skills/b-ui/UPSTREAM.md
@@ -126,11 +126,11 @@ skills:
       - .claude/skills/b-ui/floor.md
       - .claude/skills/b-ui/scripts/floor.sh
     variants:
-      agents: 6e1e3c7e901eae9a
+      agents: e5e9a69ed8a6aea6
     files:
       .agents/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
       .agents/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
-      .agents/skills/b-ui/audit.md: 9956d9aea22e7206
+      .agents/skills/b-ui/audit.md: b0c68a1903e17d43
       .agents/skills/b-ui/copy.md: 88c1f3d95b3477b7
       .agents/skills/b-ui/design-system.md: e9d2d608685d60b3
       .agents/skills/b-ui/direction.md: 9bfbf65eaf966db3
@@ -138,7 +138,7 @@ skills:
       .agents/skills/b-ui/scripts/floor.sh: 6efd239d27e2b8b2
       .claude/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
       .claude/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
-      .claude/skills/b-ui/audit.md: 9956d9aea22e7206
+      .claude/skills/b-ui/audit.md: b0c68a1903e17d43
       .claude/skills/b-ui/copy.md: 88c1f3d95b3477b7
       .claude/skills/b-ui/design-system.md: e9d2d608685d60b3
       .claude/skills/b-ui/direction.md: 9bfbf65eaf966db3

@@ -403,6 +403,10 @@ func verifyRedBlock(t *task.Task) string {
 		return fmt.Sprintf("\nCổng hiệu năng không qua (coi như kiểm chứng không qua): %s. Sửa hồi quy hiệu năng (perf) tới khi lệnh đo qua và không chậm quá trần; đọc log perf.\n",
 			strings.TrimPrefix(v.Command, "hiệu năng (perf): "))
 	}
+	if v == t.State.LastUICheck() {
+		return fmt.Sprintf("\nGiao diện tràn ngang khi Bint chụp (coi như kiểm chứng không qua): %s. Xem ảnh và báo cáo ở %s; sửa bố cục tới khi không trang nào rộng hơn khung nhìn "+
+			"(phần tử cố định độ rộng, 100vw, ảnh/bảng không co, chữ dài không ngắt). Đừng che bằng overflow-x: hidden.\n", strings.TrimPrefix(v.Command, uiCheckPrefix), v.Log)
+	}
 	if isBudgetCheck(t, v) {
 		return fmt.Sprintf("\nNgân sách diff bị vượt (coi như kiểm chứng không qua): %s. Thu gọn thay đổi (bỏ phần không cần, tách việc ra tác vụ khác) tới khi dưới trần.\n",
 			strings.TrimPrefix(v.Command, "ngân sách diff: "))
@@ -443,6 +447,10 @@ func redVerification(t *task.Task) *task.Verification {
 	}
 	if p := t.State.LastPerfCheck(); p != nil && !p.Passed && !p.Voided && p.Reason == "" && p.RunID != "" {
 		return p
+	}
+	// Chụp giao diện (uigate.go) thấy trang tràn ngang: cùng cách xử lý.
+	if u := t.State.LastUICheck(); u != nil && !u.Passed && !u.Voided && u.Reason == "" && u.RunID != "" {
+		return u
 	}
 	return nil
 }
@@ -603,6 +611,7 @@ func (r *Runner) reviewPrompt(ctx context.Context, rs *runState, b *strings.Buil
 		fmt.Fprintf(b, "\nPhạm vi review: thay đổi so với commit %s — xem bằng `bint task diff %s` (tác vụ lập trước khi Bint theo dõi tệp "+
 			"riêng của từng tác vụ nên lệnh này so với commit đó trên toàn cây).\n", base, id)
 	}
+	b.WriteString(r.uiReviewBlock(t)) // ảnh chụp giao diện của lượt này (uigate.go), mọi loại review
 	if req := recheckRequired(t); len(req) > 0 {
 		b.WriteString(recheckBlock(t, req)) // vòng xác nhận hẹp sau vòng sửa duy nhất (đường nhanh/B′): không review lại toàn bộ
 		return

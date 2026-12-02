@@ -38,4 +38,7 @@ Phiếu có tiêu chí "Giao diện qua sàn b-ui" (hoặc diff chạm giao di�
   hoặc lệnh `sh …/floor.sh <tệp>` cho thấy nó.
 - REFLEX không có lý do, điểm rubric, gu thẩm mỹ: `suggestion` trục **[Standards]** mức `low`. Không mở vòng sửa vì gu; không nâng mức vì
   điểm rubric thấp.
+- Đề bài có mục "Ảnh chụp giao diện" (Bint chụp sau b-feat): mở từng ảnh bằng Read. Lỗi hiển thị thấy được (chữ chồng hay bị cắt,
+  phần tử đè nhau, vỡ bố cục, nút chính không thấy ở màn đầu) là `bug` [Spec], `repro` là `tệp:dòng` gây ra kèm đường dẫn ảnh; dấu vết
+  "AI làm" thấy trên ảnh vẫn chỉ là `suggestion` `low`.
 - Không đòi render hay công cụ dự án không có; phần chưa kiểm được là ghi chú, không phải lỗi.

@@ -867,7 +867,7 @@ func (r *Runner) applySliceChoice(ctx context.Context, rs *runState, choice stri
 
 // voidRedChecks đánh dấu Voided lần đo cuối đang đỏ của kiểm chứng, cổng mục tiêu, ngân sách và perf (thuộc cây lát vừa bỏ).
 func voidRedChecks(st *task.State) {
-	for _, list := range []*[]task.Verification{&st.Verifications, &st.GoalChecks, &st.BudgetChecks, &st.PerfChecks} {
+	for _, list := range []*[]task.Verification{&st.Verifications, &st.GoalChecks, &st.BudgetChecks, &st.PerfChecks, &st.UIChecks} {
 		if n := len(*list); n > 0 && !(*list)[n-1].Passed {
 			(*list)[n-1].Voided = true
 		}

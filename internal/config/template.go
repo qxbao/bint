@@ -207,6 +207,13 @@ workflow:                   # workflow gốc do Bint điều phối (bint run)
 	w(`  perf:                     # cổng hồi quy hiệu năng (tuỳ chọn): đo mốc trước b-feat đầu tiên và đo lại sau mỗi b-feat (nhỏ nhất của 3 lần, giây)
     command: ""             # lệnh đo, ví dụ "go test -run xxx -bench Hot ./..."; rỗng = tắt; chỉ chạy khi lệnh kiểm chứng đã được xác nhận
     max_slowdown: 1.5       # chậm hơn mốc quá số lần này (và quá sàn nhiễu 0,1 giây) hoặc lệnh thoát khác 0 thì coi như kiểm chứng không qua
+  # ui_preview:             # (bật tay; mẫu chỉ ghi chú thích để binary cũ vẫn nạp được config, mặc định dưới đây vẫn có hiệu lực) Bint chụp giao diện sau b-feat khi tác vụ sửa tệp giao diện: ảnh toàn trang vào đề bài b-review và vòng sửa; tràn ngang coi như kiểm chứng không qua
+  #   mode: auto            # auto = chụp khi có cách chụp (tệp .html tác vụ sửa, hoặc url bên dưới) | off = không chụp
+  #   command: ""           # lệnh chạy app trước khi chụp, ví dụ "npm run dev" (tắt sau khi chụp; chỉ chạy khi lệnh kiểm chứng đã được xác nhận); rỗng = không chạy gì
+  #   url: ""               # gốc của app, ví dụ "http://localhost:5173"; rỗng = chỉ chụp tệp .html tác vụ đã sửa qua file://
+  #   routes: ["/"]         # đường dẫn chụp khi có url
+  #   widths: [375, 1280]   # độ rộng khung nhìn (px), mỗi độ rộng một ảnh toàn trang
+  #   browser: ""           # đường dẫn Chrome/Edge/Chromium; rỗng = tìm trên máy (không có thì bỏ bước chụp, không chặn)
   worktree:                # chỉ dùng khi tác vụ chạy trong worktree riêng
     copy: []                # glob (tương đối với gốc repo) của tệp bị gitignore cần chép vào worktree, ví dụ [".env", "config/*.local.json"]
     setup_command: ""       # chạy trong worktree mới tạo, ví dụ "npm ci"; lỗi thì tác vụ failed

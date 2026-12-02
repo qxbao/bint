@@ -67,7 +67,7 @@ internal/skills/core/b-ui/
 
 - Chèn khối b-ui vào đề bài bằng Go khi `scope.allow` chạm tệp UI (như `codexSandboxBlock`): mạnh hơn tiêu chí nhưng chưa có số đo
   cho thấy tiêu chí không đủ. Mở lại nếu mục 6 cho thấy b-feat bỏ qua tiêu chí.
-- Lệnh `bint ui check` viết bằng Go thay script sh; render nhiều độ rộng; chấm thị giác bằng mô hình.
+- Lệnh `bint ui check` viết bằng Go thay script sh; chấm thị giác bằng mô hình (ngoài ảnh cho reviewer). Render nhiều độ rộng: đã làm ở mục 7.
 - Tri thức theo đường dẫn (`bint knowledge add --paths '**/*.tsx'`) để hook chèn nhắc b-ui khi sửa tệp UI: việc của từng dự án, người
   duyệt.
 
@@ -103,10 +103,19 @@ Chưa đủ để kết luận theo mục 6; chỉ để chọn hướng. Repo n
 - C dừng 2/2 lần vì b-feat quên `bint task criteria` cho tiêu chí chụp (dù đã xem ảnh): sinh ra cổng nhắc ghi tiêu chí (mục 7).
 - Ảnh toàn trang cần chờ font và cuộn qua trang trước khi chụp: trang có hiệu ứng hiện khi cuộn (IntersectionObserver) ra khoảng trống.
 
-## 7. Theo sau đợt thử
+## 7. Theo sau đợt thử (đã làm)
 
-- **Cổng nhắc ghi tiêu chí:** b-feat kết thúc mà còn tiêu chí chưa đối chiếu thì Bint nối tiếp đúng phiên đó một lần với lời nhắc ngắn
-  (chỉ ghi `met|unmet`, không sửa mã), trước kiểm chứng và review; vẫn thiếu thì đi tiếp như cũ và bước hoàn tất chặn.
-- **Bint chụp giao diện:** khoá `ui.preview` khai báo trang cần chụp; sau b-feat, Bint (không phải agent, nên chạy được cả với Codex trong
-  sandbox) chụp toàn trang ở các độ rộng bằng Chrome/Edge của máy qua CDP, đo tràn ngang, rồi đưa đường dẫn ảnh vào đề bài b-review và vòng sửa.
-  Tràn ngang là số đo nên chặn được; nhận xét thẩm mỹ từ ảnh vẫn là `suggestion` `low` theo audit.md.
+- **Cổng nhắc ghi tiêu chí** (`internal/workflow/criteria_nudge.go`): bước implement cuối kết thúc bình thường, phiếu không có lệnh kiểm
+  chứng và còn tiêu chí chưa đối chiếu thì Bint nối tiếp đúng phiên đó một lần (Claude `--resume`, Codex `exec resume`, omp) với lời nhắc
+  chỉ ghi `met|unmet`, không sửa mã; chi phí cộng vào bước. Vẫn thiếu thì đi tiếp như cũ, finalize chặn chờ người. Driver session chưa có.
+- **Bint chụp giao diện** (`internal/uishot`, `internal/workflow/uigate.go`, khoá `workflow.ui_preview` ở
+  [configuration.md](configuration.md)): sau b-feat cuối, tác vụ sửa tệp giao diện thì Bint chụp toàn trang ở mỗi độ rộng bằng Chrome/Edge
+  của máy qua CDP (client websocket tối giản, không thêm phụ thuộc), chờ font và cuộn qua trang trước khi chụp.
+  - Chụp gì: có `url` thì `url` + `routes` (`command` chạy app trước, chỉ khi lệnh kiểm chứng đã được người xác nhận); không có thì các tệp
+    `.html` tài liệu đầy đủ tác vụ đã sửa, qua `file://` (mảnh template không chụp).
+  - Dùng thế nào: ảnh và báo cáo ở `ui/round-N/` của thư mục tác vụ, đường dẫn vào đề bài b-review (mọi loại review) và vòng sửa. Tràn
+    ngang ghi vào `State.UIChecks` và coi như kiểm chứng không qua (vòng sửa; còn ở finalize thì chặn). Nhận xét thẩm mỹ từ ảnh là
+    `suggestion` `low`.
+  - Không có trình duyệt, app không lên, lỗi chụp: bỏ bước kèm ghi chú, không chặn.
+  - Chưa làm: chọn route theo tệp đã sửa, trang cần đăng nhập, theme tối.
+- Tiêu chí chụp thủ công (nhánh C của đợt thử) không cần nữa: b-do chỉ thêm tiêu chí `floor.sh`.

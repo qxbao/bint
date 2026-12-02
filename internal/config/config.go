@@ -516,6 +516,27 @@ type Workflow struct {
 	Verify WorkflowVerify `yaml:"verify"`
 	// Perf là cổng hồi quy hiệu năng tuỳ chọn (Command rỗng = tắt).
 	Perf WorkflowPerf `yaml:"perf"`
+	// UIPreview là bước Bint chụp giao diện sau b-feat (docs/b-ui-plan.md mục 7).
+	UIPreview WorkflowUIPreview `yaml:"ui_preview"`
+}
+
+// Chế độ của workflow.ui_preview.mode.
+const (
+	UIPreviewAuto = "auto"
+	UIPreviewOff  = "off"
+)
+
+// WorkflowUIPreview cấu hình bước chụp giao diện: sau b-feat cuối, khi tác vụ sửa tệp giao diện, Bint (không phải agent) chụp toàn trang
+// ở mỗi độ rộng bằng Chrome/Edge/Chromium của máy và đo tràn ngang; ảnh vào đề bài b-review và vòng sửa, tràn ngang coi như kiểm chứng
+// không qua. URL rỗng: chụp các tệp .html (tài liệu đầy đủ) tác vụ đã sửa qua file://; có URL: chụp URL+Routes, Command (nếu có) chạy
+// app trước rồi tắt sau khi chụp. Không có trình duyệt hay app không lên thì bỏ bước kèm ghi chú, không chặn.
+type WorkflowUIPreview struct {
+	Mode    string   `yaml:"mode"`
+	Command string   `yaml:"command"`
+	URL     string   `yaml:"url"`
+	Routes  []string `yaml:"routes"`
+	Widths  []int    `yaml:"widths"`
+	Browser string   `yaml:"browser"`
 }
 
 // WorkflowPerf cấu hình cổng hồi quy hiệu năng: Bint đo Command trước b-feat đầu tiên (mốc) và sau mỗi b-feat (nhỏ nhất của 3 lần);
@@ -868,6 +889,7 @@ func Default() Config {
 			ExternalRetry: []string{"30s", "2m", "5m"},
 			Isolation:     IsolationAuto, Driver: DriverProcess, Worktree: WorkflowWorktree{Copy: []string{}},
 			Verify: WorkflowVerify{BintConfigFull: true}, Perf: WorkflowPerf{MaxSlowdown: 1.5},
+			UIPreview: WorkflowUIPreview{Mode: UIPreviewAuto, Routes: []string{"/"}, Widths: []int{375, 1280}},
 			Agent: WorkflowAgent{
 				PermissionMode: "acceptEdits",
 				AllowedTools:   []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash", "mcp__bint__*"},
@@ -1369,6 +1391,31 @@ func (c Config) Validate() error {
 	}
 	if c.Workflow.Perf.MaxSlowdown < 1 {
 		add("workflow.perf.max_slowdown: phải >= 1 (tỷ lệ chậm tối đa so với mốc)")
+	}
+	{
+		up := c.Workflow.UIPreview
+		if !slices.Contains([]string{UIPreviewAuto, UIPreviewOff}, up.Mode) {
+			add("workflow.ui_preview.mode: phải là %s | %s", UIPreviewAuto, UIPreviewOff)
+		}
+		if up.URL != "" && !strings.HasPrefix(up.URL, "http://") && !strings.HasPrefix(up.URL, "https://") {
+			add("workflow.ui_preview.url: phải bắt đầu bằng http:// hoặc https:// (đang %q)", up.URL)
+		}
+		if strings.TrimSpace(up.Command) != "" && up.URL == "" {
+			add("workflow.ui_preview.command: cần url để biết chờ và chụp ở đâu")
+		}
+		for _, r := range up.Routes {
+			if !strings.HasPrefix(r, "/") {
+				add("workflow.ui_preview.routes: %q phải bắt đầu bằng /", r)
+			}
+		}
+		if len(up.Widths) == 0 || len(up.Widths) > 6 {
+			add("workflow.ui_preview.widths: cần 1–6 độ rộng (px)")
+		}
+		for _, w := range up.Widths {
+			if w < 240 || w > 3840 {
+				add("workflow.ui_preview.widths: %d nằm ngoài 240–3840 px", w)
+			}
+		}
 	}
 	if !slices.Contains([]string{"", PreexistingAsk, PreexistingAccept}, c.Workflow.PreexistingRed) {
 		add("workflow.preexisting_red: phải là %s | %s", PreexistingAsk, PreexistingAccept)

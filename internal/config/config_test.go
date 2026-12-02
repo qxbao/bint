@@ -59,6 +59,8 @@ func TestRenderMatchesDefaults(t *testing.T) {
 	// workflow.variant là khoá bật tay: mẫu chỉ ghi chú thích (binary cũ không biết khoá vẫn nạp được config), nên giải mã ra rỗng;
 	// giá trị mặc định bprime đến từ Default() khi hợp nhất lớp (xem TestWorkflowVariant).
 	want.Workflow.Variant = ""
+	// workflow.ui_preview cũng là khoá bật tay (chỉ chú thích trong mẫu); mặc định đến từ Default() khi hợp nhất lớp.
+	want.Workflow.UIPreview = WorkflowUIPreview{}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Fatalf("rendered config differs from Default():\n got %+v\nwant %+v", cfg, want)
 	}

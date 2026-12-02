@@ -2109,6 +2109,9 @@ func (r *Runner) afterStep(ctx context.Context, rs *runState, step string) bool 
 		if rs.activeSlice() == nil {
 			r.perfCheck(ctx, rs, true) // cổng hiệu năng (không chia lát); đỏ vào vòng sửa qua redVerification
 		}
+		if !nextImpl {
+			r.uiGate(ctx, rs) // Bint chụp giao diện (uigate.go); tràn ngang vào vòng sửa qua redVerification
+		}
 		r.refreshLastImplement(ctx, rs, preVerify)
 		if t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
 			t.State.AwaitingCheck = false
@@ -2818,6 +2821,10 @@ func (r *Runner) finalize(ctx context.Context, rs *runState) bool {
 		r.blockFinalize(ctx, rs, fmt.Sprintf("%s; xử lý xong thì `%s`", p.Command, r.resumeCmd(rs)))
 		return false
 	}
+	if u := rs.t.State.LastUICheck(); u != nil && !u.Passed && !rs.accepted {
+		r.blockFinalize(ctx, rs, fmt.Sprintf("%s (ảnh: %s); xử lý xong thì `%s`", u.Command, u.Log, r.resumeCmd(rs)))
+		return false
+	}
 	if rs.t.State.NeedsLand() {
 		if !r.landStep(ctx, rs) {
 			return false
@@ -3002,6 +3009,9 @@ func (r *Runner) blockedOnlyByUnconfirmedVerify(rs *runState) bool {
 		return false
 	}
 	if p := t.State.LastPerfCheck(); p != nil && !p.Passed {
+		return false
+	}
+	if u := t.State.LastUICheck(); u != nil && !u.Passed {
 		return false
 	}
 	return true

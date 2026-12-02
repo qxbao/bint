@@ -80,5 +80,7 @@ Ngân sách: một lượt quét gộp, một lô sửa, tối đa một lượt
 - Phiếu có tiêu chí "Giao diện qua sàn b-ui": ghi `bint task criteria <id> <số> met --evidence "<kết quả theo mẫu floor.md>"` chỉ khi
   script đã chạy trên tệp UI đã sửa, mọi FAIL đã xác nhận được sửa và chạy lại sạch; còn FAIL không sửa được thì `unmet` kèm lý do. Script
   không có tệp UI nào để quét (mã thoát 2) thì ghi đúng như vậy.
+- Bint tự chụp giao diện sau b-feat (`workflow.ui_preview`: tệp `.html` đã sửa, hoặc app khai báo `url`) ở mọi độ rộng cấu hình; tràn
+  ngang là kiểm chứng đỏ, đề bài vòng sửa và b-review nêu đường dẫn ảnh. Có ảnh thì mở bằng Read thay vì tự dựng trình duyệt.
 - Bước b-review: chấm theo [audit.md](audit.md) mục "Dưới b-review".
 - Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng `cite_knowledge`.

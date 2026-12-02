@@ -414,6 +414,14 @@ func (s *State) LastPerfCheck() *Verification {
 	return &s.PerfChecks[len(s.PerfChecks)-1]
 }
 
+// LastUICheck là lần chụp giao diện gần nhất (nil khi chưa có).
+func (s *State) LastUICheck() *Verification {
+	if len(s.UIChecks) == 0 {
+		return nil
+	}
+	return &s.UIChecks[len(s.UIChecks)-1]
+}
+
 // LastBudgetCheck là lần đo ngân sách diff gần nhất (nil khi chưa có).
 func (s *State) LastBudgetCheck() *Verification {
 	if len(s.BudgetChecks) == 0 {
@@ -639,6 +647,9 @@ type State struct {
 	// BudgetChecks là các lần đo ngân sách diff sau bước b-feat khi không chia lát (workflow.max_diff_lines > 0); Command mô tả số đo, đỏ (Passed=false)
 	// coi như kiểm chứng không qua (redVerification).
 	BudgetChecks []Verification `json:"budget_checks,omitempty"`
+	// UIChecks là các lần Bint chụp giao diện sau bước b-feat (workflow.ui_preview); Command tóm tắt số đo, Log là báo cáo kèm đường dẫn ảnh,
+	// đỏ (Passed=false, có trang tràn ngang) coi như kiểm chứng không qua (redVerification).
+	UIChecks []Verification `json:"ui_checks,omitempty"`
 	// PerfBaseline là mốc hiệu năng (giây, nhỏ nhất của 3 lần) đo trước b-feat đầu tiên khi workflow.perf.command bật; PerfChecks là các lần đo sau mỗi b-feat (log perf-N.log).
 	PerfBaseline *float64       `json:"perf_baseline,omitempty"`
 	PerfChecks   []Verification `json:"perf_checks,omitempty"`
