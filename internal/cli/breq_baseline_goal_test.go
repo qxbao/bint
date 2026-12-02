@@ -123,7 +123,8 @@ func TestGoalBReqBaselineAndSkillGates(t *testing.T) {
 		// b-req 18000→18800 cho câu hỏi Q-N kèm `Đề xuất:`, `## Seam kiểm thử`, lát dọc/expand–contract (mattpocock-skills-plan TSK-3.1).
 		// b-do 28200→28600 cho action `wait` (tự thử lại lỗi ngoại cảnh, workflow.external_retry).
 		// b-do 28600→28800 cho trạng thái phát hiện (`status`, `unaddressed_findings`) và resume hết vòng sửa đòi --accept (phiếu cestlavie phase 3).
-		limits := map[string]int{"b-do": 28800, "b-req": 18800}
+		// b-do 28800→29300 cho tiêu chí b-ui khi yêu cầu đổi giao diện (docs/b-ui-plan.md mục 1).
+		limits := map[string]int{"b-do": 29300, "b-req": 18800}
 		for _, name := range []string{"b-do", "b-req"} {
 			s, ok := skills.Get(name)
 			if !ok {

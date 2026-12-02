@@ -88,6 +88,11 @@ bint context --paths <các tệp trong diff>
   `codebase-design`, test lặp lại logic của mã — skill `tdd`). Smell đơn thuần là `suggestion` mức `low`; chỉ lên mức cao hơn khi vi
   phạm một quy tắc tri thức `rule` hoặc gây lỗi thật.
 
+- **Tiêu chí "Giao diện qua sàn b-ui"**: chạy lại `sh <dir>/b-ui/scripts/floor.sh <tệp UI của diff>` và so với bằng chứng b-feat
+  ghi. Bằng chứng không khớp đầu ra thật, hoặc FAIL đã xác nhận còn trong diff: `bug` trục [Spec] gắn tiêu chí đó, `repro` là `tệp:dòng`
+  hoặc lệnh script. REFLEX thiếu lý do và nhận xét thẩm mỹ: `suggestion` [Standards] mức `low`, không mở vòng sửa vì gu
+  (`b-ui/audit.md`, mục "Dưới b-review").
+
 Ghi trục ở đầu `title` (`[Spec] …` / `[Standards] …`). Không xếp hạng chung giữa hai trục: một loạt smell không bù được một AC chưa đạt,
 và ngược lại. Trục Spec xong trước rồi mới tới Standards.
 

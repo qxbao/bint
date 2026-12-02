@@ -2,8 +2,8 @@
 # tuỳ biến theo dự án đặt trong .bint/skills/overlays/ (lớp phủ) hoặc .bint/skills/<tên>/ (skill tuỳ biến)
 # rồi chạy `bint sync`.
 bint_version: 0.1.0-dev
-bint_revision: ab4668c1350daf15ae998cb99921d058e7bfb69c
-bint_revision_time: "2026-12-02T06:51:51Z"
+bint_revision: 248c2eea3ad931e3eb3ceb16fca931902cd7793b
+bint_revision_time: "2026-12-02T07:59:21Z"
 bint_modified: true
 skills:
   b-add-flow:
@@ -35,19 +35,19 @@ skills:
     variants:
       agents: f2b29ca509e142d6
   b-do:
-    sha256: 68b7fa30fce12eb2
+    sha256: cdeaf7eeb1f153fd
     published:
       - .agents/skills/b-do/SKILL.md
       - .claude/skills/b-do/SKILL.md
     variants:
-      agents: fab18169abd0323b
+      agents: 272d218e2bec0bbd
   b-do-fast:
-    sha256: c3906ef646dfbf40
+    sha256: aa5735fbe65e8770
     published:
       - .agents/skills/b-do-fast/SKILL.md
       - .claude/skills/b-do-fast/SKILL.md
     variants:
-      agents: 229bd7ee93ead08c
+      agents: 1b60e66a726728ac
   b-feat:
     sha256: 08d27e90f149371f
     published:
@@ -98,12 +98,52 @@ skills:
     variants:
       agents: 8e083b47bdece0d5
   b-review:
-    sha256: 39e289c0958604cf
+    sha256: 7759fa5db76c005a
     published:
       - .agents/skills/b-review/SKILL.md
       - .claude/skills/b-review/SKILL.md
     variants:
-      agents: 5ae4eb37d9f992c7
+      agents: 3b58f425abce9b8a
+  b-ui:
+    sha256: b2e2d1b25a784566
+    published:
+      - .agents/skills/b-ui/SKILL.md
+      - .agents/skills/b-ui/UPSTREAM.md
+      - .agents/skills/b-ui/agents/openai.yaml
+      - .agents/skills/b-ui/audit.md
+      - .agents/skills/b-ui/copy.md
+      - .agents/skills/b-ui/design-system.md
+      - .agents/skills/b-ui/direction.md
+      - .agents/skills/b-ui/floor.md
+      - .agents/skills/b-ui/scripts/floor.sh
+      - .claude/skills/b-ui/SKILL.md
+      - .claude/skills/b-ui/UPSTREAM.md
+      - .claude/skills/b-ui/agents/openai.yaml
+      - .claude/skills/b-ui/audit.md
+      - .claude/skills/b-ui/copy.md
+      - .claude/skills/b-ui/design-system.md
+      - .claude/skills/b-ui/direction.md
+      - .claude/skills/b-ui/floor.md
+      - .claude/skills/b-ui/scripts/floor.sh
+    variants:
+      agents: 6e1e3c7e901eae9a
+    files:
+      .agents/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
+      .agents/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
+      .agents/skills/b-ui/audit.md: 9956d9aea22e7206
+      .agents/skills/b-ui/copy.md: 88c1f3d95b3477b7
+      .agents/skills/b-ui/design-system.md: e9d2d608685d60b3
+      .agents/skills/b-ui/direction.md: 9bfbf65eaf966db3
+      .agents/skills/b-ui/floor.md: 448a233e4515523b
+      .agents/skills/b-ui/scripts/floor.sh: 6efd239d27e2b8b2
+      .claude/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
+      .claude/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
+      .claude/skills/b-ui/audit.md: 9956d9aea22e7206
+      .claude/skills/b-ui/copy.md: 88c1f3d95b3477b7
+      .claude/skills/b-ui/design-system.md: e9d2d608685d60b3
+      .claude/skills/b-ui/direction.md: 9bfbf65eaf966db3
+      .claude/skills/b-ui/floor.md: 448a233e4515523b
+      .claude/skills/b-ui/scripts/floor.sh: 6efd239d27e2b8b2
   codebase-design:
     sha256: 3efc292928566169
     published:
@@ -440,6 +480,46 @@ skills:
       .claude/skills/tdd/agents/openai.yaml: ea6f01cf1b8c06a4
       .claude/skills/tdd/mocking.md: 3ceb807fdf4a47d6
       .claude/skills/tdd/tests.md: 859f9e592c188fda
+  ui-craft:
+    sha256: 3bec3a2519a0da4d
+    published:
+      - .agents/skills/ui-craft/SKILL.md
+      - .agents/skills/ui-craft/UPSTREAM.md
+      - .agents/skills/ui-craft/agents/openai.yaml
+      - .agents/skills/ui-craft/audit.md
+      - .agents/skills/ui-craft/copy.md
+      - .agents/skills/ui-craft/design-system.md
+      - .agents/skills/ui-craft/direction.md
+      - .agents/skills/ui-craft/floor.md
+      - .agents/skills/ui-craft/scripts/floor.sh
+      - .claude/skills/ui-craft/SKILL.md
+      - .claude/skills/ui-craft/UPSTREAM.md
+      - .claude/skills/ui-craft/agents/openai.yaml
+      - .claude/skills/ui-craft/audit.md
+      - .claude/skills/ui-craft/copy.md
+      - .claude/skills/ui-craft/design-system.md
+      - .claude/skills/ui-craft/direction.md
+      - .claude/skills/ui-craft/floor.md
+      - .claude/skills/ui-craft/scripts/floor.sh
+    variants:
+      agents: b5665f741ed6b9e2
+    files:
+      .agents/skills/ui-craft/UPSTREAM.md: 60719936f732cd4a
+      .agents/skills/ui-craft/agents/openai.yaml: 145f3115729c7aca
+      .agents/skills/ui-craft/audit.md: 920d016b6c5ec932
+      .agents/skills/ui-craft/copy.md: 88c1f3d95b3477b7
+      .agents/skills/ui-craft/design-system.md: e9d2d608685d60b3
+      .agents/skills/ui-craft/direction.md: 9bfbf65eaf966db3
+      .agents/skills/ui-craft/floor.md: 26836588dc5d0660
+      .agents/skills/ui-craft/scripts/floor.sh: a677b192d99cbfcc
+      .claude/skills/ui-craft/UPSTREAM.md: 60719936f732cd4a
+      .claude/skills/ui-craft/agents/openai.yaml: 145f3115729c7aca
+      .claude/skills/ui-craft/audit.md: 920d016b6c5ec932
+      .claude/skills/ui-craft/copy.md: 88c1f3d95b3477b7
+      .claude/skills/ui-craft/design-system.md: e9d2d608685d60b3
+      .claude/skills/ui-craft/direction.md: 9bfbf65eaf966db3
+      .claude/skills/ui-craft/floor.md: 26836588dc5d0660
+      .claude/skills/ui-craft/scripts/floor.sh: a677b192d99cbfcc
   writing-for-agents:
     sha256: 5fa32cccdbb890e5
     published:

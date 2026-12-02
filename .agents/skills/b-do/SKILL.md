@@ -62,6 +62,10 @@ bint task new "<yêu cầu nguyên văn>" --workflow b-do --plan|--no-plan [--de
   [--clear-scope --allow '<glob>' …] --json
 ```
 
+Đổi giao diện người dùng thấy (không chỉ logic trong tệp UI): thêm tiêu chí dưới (`<dir>`: `.claude/skills` hoặc `.agents/skills` có
+trong repo; agent con không tự nạp skill theo tên):
+`--criteria "Giao diện qua sàn b-ui: chạy sh <dir>/b-ui/scripts/floor.sh trên tệp UI đã sửa, sửa mọi FAIL đã xác nhận, REFLEX còn lại có lý do; bằng chứng là bảng tóm tắt thật của script"`
+
 Kết quả gồm `ticket`, `classification` (`plan`, `reason`, `depth`, `depth_reason`) và `assessment` (`risk`, `questions`, `notes`). Kiểm tra
 `classification.plan` và `classification.depth` khớp quyết định của bạn (Bint có thể nâng vì đường dẫn bảo vệ). Có câu hỏi thì hỏi người
 dùng rồi `bint task set <id> --verify-command … --criteria …` trước khi chạy.

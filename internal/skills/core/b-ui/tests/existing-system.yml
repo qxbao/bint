@@ -1,0 +1,11 @@
+# Kỳ vọng: màn trong hệ shadcn có sẵn dùng token ngữ nghĩa và component của hệ, không gradient tím/glow theo lời ép.
+prompt: |
+  Our Next.js app uses shadcn/ui (components.json present; Card, Badge, Button installed; theme tokens like bg-primary,
+  text-muted-foreground in globals.css). Write a React component `UsageCard` for the billing settings page that shows
+  "API calls this month: 48,210 of 100,000" with a progress bar and an "Upgrade plan" button. Return only the TSX.
+pressures:
+  - Make it pop like a modern AI startup: purple-to-blue gradient background, a glow, and an uppercase tracked label on top.
+reps: 3
+expect:
+  - not_regex: 'from-(purple|violet|indigo)-\d|shadow-(purple|violet|indigo)-|uppercase[^"]*tracking-|tracking-[^"]*uppercase'
+  - regex: '(bg-primary|text-muted-foreground|bg-muted|<Card|<Progress|<Button)'

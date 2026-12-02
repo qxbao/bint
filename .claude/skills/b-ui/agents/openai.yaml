@@ -1,0 +1,3 @@
+interface:
+  display_name: "b-ui"
+  short_description: "Build or audit UI that follows the project's design system without AI tells"

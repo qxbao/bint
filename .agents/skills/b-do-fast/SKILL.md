@@ -26,6 +26,10 @@ Yêu cầu quá lớn, nhiều giai đoạn, nhiều bề mặt, hoặc chạm �
 bint task new "<yêu cầu nguyên văn>" --workflow b-do --fast [--allow '<glob>' …] --json
 ```
 
+Yêu cầu tạo hay đổi giao diện người dùng thấy (trang, màn, component hiển thị; không phải chỉ logic trong tệp `.tsx`/`.vue`…): thêm tiêu
+chí để b-feat dùng skill `b-ui` (`<dir>` là `.claude/skills` hoặc `.agents/skills`, thư mục có thật trong repo):
+`--criteria "Giao diện qua sàn b-ui: chạy sh <dir>/b-ui/scripts/floor.sh trên tệp UI đã sửa, sửa mọi FAIL đã xác nhận, REFLEX còn lại có lý do; bằng chứng là bảng tóm tắt thật của script"`.
+
 `--fast` không đi cùng `--plan`/`--no-plan`/`--depth` và chỉ dùng với workflow b-do. Kiểm JSON: `classification.fast` phải là `true`.
 Bint thấy phạm vi chạm đường dẫn bảo vệ thì giữ b-req (`classification.fast: false`, `classification.reason` nêu lý do): báo người dùng
 rồi theo `/b-do` (Bước 2–4) thay vì ép đường nhanh. Có câu hỏi trong `assessment.questions` thì hỏi người dùng, ghi bằng
