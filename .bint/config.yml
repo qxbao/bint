@@ -51,6 +51,16 @@ harnesses:
       reviewer:     "gemini-4-argon-high"
       evolver:      "gemini-4-argon-high"
       reflector:    "gemini-4-argon-high"
+  omp:                      # bint run / bint eval với omp (omp -p --mode json; chi phí thật, --max-cost)
+    binary: ""
+    model: null             # null = model mặc định của omp (modelRoles.default); nhận provider/model, ví dụ "anthropic/claude-sonnet-5-5"
+    extra_args: []          # ví dụ ["--thinking", "low"]
+    models:
+      planner:      ""
+      implementer:  ""
+      reviewer:     ""
+      evolver:      ""
+      reflector:    ""
 
 roles:
   planner: claude
@@ -158,6 +168,7 @@ tasks:
 
 workflow:                   # workflow gốc do Bint điều phối (bint run)
   verify:
+    dynamic: on
     affected_command: "go test -timeout 30m {test_dirs}"
     bint_config_full: false # đổi .bint/** không nới kiểm chứng ra full (cổng done vẫn chạy đầy đủ một lần)
   perf:
