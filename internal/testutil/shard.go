@@ -44,10 +44,10 @@ var noShardFlags = []string{
 	"blockprofile", "mutexprofile", "trace",
 }
 
-// shardProcs trả số tiến trình con sẽ dùng; 0 nghĩa là không chia.
-func shardProcs(args []string) int {
+// shardable cho biết lần chạy được phép chia: không phải tiến trình con của một mẻ, không có cờ lọc hay đo đạc.
+func shardable(args []string) bool {
 	if os.Getenv(envShardChild) != "" {
-		return 0
+		return false
 	}
 	for _, a := range args {
 		name := strings.TrimLeft(a, "-")
@@ -57,9 +57,17 @@ func shardProcs(args []string) int {
 		name = strings.TrimPrefix(name, "test.")
 		for _, f := range noShardFlags {
 			if name == strings.TrimPrefix(f, "test.") {
-				return 0
+				return false
 			}
 		}
+	}
+	return true
+}
+
+// shardProcs trả số tiến trình con sẽ dùng; 0 nghĩa là không chia.
+func shardProcs(args []string) int {
+	if !shardable(args) {
+		return 0
 	}
 	n := min(runtime.NumCPU(), maxShardProcs)
 	if v := os.Getenv(envShardProcs); v != "" {
@@ -79,19 +87,68 @@ func shardProcs(args []string) int {
 // RunTests chạy test của gói, chia ra nhiều tiến trình con khi được (xem đầu tệp); trả mã thoát.
 func RunTests(m *testing.M) int {
 	preferDirectGit()
+	exitWithParent()
 	procs := shardProcs(os.Args[1:])
+	part, parts := shardSplit()
+	if parts > 1 && !shardable(os.Args[1:]) {
+		parts = 1 // -run/-skip… đã chọn test: phần chia của CI không áp lên lựa chọn của người chạy
+	}
 	if procs == 0 {
-		return m.Run()
+		if parts < 2 {
+			return m.Run()
+		}
+		procs = 1
 	}
 	names, err := listTests()
 	if err != nil {
+		if parts > 1 {
+			fmt.Fprintf(os.Stderr, "testutil: liệt kê test để lấy phần %d/%d: %v\n", part, parts, err)
+			return 1
+		}
 		fmt.Fprintf(os.Stderr, "testutil: liệt kê test để chia tiến trình: %v; chạy tuần tự\n", err)
 		return m.Run()
 	}
-	if len(names) < 2 {
+	if parts > 1 {
+		names = splitNames(names, part, parts)
+	} else if len(names) < 2 {
 		return m.Run()
 	}
 	return runShards(names, procs)
+}
+
+// envShardSplit=k/n chỉ chạy phần thứ k (từ 1) trong n phần test top-level của gói, để CI chia một gói quá nặng
+// (internal/workflow) ra nhiều runner. Phần được tính từ tên test (splitNames), không từ số đo thời gian: mỗi runner
+// có cache số đo riêng, chia theo số đo thì hai runner có thể cùng bỏ sót hay cùng chạy một test.
+const envShardSplit = "BINT_TEST_SPLIT"
+
+// shardSplit đọc envShardSplit; trả (1, 1) khi không đặt hoặc sai dạng.
+func shardSplit() (part, parts int) {
+	v := os.Getenv(envShardSplit)
+	if v == "" {
+		return 1, 1
+	}
+	a, b, ok := strings.Cut(v, "/")
+	k, err1 := strconv.Atoi(a)
+	n, err2 := strconv.Atoi(b)
+	if !ok || err1 != nil || err2 != nil || n < 1 || k < 1 || k > n {
+		fmt.Fprintf(os.Stderr, "testutil: %s=%q không hợp lệ (dạng k/n, 1 ≤ k ≤ n), chạy mọi test\n", envShardSplit, v)
+		return 1, 1
+	}
+	return k, n
+}
+
+// splitNames trả phần thứ part (từ 1) trong parts phần: xếp tên theo thứ tự chữ rồi chia vòng tròn. Mọi runner tính
+// ra cùng một cách chia, gộp các phần đúng bằng toàn bộ test.
+func splitNames(names []string, part, parts int) []string {
+	sorted := slices.Clone(names)
+	slices.Sort(sorted)
+	var out []string
+	for i, n := range sorted {
+		if i%parts == part-1 {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // preferDirectGit: trên Windows, PATH ngoài Git Bash (PowerShell, cmd) tìm thấy Git\cmd\git.exe, một trình bọc tự
@@ -114,6 +171,51 @@ func preferDirectGit() {
 		return
 	}
 	os.Setenv("PATH", direct+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// envShardParent: PID tiến trình cha của một mẻ (runBatch). go test giết tiến trình cha khi quá -timeout (hay người
+// dùng/agent giết nó) nhưng không giết tiến trình con: trên Windows tiến trình con không chết theo cha. Mẻ mồ côi chạy
+// tiếp hàng phút, giữ chỗ chạy (acquireSlot) và CPU, làm lần chạy sau chậm hẳn; go test còn không xoá được binary
+// test đang chạy ("unlinkat … Access is denied").
+const envShardParent = "BINT_TEST_SHARD_PARENT"
+
+// exitWithParent: trong tiến trình con của một mẻ, thoát khi tiến trình cha không còn.
+func exitWithParent() {
+	v := os.Getenv(envShardParent)
+	// Không để lọt xuống tiến trình cháu: test chạy lại chính binary test (fixture) đi qua RunTests nhưng có cha khác.
+	os.Unsetenv(envShardParent)
+	ppid, err := strconv.Atoi(v)
+	if err != nil || ppid <= 0 {
+		return
+	}
+	gone := func() {
+		fmt.Fprintf(os.Stderr, "testutil: tiến trình cha (pid %d) đã thoát; dừng mẻ test\n", ppid)
+		os.Exit(3)
+	}
+	if runtime.GOOS == "windows" {
+		// Windows không gán lại cha cho tiến trình mồ côi; chờ trên handle của tiến trình cha (mở khi cha còn sống:
+		// runBatch đợi tiến trình con xong, nên PID chưa thể bị tái dùng lúc này).
+		p, err := os.FindProcess(ppid)
+		if err != nil {
+			gone()
+		}
+		go func() {
+			p.Wait()
+			gone()
+		}()
+		return
+	}
+	// Unix: tiến trình mồ côi được gán cho init hay subreaper, Getppid đổi.
+	if os.Getppid() != ppid {
+		gone()
+	}
+	go func() {
+		for range time.Tick(time.Second) {
+			if os.Getppid() != ppid {
+				gone()
+			}
+		}
+	}()
 }
 
 var testLine = regexp.MustCompile(`^(Test|Example|Fuzz)\w*$`)
@@ -141,19 +243,15 @@ func listTests() ([]string, error) {
 // quả test. Mỗi mẻ ghi nhật ký riêng; tiến trình cha gộp lại vào tệp go test chờ (xem mergeTestlogs).
 const testlogFlag = "-test.testlogfile="
 
-// runShards chạy mỗi test top-level trong một tiến trình con (khởi động binary test chỉ tốn vài chục ms), procs
-// tiến trình cùng lúc, test dài trước theo thời gian đo ở lần chạy trước (durations; test chưa đo xếp đầu). Gói
-// chậm có vài test dài hàng trăm giây: chạy chúng sau cùng thì thời gian cả gói thành tổng của phần còn lại cộng
-// test dài nhất. Đầu ra mỗi mẻ được in nguyên khối khi mẻ xong, bỏ dòng PASS/FAIL cuối; dòng kết thúc của gói in
-// một lần ở cuối để go test và test2json đọc như một lần chạy.
+// runShards chạy test top-level theo mẻ (planBatches), mỗi mẻ một tiến trình con, procs tiến trình cùng lúc, test
+// dài trước theo thời gian đo ở lần chạy trước (durations; test chưa đo xếp đầu). Gói chậm có vài test dài hàng
+// trăm giây: chạy chúng sau cùng thì thời gian cả gói thành tổng của phần còn lại cộng test dài nhất. Đầu ra mỗi mẻ
+// được in nguyên khối khi mẻ xong, bỏ dòng PASS/FAIL cuối; dòng kết thúc của gói in một lần ở cuối để go test và
+// test2json đọc như một lần chạy.
 func runShards(names []string, procs int) int {
-	procs = min(procs, len(names))
 	known := loadDurations()
-	order := longestFirst(names, known)
-	batches := make([][]string, len(order))
-	for i, n := range order {
-		batches[i] = []string{n}
-	}
+	batches := planBatches(names, known)
+	procs = min(procs, len(batches))
 	measured := map[string]float64{}
 	failfast := hasFlag(os.Args[1:], "failfast")
 	args, testlog := splitTestlog(os.Args[1:])
@@ -192,7 +290,11 @@ func runShards(names []string, procs int) int {
 				out, ok, took := runBatch(args, b, logDir)
 				mu.Lock()
 				if ok {
-					measured[b[0]] = took.Seconds()
+					// Mẻ nhiều test chỉ đo được tổng: chia đều. Một test trong mẻ chậm đi thì cả mẻ vượt ngưỡng
+					// batchShort ở lần sau, được chạy riêng và đo lại đúng.
+					for _, n := range b {
+						measured[n] = took.Seconds() / float64(len(b))
+					}
 				}
 				os.Stdout.Write(out)
 				if !ok {
@@ -270,7 +372,12 @@ func runBatch(base, names []string, logDir string) ([]byte, bool, time.Duration)
 	// nhưng giá trị tách rời sẽ thành đối số vị trí.
 	args = append(args, "-test.run=^("+strings.Join(names, "|")+")$")
 	cmd := exec.Command(os.Args[0], args...)
-	cmd.Env = append(os.Environ(), envShardChild+"=1")
+	cmd.Env = append(os.Environ(), envShardChild+"=1", envShardParent+"="+strconv.Itoa(os.Getpid()))
+	// Với -race, tiến trình còn goroutine sống ngủ atexit_sleep_ms (mặc định 1 s) trước khi thoát; nhân với hàng
+	// nghìn tiến trình con là nhiều phút giữ chỗ chạy (acquireSlot) không làm gì. Race đã gặp vẫn được báo ngay.
+	if _, ok := os.LookupEnv("GORACE"); !ok {
+		cmd.Env = append(cmd.Env, "GORACE=atexit_sleep_ms=0")
+	}
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
@@ -279,16 +386,57 @@ func runBatch(base, names []string, logDir string) ([]byte, bool, time.Duration)
 	return trimResultLine(buf.Bytes()), err == nil, time.Since(start)
 }
 
-// Thời gian từng test top-level của gói, đo ở lần chạy trước (chỉ test qua), để xếp test dài chạy trước. Lưu ở
-// %TEMP%/bint-test-durations/<băm thư mục gói>.json: tiến trình test của go test chạy ở thư mục gói. Chỉ là gợi ý
-// xếp lịch: tệp thiếu hay hỏng thì xếp theo thứ tự khai báo.
+// Thời gian từng test top-level của gói, đo ở lần chạy trước (chỉ test qua), để xếp test dài chạy trước và gộp test
+// ngắn thành mẻ. Lưu ở <thư mục>/<băm thư mục gói>.json (tiến trình test của go test chạy ở thư mục gói); thư mục là
+// BINT_TEST_DURATIONS_DIR nếu đặt (CI giữ nó qua actions/cache), không thì %TEMP%/bint-test-durations. Chỉ là gợi ý
+// xếp lịch: tệp thiếu hay hỏng thì xếp theo thứ tự khai báo, mỗi test một tiến trình.
+const envShardDurations = "BINT_TEST_DURATIONS_DIR"
+
 func durationsPath() string {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return ""
 	}
+	dir := os.Getenv(envShardDurations)
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "bint-test-durations")
+	}
 	sum := sha256.Sum256([]byte(strings.ToLower(filepath.Clean(cwd))))
-	return filepath.Join(os.TempDir(), "bint-test-durations", hex.EncodeToString(sum[:8])+".json")
+	return filepath.Join(dir, hex.EncodeToString(sum[:8])+".json")
+}
+
+// Gộp mẻ: mỗi tiến trình con tốn thời gian khởi động/thoát cố định (nạp binary, init gói; trên Windows còn Defender
+// quét), đáng kể so với test chỉ vài chục ms. Test đã đo dưới batchShort được gộp, mỗi mẻ tối đa batchTarget giây
+// theo số đo cũ; test dài hay chưa đo vẫn chạy riêng. Mẻ nhỏ để đuôi lịch (test ngắn chạy sau cùng) vẫn chia đều.
+const (
+	batchShort  = 2.0
+	batchTarget = 4.0
+)
+
+// planBatches xếp test theo longestFirst rồi gộp các test ngắn liền nhau thành mẻ (xem batchShort).
+func planBatches(names []string, known map[string]float64) [][]string {
+	var (
+		out  [][]string
+		cur  []string
+		curT float64
+	)
+	for _, n := range longestFirst(names, known) {
+		d, ok := known[n]
+		if !ok || d >= batchShort {
+			out = append(out, []string{n})
+			continue
+		}
+		if len(cur) > 0 && curT+d > batchTarget {
+			out = append(out, cur)
+			cur, curT = nil, 0
+		}
+		cur = append(cur, n)
+		curT += d
+	}
+	if len(cur) > 0 {
+		out = append(out, cur)
+	}
+	return out
 }
 
 func loadDurations() map[string]float64 {
@@ -380,6 +528,9 @@ func mergeTestlogs(path, dir string) error {
 		return err
 	}
 	c := newTestlogCompactor(cwd, os.TempDir())
+	// Tiến trình cha không qua m.Run nên các biến nó đọc không vào nhật ký; BINT_TEST_SPLIT đổi tập test đã chạy,
+	// thiếu dòng này thì go test dùng lại kết quả của phần khác.
+	c.emit("getenv " + envShardSplit)
 	for _, e := range ents {
 		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {

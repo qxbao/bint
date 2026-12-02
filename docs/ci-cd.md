@@ -24,8 +24,25 @@ Không workflow nào publish artifact ra ngoài, tạo tag hay deploy ở trạn
 
 ### Các job
 
-Bốn job chạy song song: Lint, Test (race) và Build trên `ubuntu-24.04`, Test (Windows) trên `windows-2025`; mỗi job có `timeout-minutes`. Quyền của toàn
+Các job chạy song song: Lint, Test (race) và Build trên `ubuntu-24.04`, Test (Windows) trên `windows-2025`; mỗi job có `timeout-minutes`.
+Hai job test chạy theo matrix `part: [a1, a2, b, c]` (8 runner test cùng lúc). Quyền của toàn
 workflow: `contents: read`; checkout với `persist-credentials: false`. Không dùng secret nào.
+
+**Chia gói giữa các runner test.** `.github/scripts/test-packages.sh <a1|a2|b|c>` in danh sách gói của mỗi phần:
+`a1`, `a2` = `internal/workflow`, mỗi phần một nửa số test top-level (`BINT_TEST_SPLIT=1/2`, `2/2`: `testutil.RunTests`
+xếp tên test theo thứ tự chữ rồi chia vòng tròn, không theo số đo, nên hai runner luôn chia giống nhau); `b` =
+`internal/tui/...`, `internal/app/...` và `internal/eval`; `c` = mọi gói còn lại (gói mới tự vào `c`, không gói nào bị sót
+hay chạy hai lần). Gói `workflow` chạy một mình trên runner vẫn mất 924 s (7c451d3) vì bị giới hạn bởi tổng khối lượng
+test trên 4 lõi, nên phải chia test của chính nó. Runner có 4 lõi; bộ test bị chặn bởi việc sinh tiến trình (git, sh,
+bint), nên chia ra nhiều runner rút ngắn gần tỉ lệ thời gian chờ. Repository công khai nên runner chuẩn không tính
+phút. Trước khi chia và bỏ fsync trong test (commit e531515): Test (Windows) 35 phút, Test (race) 16 phút. Sau (PR #11,
+lần đầu chưa có cache số đo): cả lượt CI 16,5 phút; gói chậm nhất trên Windows là workflow 838 s, tui/app 606 s, cli
+381 s. Phần nào chậm hẳn các phần khác thì cân lại trong script (thời gian từng gói ở dòng `ok` cuối log của job).
+
+**Số đo thời gian test giữa các lần chạy.** `testutil.RunTests` xếp test dài chạy trước và gộp các test ngắn đã đo vào
+chung một tiến trình con, dựa trên thời gian đo ở lần chạy trước. Runner mới không có số đo đó, nên mỗi job test đặt
+`BINT_TEST_DURATIONS_DIR` vào `runner.temp` và giữ thư mục này bằng `actions/cache` (khoá theo job, phần và `run_id`, khôi
+phục bản gần nhất theo tiền tố). Cache trống (lần đầu, cache bị xoá) chỉ làm chậm hơn, không làm sai kết quả.
 
 **Lint** (10 phút)
 
@@ -50,6 +67,10 @@ staticcheck chạy với bộ quy tắc mặc định, không có tệp cấu h�
   `[no test files]`), không package nào bị loại.
 - `-race` cần CGO; gcc có sẵn trên runner Ubuntu. Đây là lựa chọn có chủ đích vì Bint có khoá
   ghi, spool và worktree song song.
+- `GORACE=atexit_sleep_ms=0`: mặc định tiến trình build với `-race` còn goroutine sống ngủ 1 s trước khi thoát. Mỗi mẻ
+  test của `testutil.RunTests` và mỗi fixture chạy lại binary test là một tiến trình, hơn một nghìn lần mỗi job, nên
+  khoản ngủ này chiếm nhiều phút. Race đã phát hiện vẫn được báo và làm test fail như cũ. `RunTests` tự đặt biến này
+  cho tiến trình con khi `GORACE` chưa đặt, nên chạy `-race` trên máy dev cũng được lợi.
 - `-count=1` vì `actions/setup-go` khôi phục cache build (gồm cache kết quả test); kiểm thử
   đầu-cuối gọi `git` thật nên không nên dùng lại kết quả cũ.
 - Bước "Môi trường" in phiên bản Go/git và đặt `user.name`/`user.email` toàn cục cho git
@@ -77,6 +98,15 @@ staticcheck chạy với bộ quy tắc mặc định, không có tệp cấu h�
   `mingw64\bin\git.exe`, nên mỗi lệnh tốn gấp đôi thời gian. `RunTests` đưa `mingw64\bin` lên đầu PATH của tiến
   trình test.
 - Bước "Môi trường" chạy bằng `bash` (Git Bash có sẵn trên runner), giống job Test (race).
+- Runner `windows-2025` đã tắt quét thời gian thực của Defender (`RealTimeProtectionEnabled : False`, đo ở PR #11),
+  nên không cần bước loại trừ thư mục. Trên máy dev Defender vẫn bật; chi phí lớn nhất của test E2E là fsync, đã bỏ
+  qua `testutil.Isolate` (xem `fsafe.EnvNoSync`).
+- `testutil.RunTests` gộp các test ngắn đã đo (dưới 2 s, mỗi mẻ tối đa 4 s theo số đo) vào một tiến trình con, nên
+  test trong cùng gói có thể chạy chung tiến trình. Test không được dựa vào việc có tiến trình riêng: trạng thái toàn cục
+  phải được dọn qua `t.Cleanup`/`t.Setenv`, như khi chạy `BINT_TEST_PROCS=1`.
+- Khi tiến trình cha của một gói bị giết (quá `-timeout`, hay bị người dùng/agent giết), tiến trình con của các mẻ
+  (`BINT_TEST_SHARD_PARENT`) tự thoát. Trước đây trên Windows chúng chạy tiếp, giữ chỗ chạy và CPU, làm lần chạy sau chậm
+  hẳn, và `go test` báo `unlinkat …test.exe: Access is denied`.
 
 **Build (đa nền tảng)** (15 phút)
 
@@ -161,8 +191,8 @@ CI hay toolchain pin đổi…) chạy `eval.test_command` và ghi lý do.
 
 ## Xem kết quả CI trên GitHub
 
-- PR: mục **Checks** ở cuối PR hiện ba check `CI / Lint`, `CI / Test (race)`,
-  `CI / Build (đa nền tảng)`.
+- PR: mục **Checks** ở cuối PR hiện các check `CI / Lint`, `CI / Test (race, a|b|c)`,
+  `CI / Test (Windows, a|b|c)`, `CI / Build (đa nền tảng)`.
 - Tab **Actions** → workflow **CI** → chọn lần chạy → từng job/bước có log; lỗi gofmt được
   đánh dấu bằng annotation `::error::`.
 - CLI: `gh run list --workflow ci.yml`, `gh run view <id> --log-failed`,

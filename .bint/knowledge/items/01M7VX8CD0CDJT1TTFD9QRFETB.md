@@ -9,19 +9,19 @@ scope:
     - internal/testutil/**
 evidence:
   - path: internal/testutil/shard.go
-    lines: "286"
+    lines: "340"
     fingerprint: lines:69fcfb1efb8c6da1
 origin:
   kind: agent
   session: d7a27d4c-ad07-47d5-8ea8-3a652ba4e66f
   commit: 39a9b702c4f995ee2551b64b968acbcccb8e0e80
 author: orca <dquanbao@gmail.com>
-reviewed_by: orca <dquanbao@gmail.com>
-reviewed_at: "2026-11-24T17:04:46Z"
+reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
+reviewed_at: "2026-12-02T03:05:41Z"
 version: 1
 created_at: "2026-11-20T07:20:41Z"
 updated_at: "2026-11-20T10:58:53Z"
-verified_at: "2026-11-24T17:04:46Z"
+verified_at: "2026-12-02T03:05:41Z"
 status_reason: người duyệt chấp nhận
 ---
 

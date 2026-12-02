@@ -10,7 +10,7 @@ scope:
     - internal/testutil/**
 evidence:
   - path: internal/testutil/git.go
-    lines: "23"
+    lines: "24"
     fingerprint: lines:fc271feb12d55252
   - path: internal/workflow/isolation.go
     lines: "459"
@@ -20,12 +20,12 @@ origin:
   session: 90ad2213-bdd5-45d1-913b-958c3658463a
   commit: dd5a45ed7167bfd7ffb0821ef58679f565d77f70
 author: orca <dquanbao@gmail.com>
-reviewed_by: orca <dquanbao@gmail.com>
-reviewed_at: "2026-11-28T22:11:54Z"
+reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
+reviewed_at: "2026-12-02T03:05:41Z"
 version: 1
 created_at: "2026-11-13T18:25:20Z"
 updated_at: "2026-11-14T05:31:48Z"
-verified_at: "2026-11-28T22:11:54Z"
+verified_at: "2026-12-02T03:05:41Z"
 status_reason: người duyệt chấp nhận
 ---
 

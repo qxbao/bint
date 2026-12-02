@@ -64,9 +64,13 @@ jobs:
           GOOS=windows staticcheck ./...
 
   test:
-    name: Test (race)
+    name: Test (race, ${{ matrix.part }})
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a1, a2, b, c]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -84,19 +88,39 @@ jobs:
           git config --global user.name "bint-ci"
           git config --global user.email "bint-ci@users.noreply.github.com"
 
+      # Thời gian từng test của lần chạy trước: testutil.RunTests xếp test dài trước và gộp test ngắn vào một tiến
+      # trình con. Khoá theo run_id để lần nào cũng lưu bản mới; khôi phục bản gần nhất theo tiền tố.
+      - name: Khôi phục số đo thời gian test
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bint-test-durations
+          key: test-durations-${{ github.job }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-durations-${{ github.job }}-${{ matrix.part }}-
+
       # -race cần CGO (gcc có sẵn trên runner). -count=1 bỏ qua cache kết quả test
-      # vì cache build được khôi phục giữa các lần chạy.
+      # vì cache build được khôi phục giữa các lần chạy. GORACE: mặc định race detector ngủ 1 s khi thoát nếu còn
+      # goroutine; với hàng nghìn tiến trình con (testutil.RunTests) và fixture chạy lại binary test, đó là nhiều phút.
       - name: go test -race
         env:
           CGO_ENABLED: "1"
-        run: go test -race -count=1 -timeout 20m ./...
+          GORACE: atexit_sleep_ms=0
+          BINT_TEST_DURATIONS_DIR: ${{ runner.temp }}/bint-test-durations
+          PART: ${{ matrix.part }}
+        run: |
+          pkgs=$(bash .github/scripts/test-packages.sh "$PART")
+          case "$PART" in a1) export BINT_TEST_SPLIT=1/2 ;; a2) export BINT_TEST_SPLIT=2/2 ;; esac
+          go test -race -count=1 -timeout 20m $pkgs
 
   # go vet/staticcheck với GOOS=windows chỉ bắt lỗi biên dịch; lỗi hành vi riêng của Windows (tiến trình bị giết trả
   # "exit status 1", CRLF, khoá LockFileEx, git chậm làm lộ race) chỉ thấy khi chạy test trên Windows thật.
   test-windows:
-    name: Test (Windows)
+    name: Test (Windows, ${{ matrix.part }})
     runs-on: windows-2025
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [a1, a2, b, c]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,12 +138,25 @@ jobs:
           git config --global user.name "bint-ci"
           git config --global user.email "bint-ci@users.noreply.github.com"
 
+      - name: Khôi phục số đo thời gian test
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bint-test-durations
+          key: test-durations-${{ github.job }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-durations-${{ github.job }}-${{ matrix.part }}-
+
       # Không -race (cần CGO và gcc, runner Windows không có sẵn). Test E2E bị chặn bởi việc sinh tiến trình git
       # (chậm trên Windows); testutil.RunTests chia test của gói ra nhiều tiến trình con (BINT_TEST_PROCS, mặc định
       # min(số CPU, 8)). Hạn mỗi gói vẫn 30 phút, không dùng mặc định 10 phút của go test.
       - name: go test
         shell: bash
-        run: go test -count=1 -timeout 30m ./...
+        env:
+          BINT_TEST_DURATIONS_DIR: ${{ runner.temp }}/bint-test-durations
+          PART: ${{ matrix.part }}
+        run: |
+          pkgs=$(bash .github/scripts/test-packages.sh "$PART")
+          case "$PART" in a1) export BINT_TEST_SPLIT=1/2 ;; a2) export BINT_TEST_SPLIT=2/2 ;; esac
+          go test -count=1 -timeout 30m $pkgs
 
   build:
     name: Build (đa nền tảng)

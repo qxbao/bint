@@ -1,10 +1,16 @@
 package testutil
 
 import (
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"bint/internal/fslock"
 )
 
 func TestTrimResultLine(t *testing.T) {
@@ -106,6 +112,107 @@ func TestUnderDir(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanBatchesGroupsShortMeasuredTests(t *testing.T) {
+	known := map[string]float64{"TestLong": 30, "TestMid": 2.5, "TestA": 1.5, "TestB": 1.5, "TestC": 1.5, "TestD": 0.1, "TestE": 0.1}
+	got := planBatches([]string{"TestA", "TestNew", "TestB", "TestLong", "TestC", "TestMid", "TestD", "TestE"}, known)
+	want := [][]string{{"TestNew"}, {"TestLong"}, {"TestMid"}, {"TestA", "TestB"}, {"TestC", "TestD", "TestE"}}
+	if !slices.EqualFunc(got, want, slices.Equal[[]string]) {
+		t.Fatalf("planBatches = %v, muốn %v", got, want)
+	}
+	if got := planBatches([]string{"TestX", "TestY"}, nil); len(got) != 2 {
+		t.Fatalf("chưa đo: mỗi test một mẻ, được %v", got)
+	}
+}
+
+func TestSplitNamesPartitionsDeterministically(t *testing.T) {
+	names := []string{"TestE", "TestA", "TestD", "TestC", "TestB"}
+	var all []string
+	for k := 1; k <= 2; k++ {
+		all = append(all, splitNames(names, k, 2)...)
+	}
+	if got, want := splitNames(names, 1, 2), []string{"TestA", "TestC", "TestE"}; !slices.Equal(got, want) {
+		t.Fatalf("phần 1/2 = %v, muốn %v", got, want)
+	}
+	slices.Sort(all)
+	if want := []string{"TestA", "TestB", "TestC", "TestD", "TestE"}; !slices.Equal(all, want) {
+		t.Fatalf("gộp các phần = %v, muốn đúng mọi test một lần", all)
+	}
+	if got := splitNames(names[:1], 2, 3); len(got) != 0 {
+		t.Fatalf("phần không có test: %v", got)
+	}
+}
+
+func TestShardSplitParsesEnv(t *testing.T) {
+	for v, want := range map[string][2]int{"": {1, 1}, "2/3": {2, 3}, "1/1": {1, 1}, "0/2": {1, 1}, "3/2": {1, 1}, "x": {1, 1}, "1/0": {1, 1}} {
+		t.Setenv(envShardSplit, v)
+		if k, n := shardSplit(); k != want[0] || n != want[1] {
+			t.Errorf("%s=%q: %d/%d, muốn %d/%d", envShardSplit, v, k, n, want[0], want[1])
+		}
+	}
+}
+
+// Vai trò của binary test khi chạy lại làm tiến trình phụ cho TestExitWithParentStopsOrphanBatch.
+const envOrphanRole = "BINT_TESTUTIL_ORPHAN_ROLE"
+
+func TestExitWithParentHelper(t *testing.T) {
+	dir := os.Getenv("BINT_TESTUTIL_ORPHAN_DIR")
+	switch os.Getenv(envOrphanRole) {
+	case "parent": // khởi động một mẻ giả rồi thoát ngay, không chờ: mẻ thành mồ côi
+		cmd := exec.Command(os.Args[0], "-test.run=^TestExitWithParentHelper$")
+		cmd.Env = append(os.Environ(), envOrphanRole+"=orphan", envShardParent+"="+strconv.Itoa(os.Getpid()))
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		for !fileExists(filepath.Join(dir, "ready")) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		os.Exit(0)
+	case "orphan": // giữ khoá tới khi thoát; hệ điều hành nhả khoá khi tiến trình chết
+		f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if busy, err := fslock.Try(f, true); err != nil || busy {
+			t.Fatalf("khoá: busy=%v err=%v", busy, err)
+		}
+		exitWithParent()
+		if os.Getenv(envShardParent) != "" {
+			t.Fatal("exitWithParent phải xoá biến PID cha khỏi môi trường của tiến trình cháu")
+		}
+		os.WriteFile(filepath.Join(dir, "ready"), nil, 0o644)
+		time.Sleep(60 * time.Second)
+		os.Exit(0)
+	}
+}
+
+func TestExitWithParentStopsOrphanBatch(t *testing.T) {
+	dir := t.TempDir()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestExitWithParentHelper$")
+	cmd.Env = append(os.Environ(), envOrphanRole+"=parent", "BINT_TESTUTIL_ORPHAN_DIR="+dir)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("tiến trình cha giả: %v\n%s", err, out)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		busy, err := fslock.Try(f, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !busy {
+			return // mẻ mồ côi đã thoát
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("mẻ mồ côi vẫn chạy sau khi tiến trình cha thoát")
+		}
+	}
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func TestLongestFirstPutsUnmeasuredThenSlowest(t *testing.T) {
 	known := map[string]float64{"TestA": 1, "TestB": 30, "TestC": 5}
