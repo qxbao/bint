@@ -12,12 +12,13 @@ const EnvOff = "BINT_DYNAMIC_RECORD_OFF"
 
 // MaybeRefresh tách (không chờ) một tiến trình `bint test record --if-stale` ghi/làm mới bản ghi của lớp dynamic, nếu tới hạn thử lại và chưa có
 // lượt nào đang chạy. Rẻ: chỉ đọc marker và thử khoá; việc kiểm tra bản ghi cũ và ghi nằm ở tiến trình con. ecos giới hạn các hệ sinh thái
-// cần xét (rỗng: mọi hệ sinh thái có lớp dynamic). Trả true khi đã tách tiến trình. Không bao giờ lỗi: làm mới nền chỉ là tối ưu.
-func MaybeRefresh(root, stateDir string, ecos []string) bool {
+// cần xét (rỗng: mọi hệ sinh thái có lớp dynamic). head là commit HEAD của root (rỗng: không biết): lượt trước xong ở commit khác thì làm mới
+// sớm, không chờ hết cooldown (due). Trả true khi đã tách tiến trình. Không bao giờ lỗi: làm mới nền chỉ là tối ưu.
+func MaybeRefresh(root, stateDir string, ecos []string, head string) bool {
 	if root == "" || stateDir == "" || os.Getenv(EnvOff) != "" || isTestBinary() {
 		return false
 	}
-	if time.Now().Before(readMarker(stateDir).RetryAfter) {
+	if !due(readMarker(stateDir), head, time.Now()) {
 		return false
 	}
 	// Khoá đang bị giữ: đã có lượt nền (hoặc `bint test record` tay) chạy.

@@ -61,7 +61,8 @@ func BgraphDir(tasksDir string) string {
 }
 
 // refreshDynamicRecords tách lượt làm mới bản ghi dynamic ngầm (dynrec.MaybeRefresh) khi lớp dynamic đang bật mà có thể thiếu bản ghi: dynamic=on
-// (mọi hệ sinh thái), hoặc bgraph báo `dynamic_skipped: <eco>: no records` (bgraph.toml bật, chưa có bản ghi của <eco>). Ghi ở cây chính của repo
+// (mọi hệ sinh thái), hoặc bgraph báo `dynamic_skipped: <eco>: no records` (bgraph.toml bật, chưa có bản ghi của <eco>). HEAD của cây chính đổi
+// (commit, land) thì làm mới sớm thay vì chờ hết cooldown, để bản ghi theo kịp mã vừa sửa. Ghi ở cây chính của repo
 // chứ không ở cây của tác vụ: root có thể là worktree tạm. Không chạy khi dynamic=off hoặc dynamic_record=off.
 func refreshDynamicRecords(ctx context.Context, root, stateDir string, o SelectOpts, sel affected.Selection) {
 	if o.Dynamic == "off" || o.DynamicRecord == "off" {
@@ -82,7 +83,8 @@ func refreshDynamicRecords(ctx context.Context, root, stateDir string, o SelectO
 		}
 	}
 	if main := mainCheckout(ctx, root); main != "" {
-		dynrec.MaybeRefresh(main, stateDir, ecos)
+		head, _ := gitrepo.Run(ctx, main, "rev-parse", "HEAD")
+		dynrec.MaybeRefresh(main, stateDir, ecos, strings.TrimSpace(head))
 	}
 }
 

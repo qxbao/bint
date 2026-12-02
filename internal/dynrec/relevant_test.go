@@ -3,6 +3,7 @@ package dynrec
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/qxbao/bgraph"
 )
@@ -19,6 +20,9 @@ func statusIncomplete(eco string, records, units, testUnits, usable, incomplete 
 	if incomplete > 0 {
 		st.Unusable[unusableIncomplete] = incomplete
 	}
+	if n := records - incomplete - usable; n > 0 {
+		st.Unusable[unusableStale] = n // phần đầy đủ còn lại là bản ghi cũ
+	}
 	st.Stale = isStale(st.DynamicStatus)
 	return st
 }
@@ -32,6 +36,10 @@ func TestStaleIgnoresIncompleteRecords(t *testing.T) {
 		want bool
 	}{
 		{"bint thật", statusIncomplete("go", 2583, 2583, 73, 1019, 1564), false},
+		// Go ghi tiếp được: một bản ghi đầy đủ cũ là đủ để làm mới (chỉ chạy lại hàm đó); hệ khác vẫn theo ngưỡng một nửa.
+		{"go một bản cũ", statusIncomplete("go", 2583, 2583, 73, 1018, 1564), true},
+		{"python một bản cũ", status("python", 100, 100, 100, 99), false},
+		{"python cũ quá nửa", status("python", 100, 100, 100, 40), true},
 		{"phần đầy đủ cũ quá nửa", statusIncomplete("go", 2583, 2583, 73, 400, 1564), true},
 		{"toàn bản chưa đủ", statusIncomplete("go", 100, 100, 5, 0, 100), false},
 		{"chưa có bản ghi", status("go", 0, 0, 5, 0), true},
@@ -68,14 +76,47 @@ func TestDescribe(t *testing.T) {
 	}{
 		{status("go", 479, 340, 20, 31), "bản ghi cũ: 31/479"},
 		{status("go", 0, 0, 20, 0), "chưa có bản ghi cho 20"},
-		{status("go", 10, 10, 20, 9), "bản ghi dùng được: 9/10"},
+		{status("python", 10, 10, 20, 9), "bản ghi dùng được: 9/10"},
+		{status("go", 10, 10, 20, 9), "1 cần ghi lại"},
 		{statusIncomplete("go", 2583, 2583, 73, 1019, 1564), "1564 chưa đủ"},
 		{statusIncomplete("go", 2583, 2583, 73, 400, 1564), "bản ghi cũ: 400/1019"},
+		{statusIncomplete("go", 2583, 2583, 73, 400, 1564), "619 cần ghi lại"},
+		{status("python", 100, 100, 100, 40), "cần từ một nửa"},
 		{EcoStatus{DynamicStatus: bgraph.DynamicStatus{Eco: "go", Records: 50, Units: 50, TestUnits: 5}, Stale: true}, "môi trường khác"},
 	}
 	for _, c := range cases {
 		if got := c.st.Describe(); !strings.Contains(got, c.want) {
 			t.Errorf("Describe() = %q, muốn chứa %q", got, c.want)
+		}
+	}
+}
+
+// TestDue: HEAD đổi sau lượt ok/fresh thì làm mới sớm (sau CooldownMoved), không chờ hết CooldownOK; lượt lỗi/cây bẩn giữ cooldown của nó.
+func TestDue(t *testing.T) {
+	now := time.Date(2026, 12, 2, 17, 0, 0, 0, time.UTC)
+	ok := func(ago time.Duration, head string) marker {
+		return marker{LastRun: now.Add(-ago), RetryAfter: now.Add(-ago + CooldownOK), Result: "ok", Head: head}
+	}
+	cases := []struct {
+		name string
+		m    marker
+		head string
+		want bool
+	}{
+		{"chưa có marker", marker{}, "a", true},
+		{"cùng HEAD, trong cooldown", ok(time.Hour, "a"), "a", false},
+		{"cùng HEAD, hết cooldown", ok(7*time.Hour, "a"), "a", true},
+		{"HEAD đổi", ok(time.Hour, "a"), "b", true},
+		{"HEAD đổi nhưng vừa chạy", ok(time.Minute, "a"), "b", false},
+		{"HEAD không biết", ok(time.Hour, "a"), "", false},
+		{"marker cũ không có head", ok(time.Hour, ""), "b", true},
+		{"fresh, HEAD đổi", marker{LastRun: now.Add(-time.Hour), RetryAfter: now.Add(5 * time.Hour), Result: "fresh", Head: "a"}, "b", true},
+		{"lỗi, HEAD đổi", marker{LastRun: now.Add(-20 * time.Minute), RetryAfter: now.Add(40 * time.Minute), Result: "error: x", Head: "a"}, "b", false},
+		{"đang chạy", marker{LastRun: now.Add(-20 * time.Minute), RetryAfter: now.Add(40 * time.Minute), Result: "started"}, "b", false},
+	}
+	for _, c := range cases {
+		if got := due(c.m, c.head, now); got != c.want {
+			t.Errorf("%s: due = %v, muốn %v", c.name, got, c.want)
 		}
 	}
 }

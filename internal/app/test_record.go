@@ -13,6 +13,7 @@ import (
 	"github.com/qxbao/bgraph"
 
 	"bint/internal/dynrec"
+	"bint/internal/gitrepo"
 	"bint/internal/workflow"
 )
 
@@ -69,8 +70,9 @@ func TestRecord(ctx context.Context, dir string, o TestRecordOptions) (dynrec.Re
 			fmt.Fprintf(o.Out, "[%d/%d] %s %s (%s)\n", done, total, rec.Unit, state, elapsed.Round(time.Millisecond))
 		}
 	}
+	head, _ := gitrepo.Run(ctx, ws.Repo.Toplevel, "rev-parse", "HEAD")
 	res, err = dynrec.Record(ctx, opt)
-	dynrec.Finish(stateDir, res, err)
+	dynrec.Finish(stateDir, strings.TrimSpace(head), res, err)
 	return res, err
 }
 

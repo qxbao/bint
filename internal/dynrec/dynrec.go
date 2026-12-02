@@ -30,6 +30,8 @@ const (
 	CooldownOK    = 6 * time.Hour
 	CooldownDirty = 15 * time.Minute
 	CooldownFail  = time.Hour
+	// CooldownMoved: khoảng tối thiểu giữa hai lượt khi HEAD đã đổi sau lượt ok (chuỗi commit liền nhau gộp vào một lượt).
+	CooldownMoved = 10 * time.Minute
 )
 
 // ErrDirty: cây làm việc khác HEAD, bgraph không ghi (dùng AllowDirty để ghi tay).
@@ -85,17 +87,32 @@ type EcoStatus struct {
 // không gắn coverage), bị bỏ qua... Bản ghi như vậy không bao giờ thu hẹp, ghi lại cũng ra cùng kết luận khi mã không đổi.
 const unusableIncomplete = "incomplete record"
 
+// unusableStale là lý do của bgraph cho bản ghi đầy đủ mà một phụ thuộc đã đổi từ lúc ghi.
+const unusableStale = "stale (a dependency changed since)"
+
+// resumable: hệ sinh thái mà bgraph ghi tiếp được (RecordOptions.Resume): lượt làm mới chỉ chạy lại hàm test có bản ghi cũ hoặc chưa có.
+func resumable(eco string) bool { return eco == "go" }
+
 // complete là số bản ghi đầy đủ trong môi trường hiện tại (dùng được hoặc cũ): bản ghi chưa đủ không tính.
 func complete(st bgraph.DynamicStatus) int { return st.CurrentEnv - st.Unusable[unusableIncomplete] }
 
-// isStale là tiêu chí cũ/thiếu dùng chung: có đơn vị test, môi trường tính được, và chưa có bản ghi nào của môi trường hiện tại hoặc dưới nửa
-// số bản ghi đầy đủ còn dùng được. Bản ghi chưa đủ không tính: ở bint phần lớn test E2E chạy git nên luôn chưa đủ, tính cả chúng thì bản ghi
-// luôn "cũ" và lượt nền ghi lại cả bộ (hàng giờ) mỗi lần hết cooldown mà không thu hẹp thêm được gì.
+// isStale là tiêu chí cũ/thiếu dùng chung: có đơn vị test, môi trường tính được, và chưa có bản ghi nào của môi trường hiện tại, hoặc:
+//   - hệ ghi tiếp được (Go): còn một bản ghi đầy đủ cũ: lượt làm mới chỉ chạy lại các hàm bị ảnh hưởng, nên bản ghi theo kịp từng commit;
+//   - hệ khác: dưới nửa số bản ghi đầy đủ còn dùng được, vì lượt làm mới ghi lại cả bộ.
+//
+// Bản ghi chưa đủ không tính: ở bint phần lớn test E2E chạy git nên luôn chưa đủ, tính cả chúng thì bản ghi luôn "cũ" và lượt nền ghi lại
+// (hàng giờ) mỗi lần hết cooldown mà không thu hẹp thêm được gì.
 func isStale(st bgraph.DynamicStatus) bool {
 	if st.TestUnits == 0 || st.EnvError != "" {
 		return false
 	}
-	return st.CurrentEnv == 0 || st.Usable*2 < complete(st)
+	if st.CurrentEnv == 0 {
+		return true
+	}
+	if resumable(st.Eco) {
+		return st.Unusable[unusableStale] > 0
+	}
+	return st.Usable*2 < complete(st)
 }
 
 // Status trả trạng thái bản ghi của các hệ sinh thái trong ecos (rỗng: mọi hệ sinh thái có lớp dynamic), bỏ hệ sinh thái không có bản ghi lẫn đơn vị test.
@@ -220,6 +237,20 @@ type marker struct {
 	RetryAfter time.Time `json:"retry_after"`
 	LastRun    time.Time `json:"last_run"`
 	Result     string    `json:"result"`
+	// Head: commit mà lượt ok/fresh đã xét. HEAD khác (commit mới, land, fix) thì không chờ hết CooldownOK (due).
+	Head string `json:"head,omitempty"`
+}
+
+// due báo đã tới lúc thử làm mới nền: hết RetryAfter, hoặc lượt trước xong (ok/fresh) ở commit khác HEAD hiện tại và đã qua CooldownMoved.
+// Lượt lỗi/cây bẩn giữ cooldown của nó.
+func due(m marker, head string, now time.Time) bool {
+	if !now.Before(m.RetryAfter) {
+		return true
+	}
+	if m.Result != "ok" && m.Result != "fresh" {
+		return false
+	}
+	return head != "" && head != m.Head && !now.Before(m.LastRun.Add(CooldownMoved))
 }
 
 func readMarker(stateDir string) (m marker) {
@@ -236,10 +267,11 @@ func writeMarker(stateDir string, m marker) {
 	}
 }
 
-// Finish ghi kết cục của lượt nền vào marker để lần chọn sau biết khi nào thử lại (gọi ở cuối `bint test record --if-stale`).
-func Finish(stateDir string, res Result, err error) {
+// Finish ghi kết cục của lượt nền vào marker để lần chọn sau biết khi nào thử lại (gọi ở cuối `bint test record`). head là commit HEAD lúc
+// lượt bắt đầu (bgraph chỉ ghi cây bằng HEAD); rỗng: không biết, lần đổi HEAD kế tiếp vẫn làm mới.
+func Finish(stateDir, head string, res Result, err error) {
 	now := time.Now()
-	m := marker{LastRun: now, RetryAfter: now.Add(CooldownOK), Result: "ok"}
+	m := marker{LastRun: now, RetryAfter: now.Add(CooldownOK), Result: "ok", Head: head}
 	switch {
 	case errors.Is(err, ErrBusy):
 		return // lượt khác đang chạy sẽ tự ghi marker
@@ -289,6 +321,10 @@ func (st EcoStatus) Describe() string {
 	case st.CurrentEnv == 0:
 		return fmt.Sprintf("bản ghi cũ: %d bản ghi đều của môi trường khác (phiên bản Go, GOFLAGS...)", st.Records)
 	case st.Stale:
+		if resumable(st.Eco) {
+			return fmt.Sprintf("bản ghi cũ: %d/%d bản ghi đầy đủ dùng được ở HEAD (%d cần ghi lại)", st.Usable, complete(st.DynamicStatus),
+				st.Unusable[unusableStale])
+		}
 		return fmt.Sprintf("bản ghi cũ: %d/%d bản ghi đầy đủ dùng được ở HEAD (cần từ một nửa)", st.Usable, complete(st.DynamicStatus))
 	}
 	s := fmt.Sprintf("bản ghi dùng được: %d/%d đơn vị đã ghi ở HEAD", st.Usable, st.Units)

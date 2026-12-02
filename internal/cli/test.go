@@ -50,7 +50,7 @@ của các hàm đã xong vẫn được lưu, chạy lại lệnh chỉ chạy 
 
 --if-stale chỉ ghi hệ sinh thái có bản ghi thiếu hoặc cũ, không làm gì nếu mọi thứ còn dùng được. Đây là lệnh mà lượt làm mới nền chạy
 (workflow.verify.dynamic_record: auto): khi dynamic bật mà chưa có bản ghi, lần chọn test kế tiếp tách một tiến trình nền chạy lệnh này,
-tối đa vài giờ một lần, nhật ký ở <state>/bgraph/dynamic-refresh.log.`,
+sau mỗi lần HEAD đổi (cách nhau ít nhất 10 phút) hoặc vài giờ một lần, nhật ký ở <state>/bgraph/dynamic-refresh.log.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, err := cwd()
