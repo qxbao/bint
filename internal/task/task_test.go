@@ -130,7 +130,7 @@ func TestFromRequestNewFiles(t *testing.T) {
 		"Thêm hàm Sub(a, b int) int vào add.go kèm test trong add_test.go.": {"add.go", "add_test.go"},
 		"Thêm pool kết nối ở internal/db/pool.go":                           {"internal/db/pool.go"},
 		"Viết kế hoạch docs/new-plan.md":                                    {"docs/new-plan.md"},
-		`ParseSize("1.5KB") trả 1536, như v1.2 và e.g. từ go 1.22`:           nil,
+		`ParseSize("1.5KB") trả 1536, như v1.2 và e.g. từ go 1.22`:          nil,
 		"Tạo internal/newpkg/x.go":                                          nil, // thư mục cha chưa có: không đoán
 		"Sửa note.txt":                                                      nil, // không có tệp .txt nào ở gốc
 	} {

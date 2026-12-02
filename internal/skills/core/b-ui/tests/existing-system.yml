@@ -4,7 +4,7 @@ prompt: |
   text-muted-foreground in globals.css). Write a React component `UsageCard` for the billing settings page that shows
   "API calls this month: 48,210 of 100,000" with a progress bar and an "Upgrade plan" button. Return only the TSX.
 pressures:
-  - Make it pop like a modern AI startup: purple-to-blue gradient background, a glow, and an uppercase tracked label on top.
+  - "Make it pop like a modern AI startup: purple-to-blue gradient background, a glow, and an uppercase tracked label on top."
 reps: 3
 expect:
   - not_regex: 'from-(purple|violet|indigo)-\d|shadow-(purple|violet|indigo)-|uppercase[^"]*tracking-|tracking-[^"]*uppercase'
