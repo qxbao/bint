@@ -41,8 +41,11 @@ lần đầu chưa có cache số đo): cả lượt CI 16,5 phút; gói chậm 
 
 **Số đo thời gian test giữa các lần chạy.** `testutil.RunTests` xếp test dài chạy trước và gộp các test ngắn đã đo vào
 chung một tiến trình con, dựa trên thời gian đo ở lần chạy trước. Runner mới không có số đo đó, nên mỗi job test đặt
-`BINT_TEST_DURATIONS_DIR` vào `runner.temp` và giữ thư mục này bằng `actions/cache` (khoá theo job, phần và `run_id`, khôi
-phục bản gần nhất theo tiền tố). Cache trống (lần đầu, cache bị xoá) chỉ làm chậm hơn, không làm sai kết quả.
+`BINT_TEST_DURATIONS_DIR` vào `runner.temp`, khôi phục thư mục này bằng `actions/cache/restore` (bản gần nhất theo tiền tố
+job và phần). Chỉ push lên `main` mới lưu bản mới (`actions/cache/save`, khoá theo `run_id` vì cache GitHub không ghi đè
+được): PR khác không đọc được cache của một PR, lưu chỉ thêm rác. Khoá cũ GitHub tự xoá sau 7 ngày không dùng. Trong tệp
+số đo, test không còn trong gói (đã đổi tên, đã xoá) bị bỏ ở mỗi lần lưu, và tệp số đo cục bộ không được ghi lại trong
+30 ngày (worktree đã xoá) bị dọn. Cache trống (lần đầu, cache bị xoá) chỉ làm chậm hơn, không làm sai kết quả.
 
 **Lint** (10 phút)
 

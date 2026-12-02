@@ -89,9 +89,9 @@ jobs:
           git config --global user.email "bint-ci@users.noreply.github.com"
 
       # Thời gian từng test của lần chạy trước: testutil.RunTests xếp test dài trước và gộp test ngắn vào một tiến
-      # trình con. Khoá theo run_id để lần nào cũng lưu bản mới; khôi phục bản gần nhất theo tiền tố.
+      # trình con. Khôi phục bản gần nhất theo tiền tố; chỉ push lên main lưu bản mới (bước cuối job), PR chỉ đọc.
       - name: Khôi phục số đo thời gian test
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/bint-test-durations
           key: test-durations-${{ github.job }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -110,6 +110,15 @@ jobs:
           pkgs=$(bash .github/scripts/test-packages.sh "$PART")
           case "$PART" in a1) export BINT_TEST_SPLIT=1/2 ;; a2) export BINT_TEST_SPLIT=2/2 ;; esac
           go test -race -count=1 -timeout 20m $pkgs
+
+      # Cache GitHub không ghi đè được nên mỗi lần lưu là một khoá mới (theo run_id). Chỉ main lưu: cache của PR các PR
+      # khác không đọc được, lưu chỉ thêm rác. Khoá cũ GitHub tự xoá sau 7 ngày không dùng.
+      - name: Lưu số đo thời gian test
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bint-test-durations
+          key: test-durations-${{ github.job }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # go vet/staticcheck với GOOS=windows chỉ bắt lỗi biên dịch; lỗi hành vi riêng của Windows (tiến trình bị giết trả
   # "exit status 1", CRLF, khoá LockFileEx, git chậm làm lộ race) chỉ thấy khi chạy test trên Windows thật.
@@ -139,7 +148,7 @@ jobs:
           git config --global user.email "bint-ci@users.noreply.github.com"
 
       - name: Khôi phục số đo thời gian test
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/bint-test-durations
           key: test-durations-${{ github.job }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -157,6 +166,13 @@ jobs:
           pkgs=$(bash .github/scripts/test-packages.sh "$PART")
           case "$PART" in a1) export BINT_TEST_SPLIT=1/2 ;; a2) export BINT_TEST_SPLIT=2/2 ;; esac
           go test -count=1 -timeout 30m $pkgs
+
+      - name: Lưu số đo thời gian test
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/bint-test-durations
+          key: test-durations-${{ github.job }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   build:
     name: Build (đa nền tảng)

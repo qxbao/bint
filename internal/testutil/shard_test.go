@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -122,6 +123,42 @@ func TestPlanBatchesGroupsShortMeasuredTests(t *testing.T) {
 	}
 	if got := planBatches([]string{"TestX", "TestY"}, nil); len(got) != 2 {
 		t.Fatalf("chưa đo: mỗi test một mẻ, được %v", got)
+	}
+}
+
+// Số đo không phình theo việc đổi tên test: tên không còn trong gói bị bỏ, test chưa chạy lần này (phần khác của
+// BINT_TEST_SPLIT) giữ số cũ, số mới thay số cũ.
+func TestMergeDurationsDropsRemovedTests(t *testing.T) {
+	old := map[string]float64{"TestChaoA": 1, "TestKeep": 2, "TestOtherPart": 3}
+	measured := map[string]float64{"TestChaoB": 1.5, "TestKeep": 2.5}
+	got := mergeDurations(old, measured, []string{"TestChaoB", "TestKeep", "TestOtherPart", "TestNeverRun"})
+	want := map[string]float64{"TestChaoB": 1.5, "TestKeep": 2.5, "TestOtherPart": 3}
+	if !maps.Equal(got, want) {
+		t.Fatalf("mergeDurations = %v, muốn %v", got, want)
+	}
+}
+
+func TestSweepDurationsRemovesStaleFiles(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for name, age := range map[string]time.Duration{"fresh.json": time.Hour, "stale.json": durationsStaleAfter + time.Hour,
+		"stale.json.123.tmp": durationsStaleAfter + time.Hour, "other.txt": durationsStaleAfter + time.Hour} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepDurations(dir, now)
+	var left []string
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		left = append(left, e.Name())
+	}
+	if want := []string{"fresh.json", "other.txt"}; !slices.Equal(left, want) {
+		t.Fatalf("còn lại %v, muốn %v", left, want)
 	}
 }
 

@@ -108,12 +108,13 @@ func RunTests(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "testutil: liệt kê test để chia tiến trình: %v; chạy tuần tự\n", err)
 		return m.Run()
 	}
+	all := names
 	if parts > 1 {
 		names = splitNames(names, part, parts)
 	} else if len(names) < 2 {
 		return m.Run()
 	}
-	return runShards(names, procs)
+	return runShards(names, all, procs)
 }
 
 // envShardSplit=k/n chỉ chạy phần thứ k (từ 1) trong n phần test top-level của gói, để CI chia một gói quá nặng
@@ -247,8 +248,9 @@ const testlogFlag = "-test.testlogfile="
 // dài trước theo thời gian đo ở lần chạy trước (durations; test chưa đo xếp đầu). Gói chậm có vài test dài hàng
 // trăm giây: chạy chúng sau cùng thì thời gian cả gói thành tổng của phần còn lại cộng test dài nhất. Đầu ra mỗi mẻ
 // được in nguyên khối khi mẻ xong, bỏ dòng PASS/FAIL cuối; dòng kết thúc của gói in một lần ở cuối để go test và
-// test2json đọc như một lần chạy.
-func runShards(names []string, procs int) int {
+// test2json đọc như một lần chạy. all là mọi test top-level của gói (names có thể chỉ là một phần, BINT_TEST_SPLIT):
+// số đo của test không còn trong all bị bỏ khi lưu.
+func runShards(names, all []string, procs int) int {
 	known := loadDurations()
 	batches := planBatches(names, known)
 	procs = min(procs, len(batches))
@@ -305,7 +307,7 @@ func runShards(names []string, procs int) int {
 		}()
 	}
 	wg.Wait()
-	saveDurations(known, measured)
+	saveDurations(known, measured, all)
 	if testlog != "" {
 		if err := mergeTestlogs(testlog, logDir); err != nil {
 			fmt.Fprintf(os.Stderr, "testutil: gộp nhật ký đầu vào test: %v\n", err)
@@ -449,16 +451,13 @@ func loadDurations() map[string]float64 {
 	return m
 }
 
-// saveDurations gộp số đo mới vào số đo cũ (test không chạy lần này giữ số cũ) rồi ghi lại; lỗi bỏ qua.
-func saveDurations(old, measured map[string]float64) {
+// saveDurations ghi số đo đã gộp (mergeDurations) rồi dọn tệp số đo lâu không dùng; lỗi bỏ qua.
+func saveDurations(old, measured map[string]float64, all []string) {
 	p := durationsPath()
 	if p == "" || len(measured) == 0 {
 		return
 	}
-	for k, v := range measured {
-		old[k] = v
-	}
-	b, err := json.Marshal(old)
+	b, err := json.Marshal(mergeDurations(old, measured, all))
 	if err != nil {
 		return
 	}
@@ -468,6 +467,41 @@ func saveDurations(old, measured map[string]float64) {
 	tmp := fmt.Sprintf("%s.%d.tmp", p, os.Getpid())
 	if os.WriteFile(tmp, b, 0o644) == nil && os.Rename(tmp, p) != nil {
 		os.Remove(tmp)
+	}
+	sweepDurations(filepath.Dir(p), time.Now())
+}
+
+// mergeDurations gộp số đo mới vào số đo cũ: test không chạy lần này (phần khác của BINT_TEST_SPLIT, test lỗi) giữ số
+// cũ; test không còn trong all (đã đổi tên, đã xoá) bị bỏ, để tệp không phình theo mỗi lần đổi tên test.
+func mergeDurations(old, measured map[string]float64, all []string) map[string]float64 {
+	out := make(map[string]float64, len(all))
+	for _, n := range all {
+		if v, ok := measured[n]; ok {
+			out[n] = v
+		} else if v, ok := old[n]; ok {
+			out[n] = v
+		}
+	}
+	return out
+}
+
+// durationsStaleAfter: tệp số đo không được ghi lại trong khoảng này bị xoá. Mỗi thư mục gói (theo đường dẫn tuyệt
+// đối: mỗi worktree, mỗi bản checkout) có một tệp riêng, worktree đã xoá thì tệp không ai ghi nữa.
+const durationsStaleAfter = 30 * 24 * time.Hour
+
+// sweepDurations xoá tệp số đo (và tệp tạm sót) trong dir quá durationsStaleAfter không được ghi.
+func sweepDurations(dir string, now time.Time) {
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		if e.IsDir() || !(strings.HasSuffix(e.Name(), ".json") || strings.HasSuffix(e.Name(), ".tmp")) {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && now.Sub(fi.ModTime()) > durationsStaleAfter {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
 	}
 }
 
