@@ -130,7 +130,7 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 	}
 	sel, since := e.narrowSelection(ctx, t, root)
 	// Phần chọn của bgraph kể từ lần kiểm xanh trước; bgraph đòi chạy cả bộ thì chạy lệnh của phiếu và ghi lý do (fullReason).
-	ra := e.Cfg.Workflow.Verify.RunnerArgs
+	ra := RunnersOf(e.Cfg)
 	ran, run := testRun(&sel, cmd, root, ra)
 	if why := fullReason(sel); why != "" {
 		reason += " (bgraph nới ra cả bộ: " + why + ")"
@@ -186,7 +186,7 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 	res.Background = lastBackground(t)
 	res.Note = bgRedNote(t)
 	if run {
-		if dn := dynamicNote(ctx, e.Cfg.Workflow.Verify.Dynamic, root, e.Tasks.Dir, sel); dn != "" {
+		if dn := dynamicNote(ctx, e.Cfg.Workflow.Verify.Dynamic, root, e.Tasks.Dir, sel, DynamicRunners(e.Cfg, cmd, root)); dn != "" {
 			res.Note = strings.TrimSpace(res.Note + "\n" + dn)
 		}
 	}

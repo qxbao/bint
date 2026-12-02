@@ -370,11 +370,12 @@ func (r *Runner) goalCommand(t *task.Task, root string) (cmd string, narrow *aff
 	if root != "" {
 		sel := SelectAffected(context.Background(), root, t.State.Base,
 			SelectOpts{BintConfigFull: r.Cfg.Workflow.Verify.BintConfigFull, TasksDir: r.Tasks.Dir, Only: t.State.GoalTest.Paths(),
-				Dynamic: r.Cfg.Workflow.Verify.Dynamic, DynamicRecord: r.Cfg.Workflow.Verify.DynamicRecord})
+				Dynamic: r.Cfg.Workflow.Verify.Dynamic, DynamicRecord: r.Cfg.Workflow.Verify.DynamicRecord, Runners: RunnersOf(r.Cfg),
+				VerifyCommand: cmd})
 		bgraphFull := sel.Scope == affected.TierFull
 		if !bgraphFull {
 			// testRun nới sel ra full khi không đọc được cờ go test của lệnh gốc: khi đó chạy lệnh gốc, không dùng affected_command.
-			if ran, run := testRun(&sel, cmd, root, r.Cfg.Workflow.Verify.RunnerArgs); run {
+			if ran, run := testRun(&sel, cmd, root, RunnersOf(r.Cfg)); run {
 				if ran != cmd {
 					narrow = &sel
 				}
@@ -523,7 +524,7 @@ func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd string
 		if !ok {
 			return "", false
 		}
-		if vcmd := strings.TrimSpace(t.Ticket.Verify.Command); narrow != nil && res.OK() && coverGap(root, narrow, vcmd, r.Cfg.Workflow.Verify.RunnerArgs, log) {
+		if vcmd := strings.TrimSpace(t.Ticket.Verify.Command); narrow != nil && res.OK() && coverGap(root, narrow, vcmd, RunnersOf(r.Cfg), log) {
 			// Lệnh thu hẹp không phủ gói có test mục tiêu chỉ build với tag của lệnh gốc: chạy lệnh gốc (vẫn chỉ test mục tiêu khi được).
 			cmd = goalRunOnly(vcmd, root, t.State.GoalTest.Paths())
 			if res, ok = r.runGateShell(ctx, rs, root, cmd, log, "goal"); !ok {

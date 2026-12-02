@@ -482,3 +482,21 @@ func TestValidateRunnerArgsProjectKeys(t *testing.T) {
 		}
 	}
 }
+
+// runner_env: cùng quy tắc khoá với runner_args, mỗi mục là KEY=VALUE.
+func TestValidateRunnerEnv(t *testing.T) {
+	cfg := Default()
+	if err := Decode(strings.NewReader("version: 1\nworkflow:\n  verify:\n    runner_env:\n      go: [\"CGO_ENABLED=0\"]\n      pytest@api: [\"APP_ENV=test\"]\n"), &cfg); err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("runner_env hợp lệ bị từ chối: %v", err)
+	}
+	for k, v := range map[string][]string{"go": {"NOEQUALS"}, "Go": {"A=1"}, "go@../x": {"A=1"}, "pytest": {"1BAD=x"}} {
+		c := Default()
+		c.Workflow.Verify.RunnerEnv = map[string][]string{k: v}
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "workflow.verify.runner_env") {
+			t.Errorf("%s=%v phải bị từ chối, got %v", k, v, err)
+		}
+	}
+}

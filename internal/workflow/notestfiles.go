@@ -21,21 +21,21 @@ import (
 var noTestFilesRe = regexp.MustCompile(`(?m)^\?\s+(\S+)\s+\[no test files\]`)
 
 // narrowedSel là phần chọn sel với lệnh đã mang cờ thật sẽ chạy (withRunnerArgs với cờ go test suy ra từ cmd).
-func narrowedSel(sel affected.Selection, cmd, root string, runnerArgs map[string][]string) affected.Selection {
+func narrowedSel(sel affected.Selection, cmd, root string, rs Runners) affected.Selection {
 	var goSets [][]string
-	if goInferNeeded(sel, runnerArgs) {
+	if goInferNeeded(sel, rs.Args) {
 		goSets = inferGoFlags(cmd, root).sets
 	}
-	return withRunnerArgs(sel, goSets, runnerArgs)
+	return withRunnerArgs(sel, goSets, rs)
 }
 
 // coverGap: lần chạy phần chọn sel (scope hẹp) với log logPath đã xanh nhưng không phủ gói có test chỉ build với tag của lệnh gốc
 // (narrowNoTestFiles). Khi đó nới sel ra full (ReasonNarrowNoTestFiles) và trả true: người gọi chạy lại lệnh gốc cmd.
-func coverGap(root string, sel *affected.Selection, cmd string, runnerArgs map[string][]string, logPath string) bool {
+func coverGap(root string, sel *affected.Selection, cmd string, rs Runners, logPath string) bool {
 	if sel.Scope == affected.TierFull || sel.Scope == affected.TierNone || logPath == "" {
 		return false
 	}
-	gap := narrowNoTestFiles(root, narrowedSel(*sel, cmd, root, runnerArgs), cmd, logPath)
+	gap := narrowNoTestFiles(root, narrowedSel(*sel, cmd, root, rs), cmd, logPath)
 	if len(gap) == 0 {
 		return false
 	}

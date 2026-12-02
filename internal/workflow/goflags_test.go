@@ -1,6 +1,8 @@
 package workflow
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -43,7 +45,7 @@ func goSel() affected.Selection {
 // Hồi quy: kiểm hẹp chạy `go test <gói>` không có -timeout của lệnh kiểm chứng nên gói chậm chết ở trần mặc định 10 phút.
 func TestTestRunInheritsVerifyFlags(t *testing.T) {
 	sel := goSel()
-	ran, run := testRun(&sel, "go test -timeout 30m -count 2 ./...", "", nil)
+	ran, run := testRun(&sel, "go test -timeout 30m -count 2 ./...", "", Runners{})
 	if !run {
 		t.Fatal("phải chạy")
 	}
@@ -57,13 +59,13 @@ func TestTestRunInheritsVerifyFlags(t *testing.T) {
 	}
 	// Lệnh kiểm chứng không gọi go test nào, không có runner_args: giữ nguyên lệnh của bgraph.
 	sel = goSel()
-	ran, _ = testRun(&sel, "npm test", "", nil)
+	ran, _ = testRun(&sel, "npm test", "", Runners{})
 	if want := "rc=0; (go test ./internal/a ./internal/b) || rc=1; (go test -count=1 ./internal/c) || rc=1; (npx jest x.test.js) || rc=1; exit $rc"; ran != want {
 		t.Fatalf("ran =\n%s\nmuốn\n%s", ran, want)
 	}
 	// Lệnh gọi go test qua make mà không đọc được Makefile: không biết cờ nên chạy đúng lệnh gốc (phiếu cestlavie 9-1).
 	sel = goSel()
-	if ran, _ = testRun(&sel, "make test", "", nil); ran != "make test" || sel.Scope != affected.TierFull {
+	if ran, _ = testRun(&sel, "make test", "", Runners{}); ran != "make test" || sel.Scope != affected.TierFull {
 		t.Fatalf("make không đọc được: ran=%q scope=%s", ran, sel.Scope)
 	}
 }
@@ -72,13 +74,13 @@ func TestTestRunInheritsVerifyFlags(t *testing.T) {
 func TestTestRunRunnerArgs(t *testing.T) {
 	sel := goSel()
 	args := map[string][]string{"go": {"-timeout=1h", "-count", "1"}, "jest": {"--runInBand", "--config", "jest.ci.js"}}
-	ran, _ := testRun(&sel, "npm test", "", args)
+	ran, _ := testRun(&sel, "npm test", "", Runners{Args: args})
 	want := "rc=0; (go test -timeout=1h -count 1 ./internal/a ./internal/b) || rc=1; (go test -timeout=1h -count=1 ./internal/c) || rc=1; " +
 		"(npx jest x.test.js --runInBand --config jest.ci.js) || rc=1; exit $rc"
 	if ran != want {
 		t.Fatalf("ran =\n%s\nmuốn\n%s", ran, want)
 	}
-	ran, _ = testRun(&sel, "go test -timeout 30m ./...", "", map[string][]string{"go": {}})
+	ran, _ = testRun(&sel, "go test -timeout 30m ./...", "", Runners{Args: map[string][]string{"go": {}}})
 	if want := "rc=0; (go test ./internal/a ./internal/b) || rc=1; (go test -count=1 ./internal/c) || rc=1; (npx jest x.test.js) || rc=1; exit $rc"; ran != want {
 		t.Fatalf("go: [] phải tắt việc chép cờ:\n%s", ran)
 	}
@@ -93,7 +95,7 @@ func TestTestRunRunnerArgsPerProject(t *testing.T) {
 		{Runner: "vitest", Project: "web", Argv: []string{"npx", "vitest", "run", "src/a.test.ts"}},
 	}}
 	args := map[string][]string{"go@server": {"-tags=dev"}, "go@./tools/": {"-count=1"}, "vitest": {"--reporter=dot"}, "vitest@other": {"--x"}}
-	ran, _ := testRun(&sel, "make check", "", args)
+	ran, _ := testRun(&sel, "make check", "", Runners{Args: args})
 	want := "rc=0; (cd server && go test -tags=dev ./cmd/server) || rc=1; (cd tools && go test -count=1 ./sim) || rc=1; " +
 		"(cd web && npx vitest run src/a.test.ts --reporter=dot) || rc=1; exit $rc"
 	if ran != want || sel.Scope != affected.TierGraph {
@@ -101,7 +103,7 @@ func TestTestRunRunnerArgsPerProject(t *testing.T) {
 	}
 	// Một module go chưa có khoá: vẫn phải đọc cờ của verify.command; không đọc được thì nới ra full.
 	sel.Commands = append(sel.Commands, affected.Command{Runner: "go", Project: "lib", Argv: []string{"go", "test", "."}})
-	if ran, _ = testRun(&sel, "make check", "", args); ran != "make check" || sel.Scope != affected.TierFull {
+	if ran, _ = testRun(&sel, "make check", "", Runners{Args: args}); ran != "make check" || sel.Scope != affected.TierFull {
 		t.Fatalf("module chưa có khoá: ran=%q scope=%s", ran, sel.Scope)
 	}
 	if a, ok := RunnerArgsFor(args, "go", "."); ok {
@@ -136,5 +138,42 @@ func TestGoFlagsTimeoutOf(t *testing.T) {
 		if got != c.want || ok != c.ok || ok && !slices.Equal(flags, c.flags) {
 			t.Errorf("goFlagsTimeoutOf(%+v) = %v %v %v; muốn %v %v %v", c.v, flags, got, ok, c.flags, c.want, c.ok)
 		}
+	}
+}
+
+// runner_env thành biến môi trường đặt trước lệnh của runner đó (khoá <runner>@<project> thắng khoá <runner>).
+func TestTestRunRunnerEnv(t *testing.T) {
+	sel := affected.Selection{Scope: affected.TierGraph, Commands: []affected.Command{
+		{Runner: "go", Project: "server", Argv: []string{"go", "test", "./a"}},
+		{Runner: "go", Project: "tools", Argv: []string{"go", "test", "./b"}},
+	}}
+	rs := Runners{Args: map[string][]string{"go": {}}, Env: map[string][]string{"go": {"CGO_ENABLED=0"}, "go@server": {"APP_ENV=test"}}}
+	ran, _ := testRun(&sel, "go test ./...", "", rs)
+	want := "rc=0; (cd server && APP_ENV=test go test ./a) || rc=1; (cd tools && CGO_ENABLED=0 go test ./b) || rc=1; exit $rc"
+	if ran != want {
+		t.Fatalf("ran =\n%s\nmuốn\n%s", ran, want)
+	}
+}
+
+// bgraphRunners: tham số chuyển cho bgraph là runner_args, cộng cờ go test suy từ lệnh kiểm chứng khi chưa có khoá go (như lệnh hẹp sẽ chạy);
+// nhiều bộ cờ khác nhau thì báo multi để tắt lớp dynamic.
+func TestBgraphRunners(t *testing.T) {
+	root := t.TempDir()
+	mk := "check:\n\tgo test -tags slow ./...\n\nfast:\n\tgo test ./...\n"
+	if err := os.WriteFile(filepath.Join(root, "Makefile"), []byte(mk), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args, multi := bgraphRunners(Runners{Args: map[string][]string{"go@server": {"-race"}}}, "go test -tags dev -timeout 30m ./...", root)
+	if multi || !slices.Equal(args["go"], []string{"-tags=dev", "-timeout=30m"}) || !slices.Equal(args["go@server"], []string{"-race"}) {
+		t.Fatalf("một bộ cờ: %v multi=%v", args, multi)
+	}
+	if args, _ := bgraphRunners(Runners{Args: map[string][]string{"go": {"-short"}}}, "go test -tags dev ./...", root); !slices.Equal(args["go"], []string{"-short"}) {
+		t.Fatalf("khoá go có sẵn phải thắng cờ suy ra: %v", args)
+	}
+	if _, multi := bgraphRunners(Runners{}, "make check && make fast", root); !multi {
+		t.Fatal("hai bộ cờ khác nhau phải báo multi")
+	}
+	if args, multi := bgraphRunners(Runners{}, "npm test", root); multi || len(args) != 0 {
+		t.Fatalf("không có go test: %v %v", args, multi)
 	}
 }

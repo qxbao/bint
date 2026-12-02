@@ -35,6 +35,11 @@ type Input struct {
 	Only []string
 	// Dynamic: lớp dynamic của bgraph (workflow.verify.dynamic): "on" bật, "off" tắt, rỗng hoặc "auto" theo bgraph.toml [dynamic_layer].
 	Dynamic string
+	// DynamicNote: vì sao người gọi tắt lớp dynamic (Dynamic = "off"), ghi thành cảnh báo dynamic_skipped của phần chọn.
+	DynamicNote string
+	// RunnerArgs, RunnerEnv: tham số và biến môi trường runner (bgraph.Options.RunnerArgs/RunnerEnv), khoá <runner> hoặc <runner>@<project>.
+	RunnerArgs map[string][]string
+	RunnerEnv  map[string][]string
 }
 
 // dynamicMode đổi giá trị workflow.verify.dynamic sang chế độ của bgraph.
@@ -57,7 +62,7 @@ func Select(ctx context.Context, in Input) affected.Selection {
 	if strings.TrimSpace(in.Base) == "" {
 		return full(affected.ReasonNoBase, "không có commit mốc để so thay đổi")
 	}
-	ix, err := bgraph.Open(ctx, in.Root, bgraph.Options{StateDir: in.StateDir})
+	ix, err := bgraph.Open(ctx, in.Root, bgraph.Options{StateDir: in.StateDir, RunnerArgs: in.RunnerArgs, RunnerEnv: in.RunnerEnv})
 	if err != nil {
 		return full(affected.ReasonSourceUnavailable, err.Error())
 	}
@@ -74,6 +79,9 @@ func Select(ctx context.Context, in Input) affected.Selection {
 	sel := FromBgraph(bs)
 	if in.Head == "" {
 		sel.Head = ""
+	}
+	if in.DynamicNote != "" {
+		sel.Warnings = append(sel.Warnings, affected.Widening{Tier: affected.TierNone, Reason: "dynamic_skipped", Detail: in.DynamicNote})
 	}
 	return sel
 }

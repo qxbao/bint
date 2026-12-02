@@ -562,6 +562,9 @@ type WorkflowVerify struct {
 	// Monorepo: khoá `<runner>@<thư mục project>` (vd. `go@server`, `vitest@apps/web`; thư mục là project của lệnh bgraph dựng, tương đối gốc
 	// repo) chỉ áp cho lệnh của project đó và thắng khoá `<runner>`.
 	RunnerArgs map[string][]string `yaml:"runner_args"`
+	// RunnerEnv: biến môi trường (KEY=VALUE) đặt cho lệnh chạy test do bgraph dựng, cùng khoá với RunnerArgs (vd. go: ["CGO_ENABLED=0"]).
+	// Cả RunnerArgs lẫn RunnerEnv đều được chuyển cho bgraph: lớp dynamic ghi từng test với chúng và chỉ dùng bản ghi khi chúng không đổi.
+	RunnerEnv map[string][]string `yaml:"runner_env"`
 	// Dynamic: lớp dynamic của bgraph (bản ghi theo từng test thu hẹp thêm các đơn vị bị nới, xem docs/dynamic-layer.md của bgraph): auto hoặc
 	// rỗng (mặc định) theo `[dynamic_layer] ecosystems` của bgraph.toml; on bật cho mọi hệ sinh thái có lớp dynamic; off tắt kể cả khi bgraph.toml bật.
 	// Lớp này chỉ thu hẹp khi đã có bản ghi (`bgraph record`).
@@ -1150,6 +1153,12 @@ func Decode(r io.Reader, cfg *Config) error {
 	return nil
 }
 
+// runnerNameRe và envNameRe: tên runner (khớp quy tắc của bgraph: chữ thường, số, -, _) và tên biến môi trường của runner_env.
+var (
+	runnerNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+	envNameRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
+
 // validRunnerProject: thư mục project trong khoá runner_args `<runner>@<project>`: tương đối gốc repo, gạch xuôi, không ra ngoài repo.
 func validRunnerProject(p string) bool {
 	if p == "" || strings.ContainsAny(p, `\:`) || strings.HasPrefix(p, "/") {
@@ -1393,18 +1402,28 @@ func (c Config) Validate() error {
 	default:
 		add("workflow.verify.dynamic_record: phải là auto hoặc off (đang %q)", c.Workflow.Verify.DynamicRecord)
 	}
-	for r, args := range c.Workflow.Verify.RunnerArgs {
-		runner, proj, scoped := strings.Cut(r, "@")
-		switch {
-		case strings.TrimSpace(runner) == "" || strings.ContainsAny(r, " \t"):
-			add("workflow.verify.runner_args: tên runner %q không hợp lệ", r)
-		case scoped && !validRunnerProject(proj):
-			add("workflow.verify.runner_args: khoá %q: thư mục project phải là đường dẫn tương đối gốc repo, gạch xuôi, không có .. (vd. go@services/api)", r)
-		}
-		for _, a := range args {
-			if a == "" || strings.ContainsAny(a, "\n\r") {
-				add("workflow.verify.runner_args.%s: tham số rỗng hoặc có xuống dòng", r)
-				break
+	for _, tbl := range []struct {
+		name string
+		m    map[string][]string
+		env  bool
+	}{{"runner_args", c.Workflow.Verify.RunnerArgs, false}, {"runner_env", c.Workflow.Verify.RunnerEnv, true}} {
+		for r, args := range tbl.m {
+			runner, proj, scoped := strings.Cut(r, "@")
+			switch {
+			case !runnerNameRe.MatchString(runner):
+				add("workflow.verify.%s: tên runner %q không hợp lệ (chữ thường, số, - hoặc _, vd. go, pytest, node-test)", tbl.name, r)
+			case scoped && !validRunnerProject(proj):
+				add("workflow.verify.%s: khoá %q: thư mục project phải là đường dẫn tương đối gốc repo, gạch xuôi, không có .. (vd. go@services/api)", tbl.name, r)
+			}
+			for _, a := range args {
+				if a == "" || strings.ContainsAny(a, "\n\r") {
+					add("workflow.verify.%s.%s: tham số rỗng hoặc có xuống dòng", tbl.name, r)
+					break
+				}
+				if k, _, ok := strings.Cut(a, "="); tbl.env && (!ok || !envNameRe.MatchString(k)) {
+					add("workflow.verify.runner_env.%s: %q phải có dạng KEY=VALUE", r, a)
+					break
+				}
 			}
 		}
 	}

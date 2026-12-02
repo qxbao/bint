@@ -1,12 +1,15 @@
 package workflow
 
 import (
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"bint/internal/affected"
+	"bint/internal/config"
+	"bint/internal/dynrec"
 	"bint/internal/task"
 )
 
@@ -80,12 +83,12 @@ func goFlagName(a string) string {
 // trong verify.command (inferGoFlags); nhiều bộ khác nhau (`make check && make check-slow`: không tag và -tags slow) thì mỗi lệnh go của phần
 // chọn chạy một lần với từng bộ. Tham số mà lệnh đã có (cùng tên cờ) thì giữ của lệnh. Khoá `<runner>@<thư mục project>` (monorepo) thắng khoá
 // `<runner>` cho lệnh của project đó (RunnerArgsFor).
-func withRunnerArgs(sel affected.Selection, goSets [][]string, runnerArgs map[string][]string) affected.Selection {
+func withRunnerArgs(sel affected.Selection, goSets [][]string, rs Runners) affected.Selection {
 	if len(sel.Commands) == 0 {
 		return sel
 	}
 	setsFor := func(runner, project string) [][]string {
-		if a, ok := RunnerArgsFor(runnerArgs, runner, project); ok {
+		if a, ok := RunnerArgsFor(rs.Args, runner, project); ok {
 			return [][]string{a}
 		}
 		if runner == "go" && len(goSets) > 0 {
@@ -104,6 +107,9 @@ func withRunnerArgs(sel affected.Selection, goSets [][]string, runnerArgs map[st
 				} else {
 					c.Argv = append(c.Argv, extra...)
 				}
+			}
+			if env, ok := RunnerArgsFor(rs.Env, c.Runner, c.Project); ok {
+				c.Env = append(slices.Clone(c.Env), slices.DeleteFunc(slices.Clone(env), func(e string) bool { return slices.Contains(c.Env, e) })...)
 			}
 			cmds = append(cmds, c)
 		}
@@ -228,4 +234,50 @@ func goInferNeeded(sel affected.Selection, runnerArgs map[string][]string) bool 
 		_, set := RunnerArgsFor(runnerArgs, "go", c.Project)
 		return !set
 	})
+}
+
+// Runners là tham số và biến môi trường thêm vào lệnh test do bgraph dựng (workflow.verify.runner_args, runner_env), theo khoá
+// `<runner>` hoặc `<runner>@<thư mục project>`.
+type Runners struct {
+	Args map[string][]string
+	Env  map[string][]string
+}
+
+// RunnersOf trả runner_args và runner_env của cấu hình.
+func RunnersOf(cfg config.Config) Runners {
+	return Runners{Args: cfg.Workflow.Verify.RunnerArgs, Env: cfg.Workflow.Verify.RunnerEnv}
+}
+
+// bgraphRunners là tham số runner chuyển cho bgraph (lớp dynamic ghi và dùng bản ghi theo đúng tham số mà lệnh hẹp sẽ chạy): runner_args, và
+// với go chưa có khoá `go` thì cờ go test suy từ lệnh kiểm chứng cmd (như withRunnerArgs chép sang lệnh hẹp). multi: cmd gọi go test với
+// nhiều bộ cờ khác nhau (`make check && make check-slow`): một bộ bản ghi không đúng cho mọi bản dựng, người gọi tắt lớp dynamic.
+func bgraphRunners(rs Runners, cmd, root string) (args map[string][]string, multi bool) {
+	args = maps.Clone(rs.Args)
+	if _, set := args["go"]; set || strings.TrimSpace(cmd) == "" {
+		return args, false
+	}
+	gi := inferGoFlags(cmd, root)
+	if !gi.ok {
+		return args, false // lệnh hẹp có test Go sẽ bị nới ra full (testRun): lớp dynamic không quyết định gì
+	}
+	switch len(gi.sets) {
+	case 0:
+	case 1:
+		if len(gi.sets[0]) > 0 {
+			if args == nil {
+				args = map[string][]string{}
+			}
+			args["go"] = gi.sets[0]
+		}
+	default:
+		return args, true
+	}
+	return args, false
+}
+
+// DynamicRunners là tham số runner mà lớp dynamic của bgraph dùng với cấu hình cfg và lệnh kiểm chứng cmd (bgraphRunners): lượt ghi bản ghi
+// (bint test record) và trạng thái bản ghi phải dùng đúng bộ mà lần chọn test dùng.
+func DynamicRunners(cfg config.Config, cmd, root string) dynrec.Runners {
+	args, _ := bgraphRunners(RunnersOf(cfg), cmd, root)
+	return dynrec.Runners{Args: args, Env: cfg.Workflow.Verify.RunnerEnv}
 }

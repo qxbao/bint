@@ -64,6 +64,7 @@ Liệt kê khoá đang chờ người dùng xác nhận cùng giá trị đề x
 |---|---|
 | `bint doctor` báo "cờ go test": lệnh test là `make …`/script mà Bint không đọc được cờ | `workflow.verify.runner_args.go` = cờ của recipe test (vd. `["-count=1"]`); monorepo cờ khác nhau theo module thì `go@<thư mục module>` cho từng module |
 | Test của một runner cần cờ riêng khi chạy hẹp (timeout, chạy tuần tự, config) | `workflow.verify.runner_args.<runner>`, hoặc `<runner>@<thư mục project>` khi chỉ một project cần |
+| Test cần biến môi trường hay cờ build khi chạy (`CGO_ENABLED=0`, `-tags integration`, `pytest -m`) | `workflow.verify.runner_env.<runner>` / `runner_args.<runner>` (hoặc `<runner>@<project>`). Lớp dynamic dùng đúng các giá trị này: đổi xong thì bản ghi cũ hết, `bint test record --status` báo `cũ` cho tới lượt ghi kế tiếp |
 | Monorepo chưa có lệnh test ở gốc | Lệnh `bint inspect` đề xuất (`test (đề xuất)`) cho `eval.test_command`, hoặc đích `test` của Makefile gốc; hỏi người dùng trước khi ghi |
 | Mã bên thứ ba chép thẳng vào repo kéo theo test lạ (ctest, dotnet…) vào mọi lần chọn | `bgraph.toml`: loại thư mục đó khỏi chỉ mục (công thức chọn test) |
 | Dockerfile, Makefile, `.env` trong thư mục con làm mọi lần chọn thành `full` | `bgraph.toml`: nới theo cây con (công thức chọn test) |

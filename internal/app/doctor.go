@@ -658,7 +658,7 @@ func dynamicChecks(ctx context.Context, r *DoctorReport, root string, paths stat
 	stateDir := workflow.BgraphDir(filepath.Join(paths.Runtime, "tasks"))
 	cctx, cancel := context.WithTimeout(ctx, dynamicStatusTimeout)
 	defer cancel()
-	sts, err := dynrec.Status(cctx, root, stateDir, nil)
+	sts, err := dynrec.Status(cctx, root, stateDir, nil, workflow.DynamicRunners(cfg, strings.TrimSpace(*cfg.Eval.TestCommand), root))
 	if err != nil && len(sts) == 0 {
 		return
 	}

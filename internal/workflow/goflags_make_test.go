@@ -120,7 +120,7 @@ func goOnlySel() affected.Selection {
 func TestTestRunMakeTargetsKeepBuildTags(t *testing.T) {
 	root := writeMakefile(t, cestlavieMakefile)
 	sel := goOnlySel()
-	ran, run := testRun(&sel, "make check && make check-slow", root, nil)
+	ran, run := testRun(&sel, "make check && make check-slow", root, Runners{})
 	want := "rc=0; (go test ./balance ./tools/balancesim) || rc=1; (go test -tags=slow ./balance ./tools/balancesim) || rc=1; exit $rc"
 	if !run || ran != want {
 		t.Fatalf("ran =\n%s\nmuốn\n%s", ran, want)
@@ -135,7 +135,7 @@ func TestTestRunUnknownGoFlagsRunsOriginal(t *testing.T) {
 	root := writeMakefile(t, "GOTEST = go test -tags slow\ncheck-slow:\n\t$(GOTEST) ./...\n")
 	sel := goOnlySel()
 	cmd := "make check-slow"
-	ran, run := testRun(&sel, cmd, root, nil)
+	ran, run := testRun(&sel, cmd, root, Runners{})
 	if !run || ran != cmd {
 		t.Fatalf("phải chạy lệnh gốc: %q %v", ran, run)
 	}
@@ -144,7 +144,7 @@ func TestTestRunUnknownGoFlagsRunsOriginal(t *testing.T) {
 	}
 	// runner_args.go do người khai báo: dùng nó, không cần suy ra cờ.
 	sel = goOnlySel()
-	ran, _ = testRun(&sel, cmd, root, map[string][]string{"go": {"-tags=slow"}})
+	ran, _ = testRun(&sel, cmd, root, Runners{Args: map[string][]string{"go": {"-tags=slow"}}})
 	if ran != "go test -tags=slow ./balance ./tools/balancesim" || sel.Scope != affected.TierGraph {
 		t.Fatalf("runner_args.go: %q %+v", ran, sel)
 	}

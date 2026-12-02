@@ -31,6 +31,11 @@ type SelectOpts struct {
 	Dynamic string
 	// DynamicRecord: workflow.verify.dynamic_record (auto/rỗng: tự làm mới bản ghi dynamic ngầm; off: không).
 	DynamicRecord string
+	// Runners: workflow.verify.runner_args/runner_env, chuyển cho bgraph cùng cờ go test suy từ VerifyCommand (bgraphRunners), để lớp dynamic
+	// chỉ dùng bản ghi làm với đúng tham số mà lệnh hẹp sẽ chạy.
+	Runners Runners
+	// VerifyCommand: lệnh kiểm chứng của phiếu (hoặc eval.test_command) mà lệnh hẹp chép cờ go test từ đó.
+	VerifyCommand string
 }
 
 // SelectAffected chọn test bị ảnh hưởng bởi thay đổi của cây làm việc ở root (hoặc commit o.Head) so với base, bằng bgraph. Sổ phiếu
@@ -41,7 +46,11 @@ func SelectAffected(ctx context.Context, root, base string, o SelectOpts) affect
 		ex = append(ex, ".bint/**")
 	}
 	in := testsel.Input{Root: root, Base: base, Head: o.Head, Exclude: ex, Only: o.Only, PreviouslyFailed: o.PreviouslyFailed,
-		Dynamic: o.Dynamic}
+		Dynamic: o.Dynamic, RunnerEnv: o.Runners.Env}
+	multi := false
+	if in.RunnerArgs, multi = bgraphRunners(o.Runners, o.VerifyCommand, root); multi && in.Dynamic != "off" {
+		in.Dynamic, in.DynamicNote = "off", "go: lệnh kiểm chứng chạy go test với nhiều bộ cờ khác nhau, một bộ bản ghi dynamic không đúng cho mọi bản dựng"
+	}
 	if o.TasksDir != "" {
 		in.StateDir = bgraphDirFor(o.TasksDir)
 	}
@@ -113,14 +122,15 @@ func (e *Env) selectFor(ctx context.Context, t *task.Task, root, base string, on
 		base = t.State.Base
 	}
 	return SelectAffected(ctx, root, base, SelectOpts{BintConfigFull: e.Cfg.Workflow.Verify.BintConfigFull, TasksDir: e.Tasks.Dir, Only: only,
-		Dynamic: e.Cfg.Workflow.Verify.Dynamic, DynamicRecord: e.Cfg.Workflow.Verify.DynamicRecord})
+		Dynamic: e.Cfg.Workflow.Verify.Dynamic, DynamicRecord: e.Cfg.Workflow.Verify.DynamicRecord, Runners: RunnersOf(e.Cfg),
+		VerifyCommand: t.Ticket.Verify.Command})
 }
 
 // testRun là lệnh chạy cho một phần chọn: script của bgraph (kèm cờ go test của verify.command và workflow.verify.runner_args, xem
 // withRunnerArgs), verify.command của phiếu khi scope full, hoặc không chạy gì khi none. root là cây chạy lệnh (đọc Makefile). Phần chọn có
 // lệnh go mà không đọc được cờ go test của verify.command (inferGoFlags) thì sel bị nới ra full (lý do ReasonGoFlagsUnknown) và chạy đúng
 // lệnh gốc: lệnh thu hẹp có thể thiếu -tags/-race… của lệnh gốc.
-func testRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]string) (ran string, run bool) {
+func testRun(sel *affected.Selection, cmd, root string, rs Runners) (ran string, run bool) {
 	switch sel.Scope {
 	case affected.TierNone:
 		return "", false
@@ -128,7 +138,7 @@ func testRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]
 		return cmd, true
 	}
 	var goSets [][]string
-	if goInferNeeded(*sel, runnerArgs) {
+	if goInferNeeded(*sel, rs.Args) {
 		gi := inferGoFlags(cmd, root)
 		if !gi.ok {
 			widenFull(sel, affected.ReasonGoFlagsUnknown, gi.why)
@@ -136,7 +146,7 @@ func testRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]
 		}
 		goSets = gi.sets
 	}
-	if s := withRunnerArgs(*sel, goSets, runnerArgs).Script(); s != "" {
+	if s := withRunnerArgs(*sel, goSets, rs).Script(); s != "" {
 		return s, true
 	}
 	return cmd, true
@@ -144,8 +154,8 @@ func testRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]
 
 // TestRun là testRun cho người gọi ngoài luồng tác vụ (`bint test affected`): cùng cách chép cờ go test của cmd và runner_args, cùng
 // cách nới ra full khi không đọc được cờ, để lệnh in ra/chạy khớp với lệnh kiểm chứng của tác vụ.
-func TestRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]string) (ran string, run bool) {
-	return testRun(sel, cmd, root, runnerArgs)
+func TestRun(sel *affected.Selection, cmd, root string, rs Runners) (ran string, run bool) {
+	return testRun(sel, cmd, root, rs)
 }
 
 // GoFlagsUnreadable trả lý do Bint không đọc được cờ go test của lệnh kiểm thử cmd (rỗng khi đọc được). Khác rỗng và runner_args không có

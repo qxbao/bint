@@ -14,7 +14,7 @@ import (
 // dynamic=off, khi lần chọn không có lệnh thu hẹp (full/none), hoặc khi không có lý do nào để nói. Hai nguồn: cảnh báo dynamic_skipped của chính bgraph
 // (miễn phí, đi theo Selection) và trạng thái bản ghi của hệ sinh thái của các lệnh được dựng (dynrec.StatusCached: bản ghi cũ thì bgraph vẫn chạy
 // mà không thu hẹp và không cảnh báo). root là cây chứa chỉ mục; tasksDir để suy ra thư mục bgraph; rỗng thì chỉ dùng cảnh báo của bgraph.
-func dynamicNote(ctx context.Context, mode, root, tasksDir string, sel affected.Selection) string {
+func dynamicNote(ctx context.Context, mode, root, tasksDir string, sel affected.Selection, rn dynrec.Runners) string {
 	if mode == "off" || len(sel.Commands) == 0 {
 		return ""
 	}
@@ -33,7 +33,7 @@ func dynamicNote(ctx context.Context, mode, root, tasksDir string, sel affected.
 	if stateDir != "" && root != "" {
 		ecos := commandEcos(sel)
 		if len(ecos) > 0 {
-			if sts, err := dynrec.StatusCached(ctx, root, stateDir, ecos); err == nil || len(sts) > 0 {
+			if sts, err := dynrec.StatusCached(ctx, root, stateDir, ecos, rn); err == nil || len(sts) > 0 {
 				for _, st := range dynrec.Relevant(mode, sts) {
 					if skipped[st.Eco] || (!st.Stale && st.Records > 0 && st.EnvError == "") {
 						continue

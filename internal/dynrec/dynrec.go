@@ -11,6 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,8 +42,33 @@ var ErrDirty = errors.New("cây làm việc khác HEAD (commit hoặc stash, ho�
 // ErrBusy: đang có lượt record khác giữ khoá.
 var ErrBusy = errors.New("đang có lượt record khác chạy")
 
+// Runners là tham số và biến môi trường runner chuyển cho bgraph (bgraph.Options.RunnerArgs/RunnerEnv): bản ghi được làm với chúng và chỉ
+// dùng được khi lần chọn có cùng tham số, nên lượt ghi, lượt xem trạng thái và lần chọn phải dùng cùng một Runners.
+type Runners struct {
+	Args map[string][]string
+	Env  map[string][]string
+}
+
+func (rn Runners) open(ctx context.Context, root, stateDir string) (*bgraph.Index, error) {
+	return bgraph.Open(ctx, root, bgraph.Options{StateDir: stateDir, RunnerArgs: rn.Args, RunnerEnv: rn.Env})
+}
+
+// key là dạng chuỗi ổn định của rn (khoá cache).
+func (rn Runners) key() string {
+	var b strings.Builder
+	for _, m := range []map[string][]string{rn.Args, rn.Env} {
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			b.WriteString(k + "=" + strings.Join(m[k], "\x1f") + "\x1e")
+		}
+		b.WriteString("\x1d")
+	}
+	return b.String()
+}
+
 // Options của Record.
 type Options struct {
+	// Runners: tham số runner của dự án (workflow.DynamicRunners).
+	Runners Runners
 	Root     string // thư mục trong repo
 	StateDir string // <state>/bgraph; rỗng là lỗi (bgraph không có chỗ ghi)
 	// Eco: các hệ sinh thái cần ghi, rỗng: theo bgraph ([dynamic_layer] ecosystems của bgraph.toml, không có thì mọi hệ sinh thái có đơn vị test).
@@ -117,11 +144,11 @@ func isStale(st bgraph.DynamicStatus) bool {
 
 // Status trả trạng thái bản ghi của các hệ sinh thái trong ecos (rỗng: mọi hệ sinh thái có lớp dynamic), bỏ hệ sinh thái không có bản ghi lẫn đơn vị test.
 // Mọi hệ sinh thái đều đi qua DynamicStatusOf của bgraph, không riêng Go.
-func Status(ctx context.Context, root, stateDir string, ecos []string) ([]EcoStatus, error) {
+func Status(ctx context.Context, root, stateDir string, ecos []string, rn Runners) ([]EcoStatus, error) {
 	if stateDir == "" {
 		return nil, errors.New("không xác định được thư mục state của bgraph (dự án chưa `bint init`?)")
 	}
-	ix, err := bgraph.Open(ctx, root, bgraph.Options{StateDir: stateDir})
+	ix, err := rn.open(ctx, root, stateDir)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +193,7 @@ func Record(ctx context.Context, o Options) (res Result, err error) {
 	} else if busy {
 		return res, ErrBusy
 	}
-	ix, err := bgraph.Open(ctx, o.Root, bgraph.Options{StateDir: o.StateDir})
+	ix, err := o.Runners.open(ctx, o.Root, o.StateDir)
 	if err != nil {
 		return res, err
 	}
@@ -348,15 +375,15 @@ type cachedStatus struct {
 }
 
 // StatusCached như Status nhưng dùng lại kết quả trong statusTTL cho cùng (root, stateDir). Lỗi không được nhớ.
-func StatusCached(ctx context.Context, root, stateDir string, ecos []string) ([]EcoStatus, error) {
-	key := root + "\x00" + stateDir + "\x00" + strings.Join(ecos, ",")
+func StatusCached(ctx context.Context, root, stateDir string, ecos []string, rn Runners) ([]EcoStatus, error) {
+	key := root + "\x00" + stateDir + "\x00" + strings.Join(ecos, ",") + "\x00" + rn.key()
 	statusCache.Lock()
 	if c, ok := statusCache.m[key]; ok && time.Since(c.at) < statusTTL {
 		statusCache.Unlock()
 		return c.sts, nil
 	}
 	statusCache.Unlock()
-	sts, err := Status(ctx, root, stateDir, ecos)
+	sts, err := Status(ctx, root, stateDir, ecos, rn)
 	if err != nil {
 		return sts, err
 	}

@@ -56,7 +56,7 @@ func TestRecord(ctx context.Context, dir string, o TestRecordOptions) (dynrec.Re
 	if jobs <= 0 && o.IfStale {
 		jobs = max(1, runtime.NumCPU()/4)
 	}
-	opt := dynrec.Options{Root: ws.Repo.Toplevel, StateDir: stateDir, Eco: o.Eco, Units: o.Units, Jobs: jobs, Timeout: o.Timeout,
+	opt := dynrec.Options{Root: ws.Repo.Toplevel, StateDir: stateDir, Runners: projectRunners(ws), Eco: o.Eco, Units: o.Units, Jobs: jobs, Timeout: o.Timeout,
 		AllowDirty: o.AllowDirty, IfStale: o.IfStale}
 	if o.Out != nil {
 		opt.Progress = func(done, total int, rec bgraph.DynamicRecord, elapsed time.Duration, tail string) {
@@ -86,7 +86,7 @@ func TestRecordStatus(ctx context.Context, dir, stateDir string, ecos []string) 
 	if stateDir == "" && ws.Paths.Initialized() {
 		stateDir = workflow.BgraphDir(filepath.Join(ws.Paths.Runtime, "tasks"))
 	}
-	return dynrec.Status(ctx, ws.Repo.Toplevel, stateDir, ecos)
+	return dynrec.Status(ctx, ws.Repo.Toplevel, stateDir, ecos, projectRunners(ws))
 }
 
 // FormatRecordStatus in trạng thái từng hệ sinh thái, một khối mỗi hệ.
@@ -139,4 +139,13 @@ func FormatRecordSummary(r dynrec.Result) string {
 		fmt.Fprintf(&b, "cảnh báo: %s\n", w)
 	}
 	return b.String()
+}
+
+// projectRunners là tham số runner của lớp dynamic theo cấu hình dự án và eval.test_command (cùng bộ mà `bint test affected` dùng).
+func projectRunners(ws *Workspace) dynrec.Runners {
+	tc := ""
+	if ws.Config.Eval.TestCommand != nil {
+		tc = strings.TrimSpace(*ws.Config.Eval.TestCommand)
+	}
+	return workflow.DynamicRunners(ws.Config, tc, ws.Repo.Toplevel)
 }

@@ -71,7 +71,7 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 		return false, false
 	}
 	if narrow != nil {
-		if dn := dynamicNote(ctx, r.Cfg.Workflow.Verify.Dynamic, root, r.Tasks.Dir, *narrow); dn != "" {
+		if dn := dynamicNote(ctx, r.Cfg.Workflow.Verify.Dynamic, root, r.Tasks.Dir, *narrow, DynamicRunners(r.Cfg, t.Ticket.Verify.Command, root)); dn != "" {
 			rs.res.Notes = append(rs.res.Notes, "kiểm tra mục tiêu: "+dn)
 		}
 	}

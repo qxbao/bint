@@ -63,15 +63,15 @@ func TestAffected(ctx context.Context, dir string, o TestAffectedOptions) (TestA
 	if ws.Paths.Initialized() {
 		tasksDir = filepath.Join(ws.Paths.Runtime, "tasks")
 	}
-	res.Selection = workflow.SelectAffected(ctx, root, commit, workflow.SelectOpts{BintConfigFull: cfg.Workflow.Verify.BintConfigFull, TasksDir: tasksDir,
-		Dynamic: cfg.Workflow.Verify.Dynamic, DynamicRecord: cfg.Workflow.Verify.DynamicRecord})
-	// Lệnh chạy như kiểm chứng của tác vụ (workflow.TestRun): bgraph đòi chạy cả bộ thì lệnh test của dự án; thu hẹp thì lệnh của bgraph kèm
-	// cờ go test của lệnh test dự án và workflow.verify.runner_args; không đọc được cờ go test thì nới ra cả bộ (lý do trong Widening).
 	tc := ""
 	if cfg.Eval.TestCommand != nil {
 		tc = strings.TrimSpace(*cfg.Eval.TestCommand)
 	}
-	res.Command, _ = workflow.TestRun(&res.Selection, tc, root, cfg.Workflow.Verify.RunnerArgs)
+	res.Selection = workflow.SelectAffected(ctx, root, commit, workflow.SelectOpts{BintConfigFull: cfg.Workflow.Verify.BintConfigFull, TasksDir: tasksDir,
+		Dynamic: cfg.Workflow.Verify.Dynamic, DynamicRecord: cfg.Workflow.Verify.DynamicRecord, Runners: workflow.RunnersOf(cfg), VerifyCommand: tc})
+	// Lệnh chạy như kiểm chứng của tác vụ (workflow.TestRun): bgraph đòi chạy cả bộ thì lệnh test của dự án; thu hẹp thì lệnh của bgraph kèm
+	// cờ go test của lệnh test dự án và workflow.verify.runner_args; không đọc được cờ go test thì nới ra cả bộ (lý do trong Widening).
+	res.Command, _ = workflow.TestRun(&res.Selection, tc, root, workflow.RunnersOf(cfg))
 	sel := res.Selection
 	if !o.Run || sel.Scope == affected.TierNone {
 		return res, nil
