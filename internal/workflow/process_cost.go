@@ -2,13 +2,16 @@ package workflow
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"bint/internal/eval"
 	"bint/internal/harness/claude"
 	"bint/internal/harness/codex"
 	"bint/internal/iso"
+	"bint/internal/pricing"
 	"bint/internal/task"
 )
 
@@ -23,9 +26,10 @@ import (
 //     như chi phí subagent; phần của lần nối tiếp = usageSince(mốc), chỉ khi cùng transcript. Khác tệp (`--resume` báo session_id
 //     mới) thì unknown kèm ghi chú: tệp mới có thể chép lại lịch sử cũ (tính cả tệp thì trùng) hoặc không (trừ mốc thì thiếu), chưa đo
 //     được nên không đoán (NT-RESUME-CLAUDE).
-//   - Codex: bộ đếm total_token_usage của thread (codex.RolloutUsage) trừ mốc; Codex không báo USD nên CostUSD giữ nil.
+//   - Codex: bộ đếm total_token_usage của thread (codex.ReadRollout) trừ mốc. Codex không báo USD: Bint quy từng lượt gọi API sau
+//     mốc ra USD theo bảng giá OpenRouter (internal/pricing, bậc theo độ dài prompt), cả ở bước thường; thiếu giá ⇒ unknown.
 //
-// Bước thường (không nối tiếp) giữ nguyên số harness báo. Không đọc được tệp phiên ⇒ unknown (nil) kèm ghi chú, không đoán.
+// Token của bước thường (không nối tiếp) giữ nguyên số harness báo. Không đọc được tệp phiên ⇒ unknown (nil) kèm ghi chú, không đoán.
 
 // settleProcessUsage chụp mốc usage cộng dồn của phiên (sr.usage, dùng cho lần nối tiếp sau), ghi nhận phiên có tồn tại trên đĩa
 // (sr.noSession khác rỗng ⇒ bước không nối tiếp được) và, nếu bước này là bước nối tiếp (resumed), thay chi phí/token/lượt của
@@ -121,9 +125,14 @@ func (r *Runner) settleCodexUsage(rs *runState, sr *stepRun, res *eval.AgentResu
 		}
 		return
 	}
-	// Codex không báo chi phí USD nên CostUSD luôn nil; usage JSONL của lần nối tiếp có thể cộng dồn theo thread nên khi nối tiếp
-	// được thay bằng bộ đếm rollout trừ mốc.
-	tu := codex.RolloutUsage(path)
+	// Usage JSONL của lần nối tiếp có thể cộng dồn theo thread nên khi nối tiếp được thay bằng bộ đếm rollout trừ mốc. Codex không
+	// báo USD: chi phí quy từ các lượt gọi sau mốc (codexCost).
+	var since *codex.TokenUsage
+	if b := sr.usageBase; resumed && b != nil && len(b.Models) == 1 {
+		since = &codex.TokenUsage{Input: b.Models[0].Input, CachedInput: b.Models[0].CacheRead, Output: b.Models[0].Output}
+	}
+	ro := codex.ReadRollout(path, since)
+	tu := ro.Total
 	if tu == nil {
 		sr.usage = &task.UsageMark{Transcript: path}
 		if resumed {
@@ -133,17 +142,37 @@ func (r *Runner) settleCodexUsage(rs *runState, sr *stepRun, res *eval.AgentResu
 	}
 	sr.usage = &task.UsageMark{Transcript: path, Models: []task.UsageModel{{Model: cmp.Or(res.Model, sr.reqModel), Input: tu.Input, Output: tu.Output,
 		CacheRead: tu.CachedInput}}}
-	if !resumed {
-		return
+	if resumed {
+		if since == nil {
+			unknownUsage(rs, res, sr.step, "không có mốc token lúc bước trước dừng")
+			return
+		}
+		// Bộ đếm là của cả thread (kể cả khi Codex ghi sang rollout mới): trừ mốc bất kể tệp, sàn 0.
+		in, out := max(tu.Input-since.Input, 0), max(tu.Output-since.Output, 0)
+		res.InputTokens, res.OutputTokens, res.NumTurns = &in, &out, nil
 	}
-	base := sr.usageBase
-	if base == nil || len(base.Models) != 1 {
-		unknownUsage(rs, res, sr.step, "không có mốc token lúc bước trước dừng")
-		return
+	res.CostUSD = codexCost(rs, sr.step, ro.Requests, cmp.Or(ro.Model, res.Model, sr.reqModel))
+}
+
+// codexCost quy các lượt gọi của bước ra USD theo bảng giá OpenRouter (pricing.Get: cache một ngày, tự tải lại). Không có lượt
+// gọi nào ⇒ 0; không có giá của model ⇒ nil (unknown) kèm ghi chú.
+func codexCost(rs *runState, step string, reqs []codex.Request, model string) *float64 {
+	if len(reqs) == 0 {
+		zero := 0.0
+		return &zero
 	}
-	// Bộ đếm là của cả thread (kể cả khi Codex ghi sang rollout mới): trừ mốc bất kể tệp, sàn 0.
-	in, out := max(tu.Input-base.Models[0].Input, 0), max(tu.Output-base.Models[0].Output, 0)
-	res.InputTokens, res.OutputTokens, res.NumTurns, res.CostUSD = &in, &out, nil, nil
+	cat := pricing.Get(context.Background())
+	m, ok := cat.Codex(model)
+	if !ok {
+		why := "chưa tải được bảng giá OpenRouter"
+		if len(cat.Models) > 0 {
+			why = "bảng giá OpenRouter ngày " + cat.FetchedAt.Format(time.DateOnly) + " không có model này"
+		}
+		rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("%s: chi phí Codex unknown — model %q: %s", step, model, why))
+		return nil
+	}
+	usd := codex.Cost(reqs, m)
+	return &usd
 }
 
 // shortID rút gọn handle phiên khi đưa vào thông báo.

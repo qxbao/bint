@@ -56,41 +56,106 @@ type TokenUsage struct {
 	Input, CachedInput, Output int64
 }
 
-// RolloutUsage đọc dòng `token_count` cuối cùng có total_token_usage trong rollout. nil nếu không đọc được tệp hoặc chưa có dòng
-// nào (không biết, không phải 0). Dòng rollout có thể rất dài (trạng thái thế giới, ảnh): đọc theo dòng không giới hạn độ dài và
-// chỉ giải mã dòng có chữ "token_count".
-func RolloutUsage(path string) *TokenUsage {
+// Request là phần token của một lượt gọi API trong rollout (một sự kiện token_count). Prompt là input_tokens của chính lượt đó
+// (last_token_usage, để chọn bậc giá theo độ dài prompt); Input/CachedInput/Output là phần tăng của bộ đếm cộng dồn so với sự kiện
+// trước, nên tổng các Request khớp total_token_usage kể cả khi thread được ghi sang rollout mới (sự kiện đầu của tệp mới mang cả
+// phần cũ: phần đó bị trừ nhờ mốc). Token ghi bộ nhớ đệm (cache_write_input_tokens, hiện luôn 0 với OpenAI) vẫn nằm trong Input.
+type Request struct {
+	Prompt, Input, CachedInput, Output int64
+}
+
+// Rollout là kết quả đọc bộ đếm token của một rollout.
+type Rollout struct {
+	// Total: bộ đếm cộng dồn cuối cùng (nil = chưa có dòng token_count nào có total_token_usage: không biết, không phải 0).
+	Total *TokenUsage
+	// Requests: các lượt gọi sau mốc since của ReadRollout, theo thứ tự.
+	Requests []Request
+	// Model: model của turn_context cuối cùng ("" nếu không có).
+	Model string
+}
+
+// RolloutUsage đọc bộ đếm cộng dồn cuối cùng của rollout. nil nếu không đọc được tệp hoặc chưa có dòng nào.
+func RolloutUsage(path string) *TokenUsage { return ReadRollout(path, nil).Total }
+
+// ReadRollout đọc các sự kiện `token_count` (và model của `turn_context`) trong rollout. since là bộ đếm cộng dồn lúc bước trước
+// dừng (nil = từ đầu thread): lượt gọi có bộ đếm input không vượt since.Input thuộc phần đã tính và bị bỏ. Sự kiện lặp lại cùng
+// bộ đếm (Codex phát lại khi cập nhật rate limit) chỉ tính một lần. Dòng rollout có thể rất dài (trạng thái thế giới, ảnh): đọc
+// theo dòng không giới hạn độ dài và chỉ giải mã dòng có chữ "token_count" hoặc "turn_context".
+func ReadRollout(path string, since *TokenUsage) Rollout {
+	var out Rollout
 	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		return out
 	}
 	defer f.Close()
-	var last *TokenUsage
+	var prev TokenUsage
+	if since != nil {
+		prev = *since
+	}
 	br := bufio.NewReaderSize(f, 1<<20)
 	for {
 		line, err := br.ReadBytes('\n')
-		if bytes.Contains(line, []byte(`"token_count"`)) {
+		switch {
+		case bytes.Contains(line, []byte(`"token_count"`)):
+			total, last := tokenCount(line)
+			if total == nil || (out.Total != nil && *total == *out.Total) {
+				break
+			}
+			out.Total = total
+			if since != nil && total.Input <= since.Input {
+				prev = *total
+				break
+			}
+			r := Request{Input: total.Input - prev.Input, CachedInput: total.CachedInput - prev.CachedInput, Output: total.Output - prev.Output}
+			r.Prompt = r.Input
+			if last != nil && last.Input > 0 {
+				r.Prompt = last.Input
+			}
+			r.Input, r.CachedInput, r.Output = max(r.Input, 0), max(min(r.CachedInput, r.Input), 0), max(r.Output, 0)
+			out.Requests = append(out.Requests, r)
+			prev = *total
+		case bytes.Contains(line, []byte(`"turn_context"`)):
 			var ev struct {
 				Type    string `json:"type"`
 				Payload struct {
-					Type string `json:"type"`
-					Info *struct {
-						Total *struct {
-							Input  int64 `json:"input_tokens"`
-							Cached int64 `json:"cached_input_tokens"`
-							Output int64 `json:"output_tokens"`
-						} `json:"total_token_usage"`
-					} `json:"info"`
+					Model string `json:"model"`
 				} `json:"payload"`
 			}
-			if json.Unmarshal(bytes.TrimSpace(line), &ev) == nil && ev.Type == "event_msg" && ev.Payload.Type == "token_count" &&
-				ev.Payload.Info != nil && ev.Payload.Info.Total != nil {
-				t := ev.Payload.Info.Total
-				last = &TokenUsage{Input: t.Input, CachedInput: t.Cached, Output: t.Output}
+			if json.Unmarshal(bytes.TrimSpace(line), &ev) == nil && ev.Type == "turn_context" && ev.Payload.Model != "" {
+				out.Model = ev.Payload.Model
 			}
 		}
-		if err != nil { // io.EOF hoặc lỗi đọc: giữ bộ đếm đọc được tới đó
-			return last
+		if err != nil { // io.EOF hoặc lỗi đọc: giữ phần đọc được tới đó
+			return out
 		}
 	}
+}
+
+// tokenCount giải mã một dòng event_msg token_count: bộ đếm cộng dồn và phần của lượt cuối (nil nếu thiếu).
+func tokenCount(line []byte) (total, last *TokenUsage) {
+	type usage struct {
+		Input  int64 `json:"input_tokens"`
+		Cached int64 `json:"cached_input_tokens"`
+		Output int64 `json:"output_tokens"`
+	}
+	var ev struct {
+		Type    string `json:"type"`
+		Payload struct {
+			Type string `json:"type"`
+			Info *struct {
+				Total *usage `json:"total_token_usage"`
+				Last  *usage `json:"last_token_usage"`
+			} `json:"info"`
+		} `json:"payload"`
+	}
+	if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil || ev.Type != "event_msg" || ev.Payload.Type != "token_count" ||
+		ev.Payload.Info == nil || ev.Payload.Info.Total == nil {
+		return nil, nil
+	}
+	t := ev.Payload.Info.Total
+	total = &TokenUsage{Input: t.Input, CachedInput: t.Cached, Output: t.Output}
+	if l := ev.Payload.Info.Last; l != nil {
+		last = &TokenUsage{Input: l.Input, CachedInput: l.Cached, Output: l.Output}
+	}
+	return total, last
 }

@@ -149,7 +149,9 @@ Trong `b-do`, `max_cost_usd` và `max_turns` là **tổng ngân sách của toà
 `min(giới hạn riêng của bước, phần ngân sách tổng còn lại)`. Claude Code thực thi trực tiếp cả hai
 trần qua `--max-budget-usd` và `--max-turns`; omp áp `max_cost_usd` qua `--max-cost` nhưng không có
 cờ giới hạn lượt; với Codex và Antigravity (chỉ báo token, không báo USD và không có cờ giới hạn lượt),
-các giới hạn này chỉ mang tính chỉ dẫn.
+các giới hạn này chỉ mang tính chỉ dẫn. Riêng bước Codex, Bint tự quy token ra USD theo bảng giá OpenRouter (xem
+[status.md](status.md) mục giới hạn vận hành), nên `max_cost_usd` của bước được ghi lỗi khi vượt và ngân sách tổng của `b-do` tính
+cả bước Codex; vẫn không có cờ dừng Codex giữa chừng.
 
 ## Ngữ cảnh, tri thức và bộ nhớ
 
