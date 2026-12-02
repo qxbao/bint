@@ -78,13 +78,14 @@ func goFlagName(a string) string {
 // chèn ngay sau `go test`, runner khác nối vào cuối (pytest, jest, vitest, cargo, dotnet, maven, gradle đều nhận tùy chọn ở cuối; tham số cho
 // chương trình test của cargo thì người dùng tự ghi kèm `--`). Runner go không có khoá thì dùng goSets: các bộ cờ của từng lần gọi go test
 // trong verify.command (inferGoFlags); nhiều bộ khác nhau (`make check && make check-slow`: không tag và -tags slow) thì mỗi lệnh go của phần
-// chọn chạy một lần với từng bộ. Tham số mà lệnh đã có (cùng tên cờ) thì giữ của lệnh.
+// chọn chạy một lần với từng bộ. Tham số mà lệnh đã có (cùng tên cờ) thì giữ của lệnh. Khoá `<runner>@<thư mục project>` (monorepo) thắng khoá
+// `<runner>` cho lệnh của project đó (RunnerArgsFor).
 func withRunnerArgs(sel affected.Selection, goSets [][]string, runnerArgs map[string][]string) affected.Selection {
 	if len(sel.Commands) == 0 {
 		return sel
 	}
-	setsFor := func(runner string) [][]string {
-		if a, ok := runnerArgs[runner]; ok {
+	setsFor := func(runner, project string) [][]string {
+		if a, ok := RunnerArgsFor(runnerArgs, runner, project); ok {
 			return [][]string{a}
 		}
 		if runner == "go" && len(goSets) > 0 {
@@ -94,7 +95,7 @@ func withRunnerArgs(sel affected.Selection, goSets [][]string, runnerArgs map[st
 	}
 	var cmds []affected.Command
 	for _, c := range sel.Commands {
-		for _, args := range setsFor(c.Runner) {
+		for _, args := range setsFor(c.Runner, c.Project) {
 			c := c
 			c.Argv = slices.Clone(c.Argv)
 			if extra := missingArgs(c.Argv, args); len(extra) > 0 {
@@ -191,4 +192,40 @@ func rerunRanNothing(logPath string) bool {
 	}
 	return strings.Contains(string(data), "[no test files]") || strings.Contains(string(data), "[no tests to run]") ||
 		strings.Contains(string(data), "testing: warning: no tests to run")
+}
+
+// RunnerArgsFor là tham số của workflow.verify.runner_args cho lệnh của runner chạy trong project (thư mục tương đối gốc repo, như
+// affected.Command.Project): khoá `<runner>@<project>` (monorepo: frontend và backend cần cờ khác nhau) thắng khoá `<runner>`. ok=false khi
+// không khoá nào áp dụng.
+func RunnerArgsFor(runnerArgs map[string][]string, runner, project string) ([]string, bool) {
+	if p := normProject(project); p != "" {
+		for k, a := range runnerArgs {
+			if r, kp, ok := strings.Cut(k, "@"); ok && r == runner && normProject(kp) == p {
+				return a, true
+			}
+		}
+	}
+	a, ok := runnerArgs[runner]
+	return a, ok
+}
+
+// normProject chuẩn hoá thư mục project để so khoá runner_args: gạch xuôi, bỏ "./" đầu và "/" cuối; gốc repo là ".".
+func normProject(p string) string {
+	p = strings.Trim(strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"), "./"), "/")
+	if p == "" {
+		return "."
+	}
+	return p
+}
+
+// goInferNeeded: phần chọn có lệnh go mà runner_args không có khoá nào áp dụng (`go` hoặc `go@<project>`), nên phải suy cờ go test từ
+// verify.command (inferGoFlags).
+func goInferNeeded(sel affected.Selection, runnerArgs map[string][]string) bool {
+	return slices.ContainsFunc(sel.Commands, func(c affected.Command) bool {
+		if c.Runner != "go" {
+			return false
+		}
+		_, set := RunnerArgsFor(runnerArgs, "go", c.Project)
+		return !set
+	})
 }

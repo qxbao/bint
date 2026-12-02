@@ -23,7 +23,7 @@ var noTestFilesRe = regexp.MustCompile(`(?m)^\?\s+(\S+)\s+\[no test files\]`)
 // narrowedSel là phần chọn sel với lệnh đã mang cờ thật sẽ chạy (withRunnerArgs với cờ go test suy ra từ cmd).
 func narrowedSel(sel affected.Selection, cmd, root string, runnerArgs map[string][]string) affected.Selection {
 	var goSets [][]string
-	if _, set := runnerArgs["go"]; !set {
+	if goInferNeeded(sel, runnerArgs) {
 		goSets = inferGoFlags(cmd, root).sets
 	}
 	return withRunnerArgs(sel, goSets, runnerArgs)

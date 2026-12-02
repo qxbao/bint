@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -150,9 +151,29 @@ func exists(root, name string) bool {
 	return err == nil
 }
 
-// SuggestCommands đoán lệnh kiểm thử và dựng môi trường từ manifest ở thư mục gốc.
+// SuggestCommands đoán lệnh kiểm thử và dựng môi trường từ manifest ở thư mục gốc; gốc không có lệnh test (không manifest, package.json
+// không có script test) thì theo Makefile gốc có đích test, rồi theo các dự án ở thư mục con (monorepo, suggestMonorepo).
 // Kết quả chỉ là đề xuất; người dùng phải xác nhận trước khi Bint dùng.
 func SuggestCommands(root string) Commands {
+	c := suggestRoot(root)
+	if c.Test != "" {
+		return c
+	}
+	if exists(root, "Makefile") && makefileHasTarget(filepath.Join(root, "Makefile"), "test") {
+		return Commands{Test: "make test", Setup: c.Setup, Reason: "Makefile"}
+	}
+	if m := suggestMonorepo(root); m.Test != "" {
+		if c.Setup != "" && !strings.Contains(m.Setup, c.Setup) {
+			// Dựng môi trường của gốc (package.json chỉ chứa công cụ, không test) vẫn cần, trước các dự án con.
+			m.Setup = strings.Join(slices.DeleteFunc([]string{c.Setup, m.Setup}, func(s string) bool { return s == "" }), " && ")
+		}
+		return m
+	}
+	return c
+}
+
+// suggestRoot đoán lệnh từ manifest của một dự án ở đúng thư mục gốc.
+func suggestRoot(root string) Commands {
 	switch {
 	case exists(root, "go.mod"):
 		return Commands{Test: "go test ./...", Setup: "go mod download", Reason: "go.mod"}
@@ -180,6 +201,9 @@ func SuggestCommands(root string) Commands {
 		}
 		return c
 	case exists(root, "Cargo.toml"):
+		if cargoIsWorkspace(filepath.Join(root, "Cargo.toml")) {
+			return Commands{Test: "cargo test --workspace", Setup: "cargo fetch", Reason: "Cargo.toml"}
+		}
 		return Commands{Test: "cargo test", Setup: "cargo fetch", Reason: "Cargo.toml"}
 	case exists(root, "pyproject.toml"), exists(root, "pytest.ini"), exists(root, "setup.py"):
 		c := Commands{Test: "pytest", Reason: "pyproject.toml/pytest.ini/setup.py"}
@@ -193,8 +217,6 @@ func SuggestCommands(root string) Commands {
 		return Commands{Test: "mvn -q test", Reason: "pom.xml"}
 	case exists(root, "gradlew"):
 		return Commands{Test: "./gradlew test", Reason: "gradlew"}
-	case exists(root, "Makefile") && makefileHasTarget(filepath.Join(root, "Makefile"), "test"):
-		return Commands{Test: "make test", Reason: "Makefile"}
 	}
 	return Commands{}
 }

@@ -464,3 +464,21 @@ func TestValidateVerifyDynamic(t *testing.T) {
 		t.Fatalf("Decode dynamic: off → %q, %v", cfg.Workflow.Verify.Dynamic, err)
 	}
 }
+
+// runner_args nhận khoá `<runner>@<thư mục project>` (monorepo); thư mục phải tương đối gốc repo, gạch xuôi, không ra ngoài repo.
+func TestValidateRunnerArgsProjectKeys(t *testing.T) {
+	cfg := Default()
+	if err := Decode(strings.NewReader("version: 1\nworkflow:\n  verify:\n    runner_args:\n      go@server: [\"-tags=dev\"]\n      vitest@apps/web: [\"--reporter=dot\"]\n      go: [\"-count=1\"]\n"), &cfg); err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("khoá hợp lệ bị từ chối: %v", err)
+	}
+	for _, bad := range []string{"go@", "go@../x", "go@/abs", `go@a\b`, "go@C:/x", "@server"} {
+		c := Default()
+		c.Workflow.Verify.RunnerArgs = map[string][]string{bad: {"-x"}}
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "workflow.verify.runner_args") {
+			t.Errorf("khoá %q phải bị từ chối, got %v", bad, err)
+		}
+	}
+}

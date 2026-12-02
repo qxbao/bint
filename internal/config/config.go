@@ -559,6 +559,8 @@ type WorkflowVerify struct {
 	// vitest, jest, phpunit, pest, rspec, minitest…). Lệnh chọn lọc của bgraph không mang cờ của verify.command (`-timeout`, `--runInBand`, `-n auto`…), nên kiểm hẹp và
 	// kiểm rộng có thể chạy khác nhau. Runner go không có khoá thì Bint tự chép cờ từ verify.command khi đó là `go test …` thuần; đặt
 	// `go: []` để tắt việc đó.
+	// Monorepo: khoá `<runner>@<thư mục project>` (vd. `go@server`, `vitest@apps/web`; thư mục là project của lệnh bgraph dựng, tương đối gốc
+	// repo) chỉ áp cho lệnh của project đó và thắng khoá `<runner>`.
 	RunnerArgs map[string][]string `yaml:"runner_args"`
 	// Dynamic: lớp dynamic của bgraph (bản ghi theo từng test thu hẹp thêm các đơn vị bị nới, xem docs/dynamic-layer.md của bgraph): auto hoặc
 	// rỗng (mặc định) theo `[dynamic_layer] ecosystems` của bgraph.toml; on bật cho mọi hệ sinh thái có lớp dynamic; off tắt kể cả khi bgraph.toml bật.
@@ -1148,6 +1150,19 @@ func Decode(r io.Reader, cfg *Config) error {
 	return nil
 }
 
+// validRunnerProject: thư mục project trong khoá runner_args `<runner>@<project>`: tương đối gốc repo, gạch xuôi, không ra ngoài repo.
+func validRunnerProject(p string) bool {
+	if p == "" || strings.ContainsAny(p, `\:`) || strings.HasPrefix(p, "/") {
+		return false
+	}
+	for _, seg := range strings.Split(strings.Trim(p, "/"), "/") {
+		if seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // Validate kiểm tra các ràng buộc của schema v1 và trả về mọi vấn đề cùng lúc.
 func (c Config) Validate() error {
 	var errs []string
@@ -1379,8 +1394,12 @@ func (c Config) Validate() error {
 		add("workflow.verify.dynamic_record: phải là auto hoặc off (đang %q)", c.Workflow.Verify.DynamicRecord)
 	}
 	for r, args := range c.Workflow.Verify.RunnerArgs {
-		if strings.TrimSpace(r) == "" || strings.ContainsAny(r, " \t") {
+		runner, proj, scoped := strings.Cut(r, "@")
+		switch {
+		case strings.TrimSpace(runner) == "" || strings.ContainsAny(r, " \t"):
 			add("workflow.verify.runner_args: tên runner %q không hợp lệ", r)
+		case scoped && !validRunnerProject(proj):
+			add("workflow.verify.runner_args: khoá %q: thư mục project phải là đường dẫn tương đối gốc repo, gạch xuôi, không có .. (vd. go@services/api)", r)
 		}
 		for _, a := range args {
 			if a == "" || strings.ContainsAny(a, "\n\r") {

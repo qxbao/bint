@@ -186,6 +186,12 @@ khi bạn chép sang `eval.test_command`.
 
 | Khoá | Mặc định | Ý nghĩa và ràng buộc |
 |---|---|---|
+Gốc repo không có lệnh test riêng (không manifest, `package.json` không có script `test`, không Makefile có đích `test`) thì
+`bint init` coi repo là monorepo: quét thư mục con (sâu tối đa 4 cấp, bỏ `node_modules`, `vendor`, `third_party`, đầu ra build) và
+đề xuất một lệnh chạy mọi **gốc test**: mỗi module của `go.work` và mỗi `go.mod` rời (`go test ./...`), mỗi workspace Node
+(`pnpm-workspace.yaml` hoặc `workspaces`) hay dự án Node có script `test`, mỗi Cargo workspace (`cargo test --workspace`) hay crate rời,
+mỗi dự án Python. Thành viên của workspace không có lệnh riêng. Lệnh ghép chạy hết các gốc rồi thoát khác 0 nếu một gốc đỏ.
+
 | `eval.repeats` | `3` | Số lần lặp cho mỗi cặp (tác vụ, nhánh), `>= 1`. |
 | `eval.arms` | `[none, minimal, bint]` | Danh sách nhánh đánh giá (chấp nhận thêm `ideal` và biến thể `bint@…`). |
 | `eval.leakage_mode` | `"strict"` | Chế độ chống rò rỉ: `strict` hoặc `economy`. |

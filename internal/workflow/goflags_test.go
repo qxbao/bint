@@ -84,6 +84,31 @@ func TestTestRunRunnerArgs(t *testing.T) {
 	}
 }
 
+// Monorepo: khoá `<runner>@<project>` chỉ áp cho lệnh của project đó và thắng khoá `<runner>`; mọi lệnh go đều có khoá áp dụng thì không cần
+// đọc cờ của verify.command (lệnh `make check` gọi script không đọc được cũng không nới ra full).
+func TestTestRunRunnerArgsPerProject(t *testing.T) {
+	sel := affected.Selection{Scope: affected.TierGraph, Commands: []affected.Command{
+		{Runner: "go", Project: "server", Argv: []string{"go", "test", "./cmd/server"}},
+		{Runner: "go", Project: "tools", Argv: []string{"go", "test", "./sim"}},
+		{Runner: "vitest", Project: "web", Argv: []string{"npx", "vitest", "run", "src/a.test.ts"}},
+	}}
+	args := map[string][]string{"go@server": {"-tags=dev"}, "go@./tools/": {"-count=1"}, "vitest": {"--reporter=dot"}, "vitest@other": {"--x"}}
+	ran, _ := testRun(&sel, "make check", "", args)
+	want := "rc=0; (cd server && go test -tags=dev ./cmd/server) || rc=1; (cd tools && go test -count=1 ./sim) || rc=1; " +
+		"(cd web && npx vitest run src/a.test.ts --reporter=dot) || rc=1; exit $rc"
+	if ran != want || sel.Scope != affected.TierGraph {
+		t.Fatalf("ran =\n%s\nmuốn\n%s (scope %s)", ran, want, sel.Scope)
+	}
+	// Một module go chưa có khoá: vẫn phải đọc cờ của verify.command; không đọc được thì nới ra full.
+	sel.Commands = append(sel.Commands, affected.Command{Runner: "go", Project: "lib", Argv: []string{"go", "test", "."}})
+	if ran, _ = testRun(&sel, "make check", "", args); ran != "make check" || sel.Scope != affected.TierFull {
+		t.Fatalf("module chưa có khoá: ran=%q scope=%s", ran, sel.Scope)
+	}
+	if a, ok := RunnerArgsFor(args, "go", "."); ok {
+		t.Fatalf("gốc repo không có khoá go: %v", a)
+	}
+}
+
 func TestGoFlagsTimeoutOf(t *testing.T) {
 	root := writeMakefile(t, cestlavieMakefile)
 	cases := []struct {

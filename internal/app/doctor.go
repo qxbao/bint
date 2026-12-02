@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -304,6 +305,7 @@ func Doctor(ctx context.Context, dir string) *DoctorReport {
 		if tc := strings.TrimSpace(*cfg.Eval.TestCommand); !strings.HasPrefix(tc, "go test") && len(cfg.Workflow.Verify.RunnerArgs) == 0 {
 			r.add("tham số runner", LevelInfo, "lệnh chọn lọc của bgraph không mang tùy chọn của %q; test cần cờ riêng (timeout, chạy tuần tự, cấu hình…) thì đặt workflow.verify.runner_args", tc)
 		}
+		goFlagsCheck(ctx, r, repo.Toplevel, strings.TrimSpace(*cfg.Eval.TestCommand), cfg.Workflow.Verify.RunnerArgs)
 	}
 	dynamicChecks(ctx, r, repo.Toplevel, paths, cfg)
 	setupChecks(r, repo.Toplevel, paths, cfg)
@@ -615,6 +617,38 @@ func gitAtLeast(v string, major, minor int) bool {
 // HookErrorLog là tệp (trong thư mục trạng thái) ghi lỗi của hook; hook không
 // bao giờ làm gián đoạn agent nên lỗi chỉ được ghi lại ở đây.
 const HookErrorLog = "hook-errors.log"
+
+// goFlagsCheck cảnh báo khi Bint không đọc được cờ go test của lệnh kiểm thử (recipe Makefile gọi script, `env … go test`, lệnh là biến…)
+// mà runner_args không có khoá `go`: mọi phần chọn có test Go khi đó bị nới ra chạy cả lệnh kiểm thử (go_flags_unknown), kiểm hẹp mất tác
+// dụng mà không có tín hiệu nào khác. Chỉ xét các module Go của repo (go.mod ở bất kỳ thư mục nào) chưa có khoá `go@<thư mục module>`.
+func goFlagsCheck(ctx context.Context, r *DoctorReport, root, tc string, runnerArgs map[string][]string) {
+	if _, set := runnerArgs["go"]; set || tc == "" {
+		return
+	}
+	out, err := gitrepo.Run(ctx, root, "-c", "core.quotepath=off", "ls-files", "--", "go.mod", ":(glob)**/go.mod")
+	if err != nil {
+		return
+	}
+	uncovered := false
+	for _, f := range strings.Split(out, "\n") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		if _, set := workflow.RunnerArgsFor(runnerArgs, "go", path.Dir(f)); !set {
+			uncovered = true
+			break
+		}
+	}
+	if !uncovered {
+		return
+	}
+	why := workflow.GoFlagsUnreadable(tc, root)
+	if why == "" {
+		return
+	}
+	r.add("cờ go test", LevelWarn, "không đọc được cờ go test của %q (%s): mọi lần chọn hẹp có test Go sẽ bị nới ra chạy cả lệnh này; "+
+		"đặt workflow.verify.runner_args.go (vd. [\"-count=1\"]), hoặc go@<thư mục module> cho từng module của monorepo", tc, why)
+}
 
 // dynamicStatusTimeout chặn lần mở chỉ mục bgraph của dynamicChecks: doctor chạy ở nền của TUI nên không được treo lâu.
 const dynamicStatusTimeout = 20 * time.Second

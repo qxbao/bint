@@ -202,7 +202,7 @@ workflow:                   # workflow gốc do Bint điều phối (bint run)
     bint_config_full: true  # true = thay đổi trong .bint/** là thay đổi như mọi tệp khác; false = bỏ .bint/** khỏi tập thay đổi
     # dynamic: auto         # (bật tay) lớp dynamic của bgraph (bản ghi theo từng test do bgraph record ghi, thu hẹp thêm đơn vị bị nới): auto = theo [dynamic_layer] của bgraph.toml | on = bật mọi hệ sinh thái có lớp dynamic | off = tắt kể cả khi bgraph.toml bật
     # dynamic_record: auto  # (bật tay) tự ghi/làm mới bản ghi của lớp dynamic ngầm khi dynamic bật mà bản ghi thiếu/cũ (cây chính sạch, vài giờ một lần): auto | off = chỉ ghi tay bằng "bint test record"
-    # runner_args: {}       # (bật tay; mẫu chỉ ghi chú thích để binary cũ vẫn nạp được config) tham số thêm vào lệnh test do bgraph dựng, theo runner, vd. {go: ["-timeout=30m"], jest: ["--runInBand"], pytest: ["-n", "auto"]}; go không có khoá thì chép cờ của verify.command khi đó là go test thuần; go: [] = tắt
+    # runner_args: {}       # (bật tay; mẫu chỉ ghi chú thích để binary cũ vẫn nạp được config) tham số thêm vào lệnh test do bgraph dựng, theo runner, vd. {go: ["-timeout=30m"], jest: ["--runInBand"], pytest: ["-n", "auto"]}; go không có khoá thì chép cờ của verify.command khi đó là go test thuần; go: [] = tắt; monorepo: khoá <runner>@<thư mục project> (vd. go@server: ["-tags=dev"]) chỉ áp cho project đó và thắng khoá <runner>
 `)
 	w(`  perf:                     # cổng hồi quy hiệu năng (tuỳ chọn): đo mốc trước b-feat đầu tiên và đo lại sau mỗi b-feat (nhỏ nhất của 3 lần, giây)
     command: ""             # lệnh đo, ví dụ "go test -run xxx -bench Hot ./..."; rỗng = tắt; chỉ chạy khi lệnh kiểm chứng đã được xác nhận

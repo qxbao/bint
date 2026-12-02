@@ -3,7 +3,6 @@ package workflow
 import (
 	"context"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"bint/internal/affected"
@@ -127,7 +126,7 @@ func testRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]
 		return cmd, true
 	}
 	var goSets [][]string
-	if _, set := runnerArgs["go"]; !set && slices.ContainsFunc(sel.Commands, func(c affected.Command) bool { return c.Runner == "go" }) {
+	if goInferNeeded(*sel, runnerArgs) {
 		gi := inferGoFlags(cmd, root)
 		if !gi.ok {
 			widenFull(sel, affected.ReasonGoFlagsUnknown, gi.why)
@@ -139,6 +138,21 @@ func testRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]
 		return s, true
 	}
 	return cmd, true
+}
+
+// TestRun là testRun cho người gọi ngoài luồng tác vụ (`bint test affected`): cùng cách chép cờ go test của cmd và runner_args, cùng
+// cách nới ra full khi không đọc được cờ, để lệnh in ra/chạy khớp với lệnh kiểm chứng của tác vụ.
+func TestRun(sel *affected.Selection, cmd, root string, runnerArgs map[string][]string) (ran string, run bool) {
+	return testRun(sel, cmd, root, runnerArgs)
+}
+
+// GoFlagsUnreadable trả lý do Bint không đọc được cờ go test của lệnh kiểm thử cmd (rỗng khi đọc được). Khác rỗng và runner_args không có
+// khoá go thì mọi phần chọn có test Go bị nới ra chạy cả lệnh cmd (ReasonGoFlagsUnknown): doctor cảnh báo điều đó.
+func GoFlagsUnreadable(cmd, root string) string {
+	if gi := inferGoFlags(cmd, root); !gi.ok {
+		return gi.why
+	}
+	return ""
 }
 
 // widenFull nới phần chọn ra full (chạy verify.command của phiếu) kèm lý do.

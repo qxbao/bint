@@ -65,17 +65,14 @@ func TestAffected(ctx context.Context, dir string, o TestAffectedOptions) (TestA
 	}
 	res.Selection = workflow.SelectAffected(ctx, root, commit, workflow.SelectOpts{BintConfigFull: cfg.Workflow.Verify.BintConfigFull, TasksDir: tasksDir,
 		Dynamic: cfg.Workflow.Verify.Dynamic, DynamicRecord: cfg.Workflow.Verify.DynamicRecord})
-	sel := res.Selection
-	switch sel.Scope {
-	case affected.TierNone:
-	case affected.TierFull:
-		// bgraph đòi chạy cả bộ (lý do trong Selection.Widening): lệnh test của dự án.
-		if tc := cfg.Eval.TestCommand; tc != nil {
-			res.Command = strings.TrimSpace(*tc)
-		}
-	default:
-		res.Command = sel.Script()
+	// Lệnh chạy như kiểm chứng của tác vụ (workflow.TestRun): bgraph đòi chạy cả bộ thì lệnh test của dự án; thu hẹp thì lệnh của bgraph kèm
+	// cờ go test của lệnh test dự án và workflow.verify.runner_args; không đọc được cờ go test thì nới ra cả bộ (lý do trong Widening).
+	tc := ""
+	if cfg.Eval.TestCommand != nil {
+		tc = strings.TrimSpace(*cfg.Eval.TestCommand)
 	}
+	res.Command, _ = workflow.TestRun(&res.Selection, tc, root, cfg.Workflow.Verify.RunnerArgs)
+	sel := res.Selection
 	if !o.Run || sel.Scope == affected.TierNone {
 		return res, nil
 	}
