@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"bint/internal/fsafe"
 	"bint/internal/gitrepo"
 )
 
@@ -63,6 +64,9 @@ func Isolate(t *testing.T) (stateDir string) {
 	// Cấu hình git hệ thống (Git for Windows đặt core.autocrlf=true) không được đổi byte checkout/apply của
 	// lệnh git do Bint gọi: giống testutil.Git. Kiểm hành vi autocrlf thì đặt core.autocrlf ở cấu hình repo.
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	// Repo tạm của kiểm thử không cần bền khi mất điện: bỏ fsync của fsafe.WriteAtomic (kể cả trong tiến trình bint
+	// con). Trên Windows riêng fsync chiếm ~90% thời gian `bint init` (đo: 7,7 s trên 8,4 s).
+	t.Setenv(fsafe.EnvNoSync, "1")
 	// Chương trình harness giả đứng đầu PATH: kết quả không phụ thuộc máy có cài
 	// claude/codex/agy hay không, và kiểm thử không bao giờ gọi harness thật.
 	bin := fakeHarnessDir(t)

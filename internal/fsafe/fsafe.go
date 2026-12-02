@@ -16,6 +16,12 @@ import (
 	"time"
 )
 
+// EnvNoSync=1 bỏ bước fsync của WriteAtomic: tệp vẫn được thay nguyên tử với bên đọc (đổi tên), chỉ mất bảo đảm
+// bền khi mất điện. Chỉ dành cho kiểm thử (testutil.Isolate đặt nó, tiến trình bint con thừa hưởng qua môi trường):
+// trên Windows FlushFileBuffers tốn hàng chục tới hàng trăm ms mỗi tệp, `bint init` ghi hàng chục tệp skill nên
+// riêng fsync chiếm phần lớn thời gian của test E2E.
+const EnvNoSync = "BINT_UNSAFE_NO_FSYNC"
+
 // WriteAtomic ghi data vào path qua tệp tạm cùng thư mục rồi đổi tên.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -31,10 +37,12 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 		os.Remove(name)
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(name)
-		return err
+	if os.Getenv(EnvNoSync) != "1" {
+		if err := tmp.Sync(); err != nil {
+			tmp.Close()
+			os.Remove(name)
+			return err
+		}
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(name)

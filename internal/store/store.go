@@ -10,11 +10,14 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"os"
 	"path"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"bint/internal/fsafe"
 
 	_ "modernc.org/sqlite"
 )
@@ -82,11 +85,17 @@ func LatestVersion() int {
 
 // DSN dựng chuỗi kết nối cho modernc.org/sqlite.
 func DSN(dbPath string) string {
+	// Kiểm thử (fsafe.EnvNoSync, đặt bởi testutil.Isolate) bỏ fsync như với tệp: tạo DB và migration ở mỗi test
+	// không phải chờ FlushFileBuffers. WAL vẫn giữ tính nhất quán khi tiến trình chết, chỉ mất bảo đảm khi mất điện.
+	sync := "NORMAL"
+	if os.Getenv(fsafe.EnvNoSync) == "1" {
+		sync = "OFF"
+	}
 	q := []string{
 		"_pragma=busy_timeout(10000)",
 		"_pragma=journal_mode(WAL)",
 		"_pragma=foreign_keys(1)",
-		"_pragma=synchronous(NORMAL)",
+		"_pragma=synchronous(" + sync + ")",
 		"_txlock=immediate",
 	}
 	return dbPath + "?" + strings.Join(q, "&")

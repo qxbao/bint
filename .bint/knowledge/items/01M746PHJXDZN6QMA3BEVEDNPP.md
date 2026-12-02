@@ -13,7 +13,7 @@ evidence:
     fingerprint: lines:a4a8fe692842bcf6
   - path: internal/testutil/git.go
     lines: 52-78
-    fingerprint: lines:e0234d09f1230de4
+    fingerprint: lines:be746de0dc8dc9d6
   - path: internal/cli/knowledge_e2e_test.go
     lines: 17-21
     fingerprint: lines:18e0cb9af0b4c246
@@ -31,13 +31,13 @@ origin:
     - internal/evolve/evolve_test.go
     - internal/app/context_test.go
 author: Duong Quan Bao <dquanbao@gmail.com>
-reviewed_by: orca <dquanbao@gmail.com>
-reviewed_at: "2026-11-28T22:12:36Z"
+reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
+reviewed_at: "2026-12-02T03:05:31Z"
 confidence: high
 version: 1
 created_at: "2026-11-11T02:23:55Z"
 updated_at: "2026-11-12T02:15:26Z"
-verified_at: "2026-11-28T22:12:36Z"
+verified_at: "2026-12-02T03:05:31Z"
 status_reason: người duyệt chấp nhận
 ---
 
