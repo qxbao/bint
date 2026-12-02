@@ -374,3 +374,17 @@ Kết luận: với 6 tác vụ, eval **không đo được lợi ích** của b
 và khoảng 2 lượt agent mỗi lần chạy, nhưng khoảng tin cậy chứa 0. Bộ skill vẫn giữ trong lõi vì TSK-1.4 cho thấy nó đổi hành vi đúng
 hướng trên kịch bản áp lực. Muốn kết luận về hiệu quả end-to-end cần ≥ 20 tác vụ (máy đã báo tập hiện tại quá nhỏ) và nhánh `ideal`
 cho cổng 2.
+
+### Skill thư viện trong bước b-feat của `bint run` (2026-12-02)
+
+TSK-1.4 đo skill **khi đã nằm trong ngữ cảnh**. Còn câu hỏi: trong bước `b-feat` thật, agent có tự gọi skill thư viện qua chỗ trỏ mềm
+("(skill `tdd`)") không, và nếu bị ép gọi thì có làm tốt hơn không. Số liệu đầy đủ ở
+[anthropic-skills-plan.md](anthropic-skills-plan.md) mục 9; tóm tắt:
+
+- Chỗ trỏ mềm không bao giờ dẫn tới lời gọi skill: 0/99 lượt bước Claude trên một dự án thật (callbot) và 0/32 lượt nhánh A thí nghiệm.
+- Ép gọi `tdd` (overlay mệnh lệnh) thì agent gọi 30/32 lượt, nhưng không cải thiện chỉ số nào đo được: test ẩn, viết test trước, mutation
+  score của test agent viết, số phát hiện của reviewer.
+- Đã làm: bỏ chỗ trỏ "(skill `tdd`)" khỏi `b-feat` (kỷ luật lát dọc vẫn chép sẵn trong thân bước). Chỗ trỏ tới `principles`,
+  `diagnosing-bugs`, `grilling`, `codebase-design` trong `b-feat`, `b-fix`, `b-repro`, `b-req`, `b-review` **chưa đo** nên giữ nguyên;
+  chúng là ghi chú nguồn gốc cho người đọc, không phải cơ chế nạp skill. Không gỡ skill nào: chúng vẫn dùng trong phiên tương tác và là
+  khối dựng của `/grill-with-docs`, `/improve-arch`.

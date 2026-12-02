@@ -4,7 +4,8 @@
 > [Agent Skills](https://agentskills.io/specification). Lập ngày 2026-12-02 từ phiên nghiên cứu; mỗi giai đoạn (GĐ) lập một phiếu b-do riêng.
 > Tiếp nối [mattpocock-skills-plan.md](mattpocock-skills-plan.md) (Matt Pocock + pstack).
 
-Trạng thái (2026-12-02): **chưa viết mã**. Chờ trả lời các câu hỏi ở mục 8.
+Trạng thái (2026-12-02): **chưa viết mã**. Đã đo trước bằng tay câu hỏi gốc của GĐ4–GĐ6 trong `bint run` (mục 9): skill thư viện
+không được gọi qua chỗ trỏ mềm, và ép gọi không cải thiện kết quả. **GĐ4–GĐ6 hoãn**; GĐ0–GĐ3 và GĐ8 vẫn chờ trả lời mục 8.
 
 ## 1. Mục tiêu và kết luận khả thi
 
@@ -211,6 +212,11 @@ Chỉ làm khi có kịch bản thật không viết được bằng regex.
 
 GĐ0 → GĐ1 và GĐ2 (độc lập, nhỏ) → GĐ3 → GĐ4 (TSK-4.0 chặn) → GĐ5 → GĐ6. GĐ7 và GĐ8 chỉ làm khi cần.
 
+**Hoãn GĐ4–GĐ6 (2026-12-02).** Đo kích hoạt có giá trị khi skill được chọn theo `description` *và* việc chọn đúng làm kết quả tốt hơn.
+Mục 9 cho thấy trong bước `bint run` cả hai điều kiện đều chưa thoả: skill thư viện không được tự gọi, và ép gọi không đổi kết quả. Mở lại
+khi có một trong hai: (a) một skill tự gọi mà người dùng báo bị bỏ sót trong phiên tương tác; (b) một tác vụ mà nhánh nạp skill hơn rõ
+nhánh không nạp.
+
 ## 7. Ngoài phạm vi
 
 - Nhập bất kỳ skill nào của anthropics/skills vào skill gốc (mục 4); cài plugin của repo song song là việc của người dùng.
@@ -230,4 +236,37 @@ GĐ0 → GĐ1 và GĐ2 (độc lập, nhỏ) → GĐ3 → GĐ4 (TSK-4.0 chặn) 
 
 ## 9. Nhật ký triển khai
 
-(chưa có)
+### Skill thư viện trong bước b-feat của `bint run` (2026-12-02)
+
+Câu hỏi: trong `bint run b-do`, bước `b-feat` có tự gọi skill thư viện (`tdd`, `principles`…) qua chỗ trỏ mềm như "(skill `tdd`)"
+không; nếu ép gọi thì kết quả có tốt hơn không.
+
+**Dữ liệu thụ động.** Một dự án thật dùng Bint (callbot) có `tdd/SKILL.md` xuất bản từ trước lượt chạy đầu: 0/99 lượt bước Claude gọi
+công cụ Skill. Công cụ Skill vẫn dùng được trong bước (bước nạp skill người dùng và plugin; `allowed_tools` là danh sách duyệt, không phải
+danh sách chặn).
+
+**Thí nghiệm.** Repo Go nháp riêng cho mỗi lượt, `bint run b-do --fast --driver process`, implementer `claude-haiku`, trạng thái cô lập.
+Nhánh A: skill gốc hiện tại. Nhánh B: thêm overlay `test-strategy prepend` ra lệnh "gọi công cụ Skill với `tdd` trước khi viết test hay
+mã; ở vòng sửa gọi `principles`". Chấm bằng test ẩn chép vào sau khi chạy xong; mutation score là số bản lỗi đơn (sinh từ lời giải tham
+chiếu, mỗi bản đều bị test ẩn bắt) mà test agent tự viết bắt được, chỉ tính test đạt trên lời giải tham chiếu.
+
+| Đợt | Bài | Reviewer | Lượt A / B | Gọi `tdd` A / B | Test ẩn đạt hết A / B | $/lượt A / B |
+|---|---|---|---|---|---|---|
+| 1 | 4 bài nhỏ (đếm cỡ, slug, chia khối, LRU) | haiku | 12 / 12 | 0 / 10 | 12 / 12 | 0.022 / 0.025 |
+| 2 | `glob` (viết mới, 36 ca), `cron` (sửa 6 lỗi, 19 ca) | haiku | 10 / 10 | 0 / 10 | 10 / 10 | 0.038 / 0.038 |
+| 3 | `semver` (viết mới theo npm, 69 ca), `cron` | sonnet | 10 / 10 | 0 / 10 | 10 / 10 | 0.48 / 0.44 |
+
+- Viết test trước khi sửa mã: A 31/32, B 32/32 (kỷ luật lát dọc đã chép sẵn trong thân `b-feat`).
+- Mutation score: `cron` A 62/64, B 63/64 (gộp đợt 2–3). `semver`: 6/14 lượt chỉ còn 0–3 test hợp lệ (agent kiểm cả hành vi npm ngoài đặc
+  tả, như số 0 đầu, trong vòng lặp không có `t.Run`, nên cả hàm test bị loại); 4 lượt còn lại mỗi nhánh: A 35/40, B 37/40.
+- Reviewer sonnet báo phát hiện mức nghiêm trọng và kéo theo vòng sửa ở 5/10 lượt mỗi nhánh (reviewer haiku: 1/44); chi phí tăng khoảng
+  12 lần. Test ẩn đã đạt hết trước đó, nên chưa rõ vòng sửa có làm mã tốt hơn.
+- Hạn chế: implementer haiku giải được mọi bài nên test ẩn chạm trần; mutation score phụ thuộc cách agent tổ chức test; bài đều một tệp,
+  đặc tả rõ (đúng điều kiện Bint nhắm tới, nhưng không đo được skill có ích với tác vụ nhiều tệp hay không).
+
+**Kết luận và việc đã làm.** Chỗ trỏ mềm không nạp skill; ép nạp `tdd` thêm khoảng $0.002–0.004 mỗi lượt mà không cải thiện chỉ số nào.
+Đã bỏ "(skill `tdd`)" khỏi `b-feat`. Các chỗ trỏ khác chưa đo, giữ nguyên như ghi chú nguồn gốc (xem
+[mattpocock-skills-plan.md](mattpocock-skills-plan.md) mục 9). Không gỡ skill nào. GĐ4–GĐ6 hoãn (mục 6, Thứ tự).
+
+Lỗi Bint tìm thấy trong lúc chạy và đã sửa: đề bài nêu tệp sẽ tạo mới ("kèm test trong `add_test.go`") không được đưa vào `scope.allow`
+nên bước sửa bị chặn (`task.FromRequest`, commit d9ef52b).

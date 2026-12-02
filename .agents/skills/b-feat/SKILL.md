@@ -72,7 +72,7 @@ bint context --paths <tệp sẽ sửa>   # quy tắc theo đường dẫn
   chạy, **trước khi sửa** (đỏ lúc này là bình thường). Test đo MỤC TIÊU của người dùng (cài dữ liệu giả vào mọi đường nhập, quét/đo mọi
   nơi lưu liên quan), không chỉ phần bạn định sửa. Chạy riêng test này sau mỗi nhóm sửa; còn đỏ thì sửa tiếp. Không nới hay xoá test cho dễ qua.
 - Làm theo từng nhóm thay đổi nhỏ; sau mỗi nhóm chạy kiểm thử phù hợp.
-- **Lát dọc tại seam đã chốt** (skill `tdd`): test mới chỉ viết ở seam trong mục `## Seam kiểm thử` của `plan.md` (không có mục đó thì
+- **Lát dọc tại seam đã chốt**: test mới chỉ viết ở seam trong mục `## Seam kiểm thử` của `plan.md` (không có mục đó thì
   seam cao nhất chạm được hành vi). Mỗi vòng **một test đỏ → bản cài đặt tối thiểu cho nó xanh**, rồi mới tới test kế tiếp; không viết
   hết test trước. Test kiểm hành vi qua interface công khai, giá trị kỳ vọng lấy từ nguồn độc lập (không tính lại theo cách mã tính).
   Refactor nằm ngoài vòng đỏ → xanh: thấy cần thì ghi vào báo cáo.
