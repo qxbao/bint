@@ -26,7 +26,8 @@ grep -P '' /dev/null >/dev/null 2>&1
 
 summary=""
 
-# scan <mã> <mô tả> <E|P> <mẫu> [mẫu loại trừ]: in dòng trúng của mọi tệp, cộng vào tóm tắt.
+# scan <mã> <mô tả> <E|P|B> <mẫu> [mẫu loại trừ]: in dòng trúng của mọi tệp, cộng vào tóm tắt. B = ERE trên byte (LC_ALL=C) cho
+# mẫu dựng từ byte UTF-8: không phụ thuộc locale (grep -P với \x{…} chỉ khớp ký tự khi locale là UTF-8).
 scan() {
 	id=$1 desc=$2 mode=$3 pat=$4 excl=$5
 	if [ "$mode" = P ] && [ "$has_pcre" -eq 0 ]; then
@@ -34,7 +35,9 @@ scan() {
 "
 		return
 	fi
-	out=$(printf '%s\n' "$files" | while IFS= read -r f; do grep -nH -"$mode" -- "$pat" "$f" 2>/dev/null; done)
+	out=$(printf '%s\n' "$files" | while IFS= read -r f; do
+		if [ "$mode" = B ]; then LC_ALL=C grep -nH -E -- "$pat" "$f"; else grep -nH -"$mode" -- "$pat" "$f"; fi 2>/dev/null
+	done)
 	if [ -n "$excl" ] && [ -n "$out" ]; then
 		out=$(printf '%s\n' "$out" | grep -vE -- "$excl")
 	fi
@@ -76,7 +79,8 @@ scan R10 "giá trị lẻ ngoài thang" E '\b-?[mp][trblxy]?-\[[0-9]+px\]|\bgap-
 scan R14 "chữ quảng cáo / chấm than / lorem" E '[Ss]eamless|[Uu]nlock|[Ss]upercharge|[Rr]evolutioni|[Gg]ame.?chang|AI-powered|[Ll]orem ipsum|![[:space:]]*<'
 scan R15 "placeholder thay nội dung thật" E 'placeholder\.(com|co)|picsum|source\.unsplash|[Ff]eature [123]\b'
 scan R17 "animate thuộc tính bố cục" E 'transition(-property)?:[^;]*(width|height|top|left|margin|padding)|transition-\[(width|height|top|left|margin|padding)' 'radix-accordion|radix-collapsible'
-scan R18 "emoji làm icon / trang trí" P '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]'
+# R18: U+1F300–1FAFF (F0 9F 8C..AB xx) và U+2600–27BF (E2 98..9E xx), viết bằng byte UTF-8.
+scan R18 "emoji làm icon / trang trí" B "$(printf '\360\237[\214-\253]|\342[\230-\236]')"
 
 echo "== Tóm tắt (luật, số ứng viên, mô tả)"
 printf '%s' "$summary"

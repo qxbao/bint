@@ -126,6 +126,7 @@ func TestBUIFloorRules(t *testing.T) {
 		{"R17", "css", ".acc { transition: height .2s; height: var(--radix-accordion-content-height); }", false},
 		{"R18", "html", "<button>🚀 Bắt đầu</button>", true},
 		{"R18", "html", "<button>Bắt đầu</button>", false},
+		{"R18", "html", "<p>Tiếng Việt — “trích” · đủ dấu</p>", false}, // dấu câu 3 byte E2 80 xx không phải emoji
 	}
 	dir := t.TempDir()
 	var files []string

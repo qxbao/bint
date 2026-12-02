@@ -2,8 +2,8 @@
 # tuỳ biến theo dự án đặt trong .bint/skills/overlays/ (lớp phủ) hoặc .bint/skills/<tên>/ (skill tuỳ biến)
 # rồi chạy `bint sync`.
 bint_version: 0.1.0-dev
-bint_revision: e32a15ec607f56433e0c90756735054c5b1eeb28
-bint_revision_time: "2026-12-02T10:19:01Z"
+bint_revision: 4347acc811357898ffce37d41ab8f6a799123f6b
+bint_revision_time: "2026-12-02T10:26:50Z"
 bint_modified: true
 skills:
   b-add-flow:
@@ -112,7 +112,7 @@ skills:
     variants:
       agents: 3b58f425abce9b8a
   b-ui:
-    sha256: 32908ed4d59c722f
+    sha256: d78680c65c4ff1bd
     published:
       - .agents/skills/b-ui/SKILL.md
       - .agents/skills/b-ui/UPSTREAM.md
@@ -142,7 +142,7 @@ skills:
       .agents/skills/b-ui/design-system.md: f4bd57e09c638451
       .agents/skills/b-ui/direction.md: c85590293c01b4f5
       .agents/skills/b-ui/floor.md: ce8368dcd8e2dfd7
-      .agents/skills/b-ui/scripts/floor.sh: 3c68d62debc44b17
+      .agents/skills/b-ui/scripts/floor.sh: bc58ec96f8da67c0
       .claude/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
       .claude/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
       .claude/skills/b-ui/audit.md: 2c1647982ae85aca
@@ -150,7 +150,7 @@ skills:
       .claude/skills/b-ui/design-system.md: f4bd57e09c638451
       .claude/skills/b-ui/direction.md: c85590293c01b4f5
       .claude/skills/b-ui/floor.md: ce8368dcd8e2dfd7
-      .claude/skills/b-ui/scripts/floor.sh: 3c68d62debc44b17
+      .claude/skills/b-ui/scripts/floor.sh: bc58ec96f8da67c0
   b-ypass:
     sha256: 40b9fcda01edb315
     published:
