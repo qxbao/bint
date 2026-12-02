@@ -27,6 +27,13 @@ skills:
       - .claude/skills/b-bootstrap/SKILL.md
     variants:
       agents: a9fa9899d0d8addc
+  b-config:
+    sha256: cd97af829bc40694
+    published:
+      - .agents/skills/b-config/SKILL.md
+      - .claude/skills/b-config/SKILL.md
+    variants:
+      agents: cd97af829bc40694
   b-debug:
     sha256: 864e4b503936d0c4
     published:
@@ -144,6 +151,20 @@ skills:
       .claude/skills/b-ui/direction.md: 9bfbf65eaf966db3
       .claude/skills/b-ui/floor.md: 448a233e4515523b
       .claude/skills/b-ui/scripts/floor.sh: 6efd239d27e2b8b2
+  b-ypass:
+    sha256: 40b9fcda01edb315
+    published:
+      - .agents/skills/b-ypass/SKILL.md
+      - .claude/skills/b-ypass/SKILL.md
+    variants:
+      agents: 5f2a0afd71a32a04
+  b-ypass-max:
+    sha256: 38942dedbb7d38e5
+    published:
+      - .agents/skills/b-ypass-max/SKILL.md
+      - .claude/skills/b-ypass-max/SKILL.md
+    variants:
+      agents: 28327b0cb3531a50
   codebase-design:
     sha256: 3efc292928566169
     published:
