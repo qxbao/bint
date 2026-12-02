@@ -2,6 +2,9 @@
 
 Nạp theo chế độ đã chọn ở SKILL.md Bước 1. Mỗi mục độc lập; đừng đọc mục không thuộc chế độ của mình.
 
+Con số và lựa chọn ở mục 3, 4 là mặc định khi hệ thiết kế và đề bài không nói gì, không phải luật: hệ của dự án, đối tượng (trẻ em, màn
+cảm ứng, người lớn tuổi) và F12 thắng chúng.
+
 ## 1. Hợp đồng thiết kế (mọi chế độ trừ component, audit)
 
 4–6 dòng, viết trước khi code:

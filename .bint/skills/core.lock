@@ -2,8 +2,8 @@
 # tuỳ biến theo dự án đặt trong .bint/skills/overlays/ (lớp phủ) hoặc .bint/skills/<tên>/ (skill tuỳ biến)
 # rồi chạy `bint sync`.
 bint_version: 0.1.0-dev
-bint_revision: 7bb8ebd69d017d42d4eb023c67aaca1692b37761
-bint_revision_time: "2026-12-02T09:07:41Z"
+bint_revision: e32a15ec607f56433e0c90756735054c5b1eeb28
+bint_revision_time: "2026-12-02T10:19:01Z"
 bint_modified: true
 skills:
   b-add-flow:
@@ -112,7 +112,7 @@ skills:
     variants:
       agents: 3b58f425abce9b8a
   b-ui:
-    sha256: 83cdce9f76a488d7
+    sha256: 32908ed4d59c722f
     published:
       - .agents/skills/b-ui/SKILL.md
       - .agents/skills/b-ui/UPSTREAM.md
@@ -133,24 +133,24 @@ skills:
       - .claude/skills/b-ui/floor.md
       - .claude/skills/b-ui/scripts/floor.sh
     variants:
-      agents: e5e9a69ed8a6aea6
+      agents: 1329e8ac5d1bdad4
     files:
       .agents/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
       .agents/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
-      .agents/skills/b-ui/audit.md: b0c68a1903e17d43
+      .agents/skills/b-ui/audit.md: 2c1647982ae85aca
       .agents/skills/b-ui/copy.md: 88c1f3d95b3477b7
-      .agents/skills/b-ui/design-system.md: e9d2d608685d60b3
-      .agents/skills/b-ui/direction.md: 9bfbf65eaf966db3
-      .agents/skills/b-ui/floor.md: 448a233e4515523b
-      .agents/skills/b-ui/scripts/floor.sh: 6efd239d27e2b8b2
+      .agents/skills/b-ui/design-system.md: f4bd57e09c638451
+      .agents/skills/b-ui/direction.md: c85590293c01b4f5
+      .agents/skills/b-ui/floor.md: ce8368dcd8e2dfd7
+      .agents/skills/b-ui/scripts/floor.sh: 3c68d62debc44b17
       .claude/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
       .claude/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
-      .claude/skills/b-ui/audit.md: b0c68a1903e17d43
+      .claude/skills/b-ui/audit.md: 2c1647982ae85aca
       .claude/skills/b-ui/copy.md: 88c1f3d95b3477b7
-      .claude/skills/b-ui/design-system.md: e9d2d608685d60b3
-      .claude/skills/b-ui/direction.md: 9bfbf65eaf966db3
-      .claude/skills/b-ui/floor.md: 448a233e4515523b
-      .claude/skills/b-ui/scripts/floor.sh: 6efd239d27e2b8b2
+      .claude/skills/b-ui/design-system.md: f4bd57e09c638451
+      .claude/skills/b-ui/direction.md: c85590293c01b4f5
+      .claude/skills/b-ui/floor.md: ce8368dcd8e2dfd7
+      .claude/skills/b-ui/scripts/floor.sh: 3c68d62debc44b17
   b-ypass:
     sha256: 40b9fcda01edb315
     published:

@@ -11,15 +11,16 @@ Giao diện do mô hình sinh ra hỏng theo cùng một kiểu: dùng mặc đ�
 quảng cáo), bỏ qua hệ thiết kế đang có, thiếu trạng thái và truy cập. Skill này giữ một **sàn** kiểm được cho mọi thay đổi giao diện, và
 chỉ thêm định hướng thẩm mỹ khi tác vụ thật sự cần.
 
-Thứ tự ưu tiên khi mâu thuẫn: **lời của người dùng/đề bài > hệ thiết kế của dự án > sàn (FAIL) > hướng dẫn của skill này**. Sàn FAIL
-chỉ nhường cho đề bài khi đề bài nói rõ (ví dụ "giữ nút bằng div"); khi đó ghi lại.
+Mâu thuẫn về lựa chọn thẩm mỹ: **lời của người dùng/đề bài > hệ thiết kế của dự án > hướng dẫn của skill này**. Sàn **FAIL** là cổng, không
+xếp hạng: hệ thiết kế không miễn được FAIL; chỉ đề bài nói rõ (ví dụ "giữ nút bằng div") mới giữ được, và giữ thì ghi lại, không báo là
+đạt ([floor.md](floor.md) mục "Hai tầng").
 
 ## Bước 0 — Ngữ cảnh trước, gu sau
 
 Đọc trước khi quyết định gì (chi tiết: [design-system.md](design-system.md)):
 
 1. `DESIGN.md`/`design.md` ở gốc: hệ đã khoá, thắng mọi gợi ý thẩm mỹ của skill.
-2. `components.json` → chạy `npx shadcn@latest info --json` (hoặc trình chạy gói của dự án) lấy framework, base, alias, component đã cài.
+2. `components.json` (shadcn): đọc nó và thư mục component; CLI chỉ khi gói đã có trong dự án, không tải từ mạng.
 3. Token: Tailwind config / `@theme`, biến CSS ở `:root`, theme provider; font đã nạp; thư viện icon, motion.
 4. Component có sẵn và một màn gần nhất đã làm tốt trong repo: bắt chước cấu trúc, khoảng cách, cách đặt tên của nó.
 
@@ -42,8 +43,7 @@ Chọn **một**, theo phạm vi thật của việc (không theo độ dài đ�
 
 ## Bước 2 — Hợp đồng thiết kế
 
-Trừ chế độ component và audit, viết 4–6 dòng trước khi code (trong báo cáo hoặc kế hoạch): việc của màn, hành động chính, trạng thái bắt
-buộc (rỗng / đang tải / lỗi / không quyền / dữ liệu dài), hành vi responsive, mẫu bị loại (REFLEX nào bạn chủ động tránh ở màn này).
+Trừ chế độ component và audit, viết hợp đồng theo mẫu ở [direction.md](direction.md) mục 1 trước khi code (trong báo cáo hoặc kế hoạch).
 
 ## Bước 3 — Dựng
 
@@ -51,7 +51,7 @@ buộc (rỗng / đang tải / lỗi / không quyền / dữ liệu dài), hành
 - Một điểm nhấn mỗi màn: một thứ mang màu và sự chăm chút (biểu đồ chính, ảnh sản phẩm, con số quan trọng); xung quanh yên tĩnh.
 - Khoảng cách theo thang của dự án; trong nhóm nhỏ hơn giữa các nhóm; thứ giống nhau có kích thước giống nhau.
 - Nội dung thật hoặc mẫu hợp lý; không bịa số liệu, lời chứng thực, logo (F1). Chữ giao diện theo [copy.md](copy.md).
-- Chuyển động chỉ khi giải thích một thay đổi (mở, xác nhận, số đổi); `transform`/`opacity`; có nhánh giảm chuyển động (F6, F7).
+- Chuyển động chỉ khi giải thích một thay đổi (mở, xác nhận, số đổi); `transform`/`opacity`; có nhánh giảm chuyển động (F6, R17).
 - Theme tối (nếu dự án có): qua token ngữ nghĩa, không rải `dark:` thủ công.
 
 ## Bước 4 — Kiểm
@@ -78,7 +78,8 @@ Ngân sách: một lượt quét gộp, một lô sửa, tối đa một lượt
 - **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; phạm vi sửa (`scope.allow`), lệnh kiểm
   chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này. Không cài gói, không mở trình duyệt nếu bước không có sẵn.
 - Phiếu có tiêu chí "Giao diện qua sàn b-ui": ghi `bint task criteria <id> <số> met --evidence "<kết quả theo mẫu floor.md>"` chỉ khi
-  script đã chạy trên tệp UI đã sửa, mọi FAIL đã xác nhận được sửa và chạy lại sạch; còn FAIL không sửa được thì `unmet` kèm lý do. Script
+  script đã chạy trên tệp UI đã sửa, mọi FAIL đã xác nhận được sửa (hoặc giữ theo đề bài, có trích lời) và chạy lại sạch; FAIL không sửa được trong
+  `scope.allow` thì `unmet` kèm lý do, không mở rộng phạm vi. Script
   không có tệp UI nào để quét (mã thoát 2) thì ghi đúng như vậy.
 - Bint tự chụp giao diện sau b-feat (`workflow.ui_preview`: tệp `.html` đã sửa, hoặc app khai báo `url`) ở mọi độ rộng cấu hình; tràn
   ngang là kiểm chứng đỏ, đề bài vòng sửa và b-review nêu đường dẫn ảnh. Có ảnh thì mở bằng Read thay vì tự dựng trình duyệt.

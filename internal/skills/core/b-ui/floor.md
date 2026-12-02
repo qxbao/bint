@@ -5,7 +5,10 @@ Kiểm trên **tệp giao diện bạn đã tạo hoặc sửa** trong tác vụ
 
 Hai tầng:
 
-- **FAIL**: lỗi về truy cập, tính trung thực hay bố cục vỡ. Ứng viên đã xác nhận thì phải sửa; không miễn trừ.
+- **FAIL**: lỗi về truy cập, tính trung thực hay bố cục vỡ. Ứng viên đã xác nhận có đúng ba lối ra: **sửa**; **giữ theo đề bài** khi đề
+  bài nói rõ (ghi `F3 giữ theo đề bài: «trích lời»`, không tính là đạt); hoặc **chưa đạt** kèm lý do khi không sửa được trong phạm vi
+  (dưới Bint: tiêu chí `unmet`, người quyết). Hệ thiết kế không miễn FAIL: token của hệ trượt F10 thì sửa token nếu tệp nằm trong phạm
+  vi, không thì chưa đạt kèm cặp màu và tỉ lệ.
 - **REFLEX**: mặc định mà mô hình hay rơi vào, làm giao diện trông "do AI làm". Sửa, hoặc giữ kèm **một dòng lý do cụ thể** trong báo cáo
   (đề bài yêu cầu, hệ thiết kế của dự án quy định, nội dung thật cần nó). "Trông ổn" không phải lý do.
 
@@ -31,8 +34,6 @@ chính xác hơn regex. Luật ghi "đọc" không quét được bằng regex: 
 | F4 | Ảnh nội dung có `alt` mô tả, ảnh trang trí `alt=""`; nút chỉ có icon có `aria-label` hoặc chữ `sr-only` | quét (F4 ảnh, F4b nút icon) |
 | F5 | Ô nhập có nhãn gắn với nó (`<label for>`, bọc trong `label`, `aria-label`, hoặc component Field của hệ). Placeholder không thay nhãn | quét + đọc |
 | F6 | Chuyển động tự chạy có nhánh giảm chuyển động: `@media (prefers-reduced-motion: reduce)` (cục bộ hoặc toàn cục trong CSS gốc), Tailwind `motion-reduce:`/`motion-safe:`, framer-motion `useReducedMotion`/`MotionConfig`. Nhánh đó giữ phản hồi trạng thái (đổi màu, mờ dần), không tắt sạch kiểu `0.01ms` cho mọi thứ | quét + đọc CSS gốc |
-| F7 | Không animate thuộc tính bố cục (`width`, `height`, `top`, `left`, `margin`, `padding`); dùng `transform`, `opacity`, màu. Ngoại lệ: mở/đóng chiều cao theo biến của thư viện (`--radix-accordion-content-height`, collapsible) | quét |
-| F8 | Không emoji làm icon hay trang trí nhãn (nội dung do người dùng nhập thì không tính) | quét |
 | F9 | Overlay (dialog, sheet, drawer, popover có nội dung) có tên truy cập: tiêu đề của component (`DialogTitle`…, có thể `sr-only`) hoặc `aria-labelledby`/`aria-label` | đọc |
 | F10 | Chữ đủ tương phản: 4.5:1 chữ thường, 3:1 chữ lớn (≥ 24px, hoặc ≥ 18.66px đậm), viền control và icon mang nghĩa. Tính từ cặp màu khi biết giá trị (token, literal), cả theme tối nếu dự án có; không biết được thì ghi "F10 chưa kiểm" | đọc / render |
 | F11 | Không tràn ngang ở 375px: không chiều rộng cố định lớn không có điểm ngắt, không `100vw` cho khối nội dung, không `overflow-x: hidden` để giấu tràn (dùng `clip` ở gốc nếu thật cần); lưới chứa ảnh dùng `minmax(0, 1fr)`, tiêu đề lớn có `overflow-wrap: break-word` và `min-width: 0` trong flex/grid | quét + đọc |
@@ -64,6 +65,10 @@ Các mặc định này xuất hiện bất kể sản phẩm là gì. Hợp l�
 | R14 | Chữ quảng cáo, trang trí ([copy.md](copy.md)): seamless, unlock, supercharge, "AI-powered", "Welcome back! 👋", dấu chấm than, badge `New ✨`/`PRO`, `Lorem ipsum` | quét |
 | R15 | Placeholder thay nội dung thật: ảnh ngẫu nhiên (`picsum`, `source.unsplash`), "Feature 1/2/3" | quét |
 | R16 | Markup tự dựng trong khi hệ đã có component (callout → Alert, rỗng → Empty, đường kẻ → Separator, khung tải → Skeleton, nhãn → Badge) | đọc |
+| R17 | Animate thuộc tính bố cục (`width`, `height`, `top`, `left`, `margin`, `padding`) thay vì `transform`, `opacity`, màu: giật và tốn. Ngoại lệ: chiều cao theo biến của thư viện (`--radix-accordion-content-height`, collapsible) | quét |
+| R18 | Emoji làm icon hay trang trí nhãn, nút, tiêu đề. Nội dung người dùng nhập, và emoji thuộc nhận diện thật của sản phẩm, thì không tính; nút chỉ có emoji vẫn cần tên truy cập (F4) | quét |
+
+F7, F8 cũ đã chuyển thành R17, R18: chúng không phải lỗi truy cập, trung thực hay bố cục.
 
 ## Ghi kết quả
 
@@ -73,6 +78,7 @@ Báo cáo, và `--evidence` của tiêu chí khi chạy dưới Bint, ghi **lệ
 sh .claude/skills/b-ui/scripts/floor.sh → 3 tệp; F2 1, F4 1, R5 2, còn lại 0
 F2 src/Nav.tsx:14 đã sửa (thêm focus-visible:ring-2); F4 src/Hero.tsx:8 đã sửa (alt mô tả)
 R5 giữ src/Breadcrumb.tsx:12, 20: breadcrumb của hệ thiết kế dùng " · " (src/components/Breadcrumb.tsx:5)
+F3 giữ theo đề bài src/Legacy.tsx:30: «giữ nguyên widget cũ, không đổi markup»
 Đọc: F9 F12–F14 đạt; F10 chưa kiểm (màu nút đến từ theme ngoài, không render được); F15 không áp (trang LTR)
 Chạy lại sau sửa: FAIL 0
 ```

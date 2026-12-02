@@ -4,6 +4,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -105,6 +107,28 @@ func TestUIGateSkips(t *testing.T) {
 				t.Fatalf("lần chụp = %d, muốn %d", n, tc.wants)
 			}
 		})
+	}
+}
+
+// Bint coi tệp là giao diện (chụp ảnh) theo đúng danh sách đuôi mà floor.sh của b-ui quét.
+func TestUIExtsMatchFloorScript(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "skills", "core", "b-ui", "scripts", "floor.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`UI_RE='\\\.\(([^)]*)\)\$'`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("không thấy UI_RE trong floor.sh")
+	}
+	var want []string
+	for _, e := range strings.Split(string(m[1]), "|") {
+		want = append(want, "."+e)
+	}
+	got := slices.Clone(uiExts)
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Fatalf("uiExts %v khác UI_RE của floor.sh %v", got, want)
 	}
 }
 

@@ -53,16 +53,16 @@ printf '%s\n' "$files" | sed 's/^/  /'
 echo
 
 # FAIL — ứng viên phải xác nhận rồi sửa
-scan F1 "số liệu/lời chứng cần nguồn" E '[0-9][0-9,.]*[[:space:]]*(\+|%|k\+|x faster|users|customers|teams|reviews|người dùng|khách hàng)'
+# F1 bỏ dòng có phần trăm là giá trị CSS/style (`width: 100%;`, `translate(-50%, -50%)`, `w-[50%]`): báo nhầm thường gặp nhất.
+scan F1 "số liệu/lời chứng cần nguồn" E '[0-9][0-9,.]*[[:space:]]*(\+|%|k\+|x faster|users|customers|teams|reviews|người dùng|khách hàng)' ':[[:space:]]*[^;:]*[0-9]%[[:space:]]*[]);}"'"'"']'
 scan F2 "bỏ outline không có focus-visible cùng dòng" E 'outline:[[:space:]]*(none|0)|outline-none' 'focus-visible|focus:ring|focus:outline'
 scan F3 "div/span bấm được" E '<(div|span)[^>]*onClick'
 scan F4 "img thiếu alt" P '<img(?![^>]*\balt=)'
 scan F4b "nút chỉ có icon (kiểm aria-label)" P '<(button|Button)\b(?![^>]*aria-label)[^>]*>\s*<[A-Z][A-Za-z]*Icon\b[^>]*/>\s*</(button|Button)>'
 scan F5 "ô nhập (kiểm nhãn)" E '<(input|textarea|select)\b' 'aria-label|aria-labelledby|type=.(hidden|submit)'
 scan F6 "animation (kiểm nhánh reduced-motion)" E '@keyframes|animation:|animate-(spin|bounce|pulse|ping|\[)|<motion\.' 'motion-reduce|motion-safe|prefers-reduced-motion|useReducedMotion'
-scan F7 "animate thuộc tính bố cục" E 'transition(-property)?:[^;]*(width|height|top|left|margin|padding)|transition-\[(width|height|top|left|margin|padding)' 'radix-accordion|radix-collapsible'
-scan F8 "emoji trong giao diện" P '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]'
-scan F11 "tràn ngang ở màn nhỏ" E 'w-\[([5-9][0-9][0-9]|[0-9]{4})px\]|min-w-\[([5-9][0-9][0-9]|[0-9]{4})px\]|width:[[:space:]]*([5-9][0-9][0-9]|[0-9]{4})px|100vw|overflow-x:[[:space:]]*hidden'
+# F11: `max-width` cố định không gây tràn nên không tính; `min-width` thì có.
+scan F11 "tràn ngang ở màn nhỏ" E 'w-\[([5-9][0-9][0-9]|[0-9]{4})px\]|min-w-\[([5-9][0-9][0-9]|[0-9]{4})px\]|(^|[^-a-z]|min-)width:[[:space:]]*([5-9][0-9][0-9]|[0-9]{4})px|100vw|overflow-x:[[:space:]]*hidden'
 
 # REFLEX — sửa hoặc giữ kèm lý do
 scan R0 "màu literal (dự án có token thì dùng token)" E '#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|(bg|text|border|from|to|via|ring|fill|stroke)-\[#' 'fill="(none|currentColor)"|stroke="(none|currentColor)"|^[^:]*\.(css|scss|sass|less):[0-9]+:[[:space:]]*--'
@@ -75,6 +75,8 @@ scan R9 "chuyển động trang trí" E 'animate-(pulse|ping|bounce)|hover:scale
 scan R10 "giá trị lẻ ngoài thang" E '\b-?[mp][trblxy]?-\[[0-9]+px\]|\bgap-\[[0-9]+px\]'
 scan R14 "chữ quảng cáo / chấm than / lorem" E '[Ss]eamless|[Uu]nlock|[Ss]upercharge|[Rr]evolutioni|[Gg]ame.?chang|AI-powered|[Ll]orem ipsum|![[:space:]]*<'
 scan R15 "placeholder thay nội dung thật" E 'placeholder\.(com|co)|picsum|source\.unsplash|[Ff]eature [123]\b'
+scan R17 "animate thuộc tính bố cục" E 'transition(-property)?:[^;]*(width|height|top|left|margin|padding)|transition-\[(width|height|top|left|margin|padding)' 'radix-accordion|radix-collapsible'
+scan R18 "emoji làm icon / trang trí" P '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]'
 
 echo "== Tóm tắt (luật, số ứng viên, mô tả)"
 printf '%s' "$summary"
