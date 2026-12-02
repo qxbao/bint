@@ -153,6 +153,8 @@ func TestSetupTabOnlySendsWhatChanged(t *testing.T) {
 	if st, _ := bintapp.ReadInitState(context.Background(), root); !st.MCPOn() {
 		t.Fatalf("MCP phải đã đăng ký sau khi xác nhận: %+v", st)
 	}
+	// Kết quả init liệt kê mọi skill gốc nên dài hơn khung; .mcp.json nằm cuối danh sách: cuộn tới cuối rồi mới tìm.
+	f.press("end")
 	hasAll(t, f.screen(), ".mcp.json")
 }
 
