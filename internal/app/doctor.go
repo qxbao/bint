@@ -284,13 +284,7 @@ func Doctor(ctx context.Context, dir string) *DoctorReport {
 	doctorMCP(r, repo.Toplevel, cfg)
 	doctorIso(r)
 
-	if block, err := fsafe.ReadBlock(filepath.Join(repo.Toplevel, ".gitignore"), fsafe.HashMarkers); err != nil {
-		r.add(".gitignore", LevelWarn, "%v", err)
-	} else if block == nil {
-		r.add(".gitignore", LevelWarn, "thiếu khối bint (chạy lại `bint init`)")
-	} else {
-		r.add(".gitignore", LevelOK, "có khối bint")
-	}
+	gitIgnoreCheck(ctx, r, repo.Toplevel, paths)
 
 	if cfg.Eval.TestCommand == nil {
 		hint := ""
@@ -679,5 +673,27 @@ func dynamicChecks(ctx context.Context, r *DoctorReport, root string, paths stat
 			detail += fmt.Sprintf("; lượt tự làm mới nền (chỉ khi cây sạch) kế tiếp không trước %s (lượt trước: %s)", at.Local().Format("15:04 02/01"), res)
 		}
 		r.addFix(DoctorFix{Kind: FixDynamicRecord}, name, LevelWarn, "%s", detail)
+	}
+}
+
+// gitIgnoreCheck kiểm khối của Bint ở đúng nơi chế độ --git đã chọn ghi: track ⇒ .gitignore; local ⇒ .git/info/exclude (bint init
+// ở chế độ local không đụng .gitignore vì tệp đó thường được commit, nên đòi khối ở .gitignore là sai và `bint init` không sửa được).
+func gitIgnoreCheck(ctx context.Context, r *DoctorReport, root string, paths state.Paths) {
+	name, path := ".gitignore", filepath.Join(root, ".gitignore")
+	if LoadGitMode(paths) == GitLocal {
+		name = excludeRel
+		ex, err := excludePath(ctx, root)
+		if err != nil {
+			r.add(name, LevelWarn, "không tìm được %s: %v", excludeRel, err)
+			return
+		}
+		path = ex
+	}
+	if block, err := fsafe.ReadBlock(path, fsafe.HashMarkers); err != nil {
+		r.add(name, LevelWarn, "%v", err)
+	} else if block == nil {
+		r.add(name, LevelWarn, "thiếu khối bint (chạy lại `bint init`)")
+	} else {
+		r.add(name, LevelOK, "có khối bint")
 	}
 }
