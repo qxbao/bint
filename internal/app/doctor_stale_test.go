@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"bint/internal/skills"
+	"bint/internal/testutil"
 )
 
 func doctorSkillCheck(t *testing.T, root, skill string) Check {
@@ -90,6 +91,56 @@ func TestDoctorDistinguishesStaleBinaryFromHandEdit(t *testing.T) {
 				t.Fatalf("binary %q: không được chứa %q: %s", tc.binary, bad, c.Detail)
 			}
 		}
+	}
+}
+
+// Hai harness xuất bản skill vào hai thư mục (.claude/skills, .agents/skills): doctor gộp mỗi skill (gốc và tuỳ biến)
+// thành một dòng nêu cả hai thư mục, không in hai dòng trùng tên; skill lệch ở một thư mục thì chỉ dòng lỗi của thư mục
+// đó, không kèm dòng OK.
+func TestDoctorGroupsSkillTargets(t *testing.T) {
+	testutil.Isolate(t)
+	root := testutil.NewRepo(t, map[string]string{"go.mod": "module demo\n"})
+	ctx := context.Background()
+	mustInit(t, InitOptions{Dir: root, Harnesses: []string{"claude", "codex"}, Hooks: no(), MCP: no()})
+	if _, err := NewSkill(ctx, root, SkillNewOptions{Name: "demo-skill"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Sync(ctx, root, "test", SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	byName := func() map[string][]Check {
+		m := map[string][]Check{}
+		for _, c := range Doctor(ctx, root).Checks {
+			if strings.HasPrefix(c.Name, "skill ") {
+				m[c.Name] = append(m[c.Name], c)
+			}
+		}
+		return m
+	}
+	got := byName()
+	for _, name := range []string{"skill b-bootstrap", "skill b-do", "skill demo-skill"} {
+		cs := got[name]
+		if len(cs) != 1 || cs[0].Level != LevelOK || !strings.Contains(cs[0].Detail, ".claude/skills") || !strings.Contains(cs[0].Detail, ".agents/skills") {
+			t.Fatalf("%s: muốn đúng một dòng OK nêu cả hai thư mục, được %+v", name, cs)
+		}
+	}
+	for name, cs := range got {
+		if len(cs) > 1 {
+			t.Errorf("%s có %d dòng: %+v", name, len(cs), cs)
+		}
+	}
+
+	file := filepath.Join(root, ".agents", "skills", "b-do", "SKILL.md")
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(data, "\nsửa tay\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cs := byName()["skill b-do"]
+	if len(cs) != 1 || cs[0].Level != LevelWarn || !strings.Contains(cs[0].Detail, ".agents/skills/b-do/SKILL.md") {
+		t.Fatalf("lệch ở .agents/skills: muốn một dòng cảnh báo cho thư mục đó, được %+v", cs)
 	}
 }
 

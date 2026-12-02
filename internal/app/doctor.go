@@ -454,6 +454,7 @@ func knowledgeChecks(r *DoctorReport, root string, cfg config.Config) {
 			r.add("skill "+core.Name, LevelWarn, "%v", cerr)
 			continue
 		}
+		lines := newSkillTargetLines(r, "skill "+sk.Name)
 		for _, t := range targets {
 			who := strings.Join(harness.HarnessesForTarget(cfg.Harnesses.Enabled, t.Dir), ", ")
 			rel := filepath.ToSlash(filepath.Join(t.Dir, sk.Name, "SKILL.md"))
@@ -462,7 +463,7 @@ func knowledgeChecks(r *DoctorReport, root string, cfg config.Config) {
 			case err != nil:
 				r.add("skill "+sk.Name, LevelWarn, "%v", err)
 			case st == skills.StateMissing:
-				r.addFix(DoctorFix{Kind: FixSync}, "skill "+sk.Name, LevelInfo, "chưa xuất bản cho %s (bint sync)", who)
+				lines.missing = append(lines.missing, who)
 			case st == skills.StateOtherVersion:
 				dir := skills.CompareBuild(lock, skills.CurrentBuild())
 				advice := staleBinaryAdvice(dir)
@@ -475,9 +476,10 @@ func knowledgeChecks(r *DoctorReport, root string, cfg config.Config) {
 			case st == skills.StateDiffers:
 				r.addFix(DoctorFix{Kind: FixSync}, "skill "+sk.Name, LevelWarn, "%s khác bản của Bint (bị sửa tay, lớp phủ đổi hoặc Bint đã nâng cấp): chạy `bint sync`", rel)
 			default:
-				r.add("skill "+sk.Name, LevelOK, "%s", rel)
+				lines.ok = append(lines.ok, t.Dir)
 			}
 		}
+		lines.flush("chưa xuất bản cho %s (bint sync)")
 	}
 	customSkillChecks(r, root, cfg, targets)
 	for _, a := range harness.SubagentFiles(cfg) {
@@ -508,9 +510,9 @@ func customSkillChecks(r *DoctorReport, root string, cfg config.Config, targets 
 			r.add(name, LevelWarn, "skill tuỳ biến không qua lint, không được xuất bản: %s (chạy `bint skill lint %s`)", strings.Join(errs, "; "), cs.Name)
 			continue
 		}
+		lines := newSkillTargetLines(r, name)
 		for _, t := range targets {
 			who := strings.Join(harness.HarnessesForTarget(cfg.Harnesses.Enabled, t.Dir), ", ")
-			rel := filepath.ToSlash(filepath.Join(t.Dir, cs.Name, "SKILL.md"))
 			st, err := skills.Status(root, t, cs.AsSkill())
 			if st == "current" {
 				st, err = skills.CustomFilesStatus(root, t, cs)
@@ -519,13 +521,41 @@ func customSkillChecks(r *DoctorReport, root string, cfg config.Config, targets 
 			case err != nil:
 				r.add(name, LevelWarn, "%v", err)
 			case st == "missing":
-				r.addFix(DoctorFix{Kind: FixSync}, name, LevelInfo, "skill tuỳ biến chưa xuất bản cho %s (bint sync)", who)
+				lines.missing = append(lines.missing, who)
 			case st == "differs":
 				r.addFix(DoctorFix{Kind: FixSync}, name, LevelWarn, "%s/ khác nguồn %s/ (nguồn đổi hoặc bản xuất bản bị sửa tay): chạy `bint sync`", filepath.ToSlash(filepath.Join(t.Dir, cs.Name)), skills.CustomPath(cs.Name))
 			default:
-				r.add(name, LevelOK, "%s", rel)
+				lines.ok = append(lines.ok, t.Dir)
 			}
 		}
+		lines.flush("skill tuỳ biến chưa xuất bản cho %s (bint sync)")
+	}
+}
+
+// skillTargetLines gom kết quả kiểm một skill trên mọi thư mục đích (mỗi nhóm harness một thư mục: .claude/skills,
+// .agents/skills…) để doctor không in mỗi skill một dòng cho từng đích. Các đích khớp gộp thành một dòng OK, chỉ in
+// khi skill không có vấn đề nào. Các đích chưa xuất bản gộp thành một dòng. Vấn đề khác (khác bản, lỗi đọc) vẫn in
+// mỗi đích một dòng, ngay khi gặp.
+type skillTargetLines struct {
+	r           *DoctorReport
+	name        string
+	start       int // số dòng của báo cáo trước khi kiểm skill này
+	ok, missing []string
+}
+
+func newSkillTargetLines(r *DoctorReport, name string) *skillTargetLines {
+	return &skillTargetLines{r: r, name: name, start: len(r.Checks)}
+}
+
+// flush ghi dòng gộp; missingFormat nhận danh sách harness chưa có bản xuất bản.
+func (s *skillTargetLines) flush(missingFormat string) {
+	problems := len(s.r.Checks) > s.start
+	if len(s.missing) > 0 {
+		s.r.addFix(DoctorFix{Kind: FixSync}, s.name, LevelInfo, missingFormat, strings.Join(s.missing, ", "))
+		problems = true
+	}
+	if !problems && len(s.ok) > 0 {
+		s.r.add(s.name, LevelOK, "%s", strings.Join(s.ok, ", "))
 	}
 }
 
