@@ -10,10 +10,10 @@ scope:
     - internal/testutil/**
 evidence:
   - path: internal/testutil/shard.go
-    lines: "361"
+    lines: "419"
     fingerprint: lines:151fa7adafd9a490
   - path: internal/testutil/shard.go
-    lines: "124"
+    lines: "181"
     fingerprint: lines:b7e1939f09e47795
 origin:
   kind: agent
@@ -21,11 +21,11 @@ origin:
   commit: e531515a5809a95ea7fc53b1cc1bc795ab1c571c
 author: Dương Quân Bảo <dquanbao@gmail.com>
 reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
-reviewed_at: "2026-12-02T03:06:01Z"
+reviewed_at: "2026-12-02T07:18:58Z"
 version: 1
 created_at: "2026-12-02T03:03:07Z"
 updated_at: "2026-12-02T03:06:01Z"
-verified_at: "2026-12-02T03:06:01Z"
+verified_at: "2026-12-02T07:18:58Z"
 status_reason: người duyệt chấp nhận
 ---
 

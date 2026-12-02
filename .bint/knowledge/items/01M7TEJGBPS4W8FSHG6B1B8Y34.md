@@ -11,7 +11,7 @@ scope:
 evidence:
   - path: internal/testutil/shard.go
     lines: 80-100
-    fingerprint: lines:d8076e7139b9ef33
+    fingerprint: lines:da58a97b8cbf52cb
   - path: internal/tui/app/tasks_fixture_test.go
     lines: 240-273
     fingerprint: lines:9f4639a614c279f5
@@ -21,11 +21,11 @@ origin:
   commit: c6972a0c7e799ea7aca6e2a6e3691730ab5e076d
 author: orca <dquanbao@gmail.com>
 reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
-reviewed_at: "2026-12-02T03:05:47Z"
+reviewed_at: "2026-12-02T07:18:51Z"
 version: 1
 created_at: "2026-11-19T17:44:49Z"
 updated_at: "2026-11-19T17:47:06Z"
-verified_at: "2026-12-02T03:05:47Z"
+verified_at: "2026-12-02T07:18:51Z"
 status_reason: người duyệt chấp nhận
 ---
 
