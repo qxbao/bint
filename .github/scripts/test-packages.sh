@@ -6,8 +6,10 @@
 # (xem thời gian từng gói ở log của job, docs/ci-cd.md).
 set -euo pipefail
 
-part_a='^bint/internal/(workflow|tui)(/|$)'
-part_b='^bint/internal/(app|eval)(/|$)'
+# Đo ở CI (dc290e9, Windows): workflow 838 s, tui/app 606 s, cli 381 s, evolve 195 s, app 121 s; workflow một mình là
+# đường găng nên đứng riêng ở a.
+part_a='^bint/internal/workflow(/|$)'
+part_b='^bint/internal/(tui|app|eval)(/|$)'
 
 all=$(go list ./...)
 case "${1:-}" in

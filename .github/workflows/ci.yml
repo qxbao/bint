@@ -137,18 +137,6 @@ jobs:
           git config --global user.name "bint-ci"
           git config --global user.email "bint-ci@users.noreply.github.com"
 
-      # Defender quét thời gian thực từng tệp mà test, git và go tạo trong repo tạm, cùng binary test mỗi lần chạy.
-      # Loại thư mục tạm, workspace và cache Go khỏi quét. Bước thử: runner không cho đổi (Defender đã tắt, thiếu
-      # quyền) thì bỏ qua, không làm hỏng job.
-      - name: Loại thư mục test khỏi Defender
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $paths = @($env:RUNNER_TEMP, $env:TEMP, $env:GITHUB_WORKSPACE, (go env GOCACHE), (go env GOMODCACHE)) |
-            Where-Object { $_ } | Sort-Object -Unique
-          Add-MpPreference -ExclusionPath $paths -ExclusionProcess git.exe, go.exe, sh.exe, bash.exe
-          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AMRunningMode | Format-List
-
       - name: Khôi phục số đo thời gian test
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

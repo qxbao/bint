@@ -29,11 +29,12 @@ Hai job test chạy theo matrix `part: [a, b, c]` (6 runner test cùng lúc). Qu
 workflow: `contents: read`; checkout với `persist-credentials: false`. Không dùng secret nào.
 
 **Chia gói giữa các runner test.** `.github/scripts/test-packages.sh <a|b|c>` in danh sách gói của mỗi phần:
-`a` = `internal/workflow` và `internal/tui/...`, `b` = `internal/app/...` và `internal/eval`, `c` = mọi gói còn lại (gói mới
+`a` = `internal/workflow`, `b` = `internal/tui/...`, `internal/app/...` và `internal/eval`, `c` = mọi gói còn lại (gói mới
 tự vào `c`, không gói nào bị sót hay chạy hai lần). Runner có 4 lõi; bộ test bị chặn bởi việc sinh tiến trình (git, sh,
 bint), nên chia ra nhiều runner rút ngắn gần tỉ lệ thời gian chờ. Repository công khai nên runner chuẩn không tính
-phút. Trước khi chia (commit e531515): Test (Windows) 35 phút, Test (race) 16 phút; gói chậm nhất trên Windows là workflow
-984 s, app 949 s, eval 923 s, cli 854 s, evolve 780 s. Phần nào chậm hẳn các phần khác thì cân lại trong script.
+phút. Trước khi chia và bỏ fsync trong test (commit e531515): Test (Windows) 35 phút, Test (race) 16 phút. Sau (PR #11,
+lần đầu chưa có cache số đo): cả lượt CI 16,5 phút; gói chậm nhất trên Windows là workflow 838 s, tui/app 606 s, cli
+381 s. Phần nào chậm hẳn các phần khác thì cân lại trong script (thời gian từng gói ở dòng `ok` cuối log của job).
 
 **Số đo thời gian test giữa các lần chạy.** `testutil.RunTests` xếp test dài chạy trước và gộp các test ngắn đã đo vào
 chung một tiến trình con, dựa trên thời gian đo ở lần chạy trước. Runner mới không có số đo đó, nên mỗi job test đặt
@@ -94,10 +95,9 @@ staticcheck chạy với bộ quy tắc mặc định, không có tệp cấu h�
   `mingw64\bin\git.exe`, nên mỗi lệnh tốn gấp đôi thời gian. `RunTests` đưa `mingw64\bin` lên đầu PATH của tiến
   trình test.
 - Bước "Môi trường" chạy bằng `bash` (Git Bash có sẵn trên runner), giống job Test (race).
-- Bước "Loại thư mục test khỏi Defender" thêm thư mục tạm, workspace, `GOCACHE`/`GOMODCACHE` và các tiến trình
-  `git`/`go`/`sh`/`bash` vào danh sách loại trừ của Defender: test tạo và đọc rất nhiều tệp trong repo tạm, và quét thời
-  gian thực làm chậm từng thao tác. Bước có `continue-on-error`: runner không cho đổi (Defender đã tắt, thiếu quyền)
-  thì job vẫn chạy tiếp.
+- Runner `windows-2025` đã tắt quét thời gian thực của Defender (`RealTimeProtectionEnabled : False`, đo ở PR #11),
+  nên không cần bước loại trừ thư mục. Trên máy dev Defender vẫn bật; chi phí lớn nhất của test E2E là fsync, đã bỏ
+  qua `testutil.Isolate` (xem `fsafe.EnvNoSync`).
 - `testutil.RunTests` gộp các test ngắn đã đo (dưới 2 s, mỗi mẻ tối đa 4 s theo số đo) vào một tiến trình con, nên
   test trong cùng gói có thể chạy chung tiến trình. Test không được dựa vào việc có tiến trình riêng: trạng thái toàn cục
   phải được dọn qua `t.Cleanup`/`t.Setenv`, như khi chạy `BINT_TEST_PROCS=1`.
