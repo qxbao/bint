@@ -18,6 +18,25 @@ import (
 	"bint/internal/pathglob"
 )
 
+// newFileHint cho biết p (chưa tồn tại) có phải tệp mới đề bài muốn tạo không: thư mục cha đã có và chứa ít nhất một tệp
+// cùng đuôi. Đuôi giả như ".5KB" hay ".2" không khớp tệp nào nên chữ thường bị loại; tệp trong thư mục chưa có thì không đoán.
+func newFileHint(root, p string) bool {
+	ext := path.Ext(p)
+	if ext == "" || ext == p {
+		return false
+	}
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(path.Dir(p))))
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.EqualFold(path.Ext(e.Name()), ext) {
+			return true
+		}
+	}
+	return false
+}
+
 // MaxGoalRunes giới hạn độ dài mục tiêu một dòng.
 const MaxGoalRunes = 200
 
@@ -56,6 +75,11 @@ func FromRequest(root, request, confirmedTestCommand string) Ticket {
 		}
 		fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(p)))
 		if err != nil {
+			// Tệp đề bài nêu để tạo mới ("kèm test trong add_test.go") vẫn là phạm vi sửa; chữ chỉ trông như tên tệp
+			// ("1.5KB", "v1.2") thì không.
+			if newFileHint(root, p) {
+				t.Scope.Allow = append(t.Scope.Allow, p)
+			}
 			continue
 		}
 		if fi.IsDir() {

@@ -122,6 +122,25 @@ func TestFromRequestReferences(t *testing.T) {
 	}
 }
 
+// TestFromRequestNewFiles: tệp chưa tồn tại mà đề bài nêu để tạo ("kèm test trong add_test.go") vào phạm vi khi thư mục cha
+// có sẵn tệp cùng đuôi; chữ trông như tên tệp nhưng không phải ("1.5KB", "v1.2", "e.g", "go 1.22") vẫn bị bỏ.
+func TestFromRequestNewFiles(t *testing.T) {
+	root := testutil.NewRepo(t, map[string]string{"add.go": "package demo\n", "internal/db/db.go": "package db\n", "docs/guide.md": "x\n"})
+	for req, want := range map[string][]string{
+		"Thêm hàm Sub(a, b int) int vào add.go kèm test trong add_test.go.": {"add.go", "add_test.go"},
+		"Thêm pool kết nối ở internal/db/pool.go":                           {"internal/db/pool.go"},
+		"Viết kế hoạch docs/new-plan.md":                                    {"docs/new-plan.md"},
+		`ParseSize("1.5KB") trả 1536, như v1.2 và e.g. từ go 1.22`:           nil,
+		"Tạo internal/newpkg/x.go":                                          nil, // thư mục cha chưa có: không đoán
+		"Sửa note.txt":                                                      nil, // không có tệp .txt nào ở gốc
+	} {
+		tk := FromRequest(root, req, "")
+		if !slices.Equal(tk.Scope.Allow, want) || len(tk.References) != 0 {
+			t.Errorf("%q: scope %v refs %v, muốn scope %v", req, tk.Scope.Allow, tk.References, want)
+		}
+	}
+}
+
 func TestAssess(t *testing.T) {
 	prot := []string{"migrations/**", ".github/workflows/**"}
 	a := Assess(Ticket{Goal: "Thêm cột email", Scope: Scope{Allow: []string{"migrations/**", "internal/db/**"}}}, prot, false)
