@@ -491,7 +491,8 @@ func publishFile(opts InstallOptions, name, rel string, content []byte, perm os.
 	have, err := os.ReadFile(full)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
-		if err := fsafe.WriteAtomic(full, content, perm); err != nil {
+		// Bản xuất bản dựng lại được từ nguồn (doctor báo lệch, `bint sync` ghi lại): không fsync từng tệp.
+		if err := fsafe.WriteAtomicNoSync(full, content, perm); err != nil {
 			return o, err
 		}
 		opts.Manifest.Set(key, want)
@@ -526,7 +527,7 @@ func publishFile(opts InstallOptions, name, rel string, content []byte, perm os.
 	if err != nil {
 		return o, err
 	}
-	if err := fsafe.WriteAtomic(full, content, perm); err != nil {
+	if err := fsafe.WriteAtomicNoSync(full, content, perm); err != nil {
 		return o, err
 	}
 	opts.Manifest.Set(key, want)

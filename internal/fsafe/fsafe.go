@@ -22,8 +22,20 @@ import (
 // riêng fsync chiếm phần lớn thời gian của test E2E.
 const EnvNoSync = "BINT_UNSAFE_NO_FSYNC"
 
-// WriteAtomic ghi data vào path qua tệp tạm cùng thư mục rồi đổi tên.
+// WriteAtomic ghi data vào path qua tệp tạm cùng thư mục rồi đổi tên, fsync tệp tạm trước khi đổi tên.
 func WriteAtomic(path string, data []byte, perm os.FileMode) error {
+	return writeAtomic(path, data, perm, os.Getenv(EnvNoSync) != "1")
+}
+
+// WriteAtomicNoSync như WriteAtomic nhưng không fsync: bên đọc vẫn chỉ thấy bản cũ hoặc bản mới trọn vẹn, nhưng mất
+// điện ngay sau khi ghi có thể để lại tệp rỗng hay cũ. Chỉ dùng cho tệp Bint dựng lại được từ nguồn (bản xuất bản của
+// skill: doctor báo lệch, `bint sync` ghi lại), không dùng cho dữ liệu của người dùng hay sổ trạng thái. Trên Windows
+// mỗi fsync tốn hàng chục tới hàng trăm ms, và `bint init`/`bint sync` xuất bản hàng chục tệp skill cho mỗi harness.
+func WriteAtomicNoSync(path string, data []byte, perm os.FileMode) error {
+	return writeAtomic(path, data, perm, false)
+}
+
+func writeAtomic(path string, data []byte, perm os.FileMode, sync bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -37,7 +49,7 @@ func WriteAtomic(path string, data []byte, perm os.FileMode) error {
 		os.Remove(name)
 		return err
 	}
-	if os.Getenv(EnvNoSync) != "1" {
+	if sync {
 		if err := tmp.Sync(); err != nil {
 			tmp.Close()
 			os.Remove(name)
