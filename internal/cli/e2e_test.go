@@ -31,11 +31,15 @@ func copyPathBint(bin string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	b, err := os.ReadFile(bin)
+	return copyFile(bin, filepath.Join(dir, filepath.Base(bin)))
+}
+
+func copyFile(src, dst string) error {
+	b, err := os.ReadFile(src)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, filepath.Base(bin)), b, 0o755)
+	return os.WriteFile(dst, b, 0o755)
 }
 
 func TestMain(m *testing.M) {
@@ -58,9 +62,14 @@ func TestMain(m *testing.M) {
 	if runtime.GOOS == "windows" {
 		bintBin += ".exe"
 	}
-	out, err := exec.Command("go", "build", "-o", bintBin, "bint/cmd/bint").CombinedOutput()
+	// Bản dựng dùng chung theo nội dung cây (testutil.TreeBintExe), chép ra bintBin: test cần binary ở thư mục riêng của gói
+	// (hook trỏ đường dẫn tuyệt đối của nó, xem pathBintDir).
+	src, err := testutil.TreeBintExe()
+	if err == nil {
+		err = copyFile(src, bintBin)
+	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "build: %v\n%s", err, out)
+		fmt.Fprintf(os.Stderr, "build: %v\n", err)
 		os.Exit(1)
 	}
 	os.Setenv(envE2EBin, bintBin)
