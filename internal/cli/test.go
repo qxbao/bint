@@ -45,6 +45,8 @@ Thay cho việc chạy tay 'bgraph record --out <state>/bgraph/dynamic/<eco>.jso
 
 Mặc định ghi các hệ sinh thái trong [dynamic_layer] ecosystems của bgraph.toml, không có thì mọi hệ sinh thái có đơn vị test; --eco chọn
 riêng. Tốn cỡ chạy cả bộ test, một lần mỗi đơn vị. bgraph từ chối ghi cây làm việc khác HEAD (--allow-dirty để ghi vẫn).
+Go: hàm test có bản ghi còn đúng (cùng môi trường, đã qua, phụ thuộc không đổi) không chạy lại; bị ngắt giữa chừng (Ctrl+C) thì bản ghi
+của các hàm đã xong vẫn được lưu, chạy lại lệnh chỉ chạy phần còn thiếu.
 
 --if-stale chỉ ghi hệ sinh thái có bản ghi thiếu hoặc cũ, không làm gì nếu mọi thứ còn dùng được. Đây là lệnh mà lượt làm mới nền chạy
 (workflow.verify.dynamic_record: auto): khi dynamic bật mà chưa có bản ghi, lần chọn test kế tiếp tách một tiến trình nền chạy lệnh này,

@@ -124,8 +124,12 @@ func FormatRecordSummary(r dynrec.Result) string {
 	}
 	s := r.Summary
 	var b strings.Builder
-	fmt.Fprintf(&b, "hệ sinh thái: %s\nđơn vị: %d, đã ghi: %d (dùng được: %d, chưa đủ: %d, test đỏ: %d)\nkho: %s\nthời gian: %s\n",
-		strings.Join(s.Ecos, ", "), s.Units, s.Recorded, s.Complete, s.Incomplete, s.Failed, s.Store, s.Elapsed.Round(time.Second))
+	fmt.Fprintf(&b, "hệ sinh thái: %s\nđơn vị: %d, đã ghi: %d (dùng được: %d, chưa đủ: %d, test đỏ: %d)\n",
+		strings.Join(s.Ecos, ", "), s.Units, s.Recorded, s.Complete, s.Incomplete, s.Failed)
+	if s.Reused > 0 {
+		fmt.Fprintf(&b, "dùng lại (bản ghi còn đúng, không chạy lại): %d\n", s.Reused)
+	}
+	fmt.Fprintf(&b, "kho: %s\nthời gian: %s\n", s.Store, s.Elapsed.Round(time.Second))
 	for _, why := range bgraph.SortedReasons(s.Reasons) {
 		fmt.Fprintf(&b, "  chưa đủ: %4d  %s\n", s.Reasons[why], why)
 	}

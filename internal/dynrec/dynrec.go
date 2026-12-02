@@ -166,8 +166,10 @@ func Record(ctx context.Context, o Options) (res Result, err error) {
 		ecos = res.Stale
 	}
 	run := func(eco string) error {
+		// Resume: hàm test có bản ghi còn đúng không chạy lại, nên lượt bị ngắt (bgraph vẫn lưu phần đã xong) chạy tiếp chỗ còn thiếu và lượt
+		// làm mới sau một thay đổi nhỏ chỉ chạy các hàm bị ảnh hưởng. Bản ghi còn đúng thì chạy lại cũng ra bản ghi như cũ.
 		sum, err := ix.Record(ctx, bgraph.RecordOptions{Eco: eco, Units: o.Units, Jobs: o.Jobs, Timeout: o.Timeout, AllowDirty: o.AllowDirty,
-			Progress: o.Progress})
+			Resume: true, Progress: o.Progress})
 		res.Ran = true
 		res.Summary = mergeSummary(res.Summary, sum)
 		if err != nil && strings.Contains(err.Error(), "differs from HEAD") {
@@ -192,6 +194,7 @@ func mergeSummary(a, b bgraph.RecordSummary) bgraph.RecordSummary {
 	}
 	a.Ecos = append(a.Ecos, b.Ecos...)
 	a.Units += b.Units
+	a.Reused += b.Reused
 	a.Recorded += b.Recorded
 	a.Complete += b.Complete
 	a.Incomplete += b.Incomplete
