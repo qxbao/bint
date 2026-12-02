@@ -25,12 +25,15 @@ Không workflow nào publish artifact ra ngoài, tạo tag hay deploy ở trạn
 ### Các job
 
 Các job chạy song song: Lint, Test (race) và Build trên `ubuntu-24.04`, Test (Windows) trên `windows-2025`; mỗi job có `timeout-minutes`.
-Hai job test chạy theo matrix `part: [a, b, c]` (6 runner test cùng lúc). Quyền của toàn
+Hai job test chạy theo matrix `part: [a1, a2, b, c]` (8 runner test cùng lúc). Quyền của toàn
 workflow: `contents: read`; checkout với `persist-credentials: false`. Không dùng secret nào.
 
-**Chia gói giữa các runner test.** `.github/scripts/test-packages.sh <a|b|c>` in danh sách gói của mỗi phần:
-`a` = `internal/workflow`, `b` = `internal/tui/...`, `internal/app/...` và `internal/eval`, `c` = mọi gói còn lại (gói mới
-tự vào `c`, không gói nào bị sót hay chạy hai lần). Runner có 4 lõi; bộ test bị chặn bởi việc sinh tiến trình (git, sh,
+**Chia gói giữa các runner test.** `.github/scripts/test-packages.sh <a1|a2|b|c>` in danh sách gói của mỗi phần:
+`a1`, `a2` = `internal/workflow`, mỗi phần một nửa số test top-level (`BINT_TEST_SPLIT=1/2`, `2/2`: `testutil.RunTests`
+xếp tên test theo thứ tự chữ rồi chia vòng tròn, không theo số đo, nên hai runner luôn chia giống nhau); `b` =
+`internal/tui/...`, `internal/app/...` và `internal/eval`; `c` = mọi gói còn lại (gói mới tự vào `c`, không gói nào bị sót
+hay chạy hai lần). Gói `workflow` chạy một mình trên runner vẫn mất 924 s (7c451d3) vì bị giới hạn bởi tổng khối lượng
+test trên 4 lõi, nên phải chia test của chính nó. Runner có 4 lõi; bộ test bị chặn bởi việc sinh tiến trình (git, sh,
 bint), nên chia ra nhiều runner rút ngắn gần tỉ lệ thời gian chờ. Repository công khai nên runner chuẩn không tính
 phút. Trước khi chia và bỏ fsync trong test (commit e531515): Test (Windows) 35 phút, Test (race) 16 phút. Sau (PR #11,
 lần đầu chưa có cache số đo): cả lượt CI 16,5 phút; gói chậm nhất trên Windows là workflow 838 s, tui/app 606 s, cli

@@ -125,6 +125,33 @@ func TestPlanBatchesGroupsShortMeasuredTests(t *testing.T) {
 	}
 }
 
+func TestSplitNamesPartitionsDeterministically(t *testing.T) {
+	names := []string{"TestE", "TestA", "TestD", "TestC", "TestB"}
+	var all []string
+	for k := 1; k <= 2; k++ {
+		all = append(all, splitNames(names, k, 2)...)
+	}
+	if got, want := splitNames(names, 1, 2), []string{"TestA", "TestC", "TestE"}; !slices.Equal(got, want) {
+		t.Fatalf("phần 1/2 = %v, muốn %v", got, want)
+	}
+	slices.Sort(all)
+	if want := []string{"TestA", "TestB", "TestC", "TestD", "TestE"}; !slices.Equal(all, want) {
+		t.Fatalf("gộp các phần = %v, muốn đúng mọi test một lần", all)
+	}
+	if got := splitNames(names[:1], 2, 3); len(got) != 0 {
+		t.Fatalf("phần không có test: %v", got)
+	}
+}
+
+func TestShardSplitParsesEnv(t *testing.T) {
+	for v, want := range map[string][2]int{"": {1, 1}, "2/3": {2, 3}, "1/1": {1, 1}, "0/2": {1, 1}, "3/2": {1, 1}, "x": {1, 1}, "1/0": {1, 1}} {
+		t.Setenv(envShardSplit, v)
+		if k, n := shardSplit(); k != want[0] || n != want[1] {
+			t.Errorf("%s=%q: %d/%d, muốn %d/%d", envShardSplit, v, k, n, want[0], want[1])
+		}
+	}
+}
+
 // Vai trò của binary test khi chạy lại làm tiến trình phụ cho TestExitWithParentStopsOrphanBatch.
 const envOrphanRole = "BINT_TESTUTIL_ORPHAN_ROLE"
 

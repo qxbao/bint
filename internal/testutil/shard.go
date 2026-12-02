@@ -44,10 +44,10 @@ var noShardFlags = []string{
 	"blockprofile", "mutexprofile", "trace",
 }
 
-// shardProcs trả số tiến trình con sẽ dùng; 0 nghĩa là không chia.
-func shardProcs(args []string) int {
+// shardable cho biết lần chạy được phép chia: không phải tiến trình con của một mẻ, không có cờ lọc hay đo đạc.
+func shardable(args []string) bool {
 	if os.Getenv(envShardChild) != "" {
-		return 0
+		return false
 	}
 	for _, a := range args {
 		name := strings.TrimLeft(a, "-")
@@ -57,9 +57,17 @@ func shardProcs(args []string) int {
 		name = strings.TrimPrefix(name, "test.")
 		for _, f := range noShardFlags {
 			if name == strings.TrimPrefix(f, "test.") {
-				return 0
+				return false
 			}
 		}
+	}
+	return true
+}
+
+// shardProcs trả số tiến trình con sẽ dùng; 0 nghĩa là không chia.
+func shardProcs(args []string) int {
+	if !shardable(args) {
+		return 0
 	}
 	n := min(runtime.NumCPU(), maxShardProcs)
 	if v := os.Getenv(envShardProcs); v != "" {
@@ -81,18 +89,66 @@ func RunTests(m *testing.M) int {
 	preferDirectGit()
 	exitWithParent()
 	procs := shardProcs(os.Args[1:])
+	part, parts := shardSplit()
+	if parts > 1 && !shardable(os.Args[1:]) {
+		parts = 1 // -run/-skip… đã chọn test: phần chia của CI không áp lên lựa chọn của người chạy
+	}
 	if procs == 0 {
-		return m.Run()
+		if parts < 2 {
+			return m.Run()
+		}
+		procs = 1
 	}
 	names, err := listTests()
 	if err != nil {
+		if parts > 1 {
+			fmt.Fprintf(os.Stderr, "testutil: liệt kê test để lấy phần %d/%d: %v\n", part, parts, err)
+			return 1
+		}
 		fmt.Fprintf(os.Stderr, "testutil: liệt kê test để chia tiến trình: %v; chạy tuần tự\n", err)
 		return m.Run()
 	}
-	if len(names) < 2 {
+	if parts > 1 {
+		names = splitNames(names, part, parts)
+	} else if len(names) < 2 {
 		return m.Run()
 	}
 	return runShards(names, procs)
+}
+
+// envShardSplit=k/n chỉ chạy phần thứ k (từ 1) trong n phần test top-level của gói, để CI chia một gói quá nặng
+// (internal/workflow) ra nhiều runner. Phần được tính từ tên test (splitNames), không từ số đo thời gian: mỗi runner
+// có cache số đo riêng, chia theo số đo thì hai runner có thể cùng bỏ sót hay cùng chạy một test.
+const envShardSplit = "BINT_TEST_SPLIT"
+
+// shardSplit đọc envShardSplit; trả (1, 1) khi không đặt hoặc sai dạng.
+func shardSplit() (part, parts int) {
+	v := os.Getenv(envShardSplit)
+	if v == "" {
+		return 1, 1
+	}
+	a, b, ok := strings.Cut(v, "/")
+	k, err1 := strconv.Atoi(a)
+	n, err2 := strconv.Atoi(b)
+	if !ok || err1 != nil || err2 != nil || n < 1 || k < 1 || k > n {
+		fmt.Fprintf(os.Stderr, "testutil: %s=%q không hợp lệ (dạng k/n, 1 ≤ k ≤ n), chạy mọi test\n", envShardSplit, v)
+		return 1, 1
+	}
+	return k, n
+}
+
+// splitNames trả phần thứ part (từ 1) trong parts phần: xếp tên theo thứ tự chữ rồi chia vòng tròn. Mọi runner tính
+// ra cùng một cách chia, gộp các phần đúng bằng toàn bộ test.
+func splitNames(names []string, part, parts int) []string {
+	sorted := slices.Clone(names)
+	slices.Sort(sorted)
+	var out []string
+	for i, n := range sorted {
+		if i%parts == part-1 {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // preferDirectGit: trên Windows, PATH ngoài Git Bash (PowerShell, cmd) tìm thấy Git\cmd\git.exe, một trình bọc tự
@@ -472,6 +528,9 @@ func mergeTestlogs(path, dir string) error {
 		return err
 	}
 	c := newTestlogCompactor(cwd, os.TempDir())
+	// Tiến trình cha không qua m.Run nên các biến nó đọc không vào nhật ký; BINT_TEST_SPLIT đổi tập test đã chạy,
+	// thiếu dòng này thì go test dùng lại kết quả của phần khác.
+	c.emit("getenv " + envShardSplit)
 	for _, e := range ents {
 		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {

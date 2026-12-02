@@ -70,7 +70,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a, b, c]
+        part: [a1, a2, b, c]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,6 +108,7 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           pkgs=$(bash .github/scripts/test-packages.sh "$PART")
+          case "$PART" in a1) export BINT_TEST_SPLIT=1/2 ;; a2) export BINT_TEST_SPLIT=2/2 ;; esac
           go test -race -count=1 -timeout 20m $pkgs
 
   # go vet/staticcheck với GOOS=windows chỉ bắt lỗi biên dịch; lỗi hành vi riêng của Windows (tiến trình bị giết trả
@@ -119,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a, b, c]
+        part: [a1, a2, b, c]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -154,6 +155,7 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           pkgs=$(bash .github/scripts/test-packages.sh "$PART")
+          case "$PART" in a1) export BINT_TEST_SPLIT=1/2 ;; a2) export BINT_TEST_SPLIT=2/2 ;; esac
           go test -count=1 -timeout 30m $pkgs
 
   build:
