@@ -1230,6 +1230,7 @@ func (r *Runner) runStep(ctx context.Context, rs *runState, step string) bool {
 		res = runAgent(sr.prompt, sr.sessionID, "")
 	}
 	r.settleProcessUsage(rs, sr, &res, cmp.Or(res.SessionID, sr.sessionID), resumeID != "")
+	r.criteriaNudge(ctx, rs, sr, &res, runAgent) // b-feat quên ghi tiêu chí: nối tiếp đúng phiên một lần (criteria_nudge.go)
 	r.endBackground(ctx, rs, sr, bg, startNow)
 	ok = r.endStep(ctx, rs, sr, res)
 	if pr := rs.retry; pr != nil {
