@@ -313,7 +313,8 @@ func Finish(stateDir, head string, res Result, err error) {
 }
 
 // Relevant giữ các hệ sinh thái mà lớp dynamic đang được dùng (hoặc cần được dùng) theo workflow.verify.dynamic: off không giữ gì; on giữ mọi hệ có đơn
-// vị test; auto (theo bgraph.toml, Bint không đọc được ở đây) chỉ giữ hệ đã có bản ghi, vì chưa từng ghi thì không biết người dùng có bật nó không.
+// vị test; auto giữ hệ mà [dynamic_layer] ecosystems của bgraph.toml đang có hiệu lực bật (Enabled, kể cả tệp chỉ có trên máy) và có đơn vị test, cùng
+// hệ đã có bản ghi. Hệ không bật và chưa từng ghi thì bỏ qua: người dùng không dùng lớp dynamic cho nó.
 func Relevant(mode string, sts []EcoStatus) []EcoStatus {
 	var out []EcoStatus
 	for _, st := range sts {
@@ -324,7 +325,7 @@ func Relevant(mode string, sts []EcoStatus) []EcoStatus {
 				out = append(out, st)
 			}
 		default:
-			if st.Records > 0 {
+			if st.Records > 0 || (st.Enabled && st.TestUnits > 0) {
 				out = append(out, st)
 			}
 		}

@@ -69,6 +69,29 @@ func TestRelevantByMode(t *testing.T) {
 	}
 }
 
+// auto: hệ bật trong [dynamic_layer] mà chưa có bản ghi vẫn liên quan (doctor phải báo thiếu); hệ không bật và chưa ghi thì bỏ qua; đã có bản ghi
+// thì như cũ.
+func TestRelevantAutoFollowsDynamicLayer(t *testing.T) {
+	enabled := func(st EcoStatus) EcoStatus { st.Enabled = true; return st }
+	cases := []struct {
+		name string
+		sts  []EcoStatus
+		want string
+	}{
+		{"[dynamic_layer] go, 0 bản ghi", []EcoStatus{enabled(status("go", 0, 0, 24, 0)), status("python", 0, 0, 2, 0)}, "go"},
+		{"không có [dynamic_layer], 0 bản ghi", []EcoStatus{status("go", 0, 0, 24, 0), status("dotnet", 0, 0, 7, 0)}, ""},
+		{"đã có bản ghi", []EcoStatus{status("go", 525, 400, 24, 300), status("python", 0, 0, 2, 0)}, "go"},
+		{"bật mà không có đơn vị test", []EcoStatus{enabled(status("python", 0, 0, 0, 0))}, ""},
+	}
+	for _, c := range cases {
+		for _, mode := range []string{"auto", ""} {
+			if got := ecos(Relevant(mode, c.sts)); got != c.want {
+				t.Errorf("%s (mode %q): %q, muốn %q", c.name, mode, got, c.want)
+			}
+		}
+	}
+}
+
 func TestDescribe(t *testing.T) {
 	cases := []struct {
 		st   EcoStatus
