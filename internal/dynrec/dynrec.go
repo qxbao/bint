@@ -81,9 +81,21 @@ type EcoStatus struct {
 	Stale bool `json:"stale"`
 }
 
-// isStale là tiêu chí cũ/thiếu dùng chung: có đơn vị test, môi trường tính được, và không bản nào dùng được hoặc dưới nửa số đơn vị đã ghi còn dùng được.
+// unusableIncomplete là lý do của bgraph (DynamicStatus.Unusable) cho bản ghi chưa đủ: test chạy tiến trình không đo được (git, binary
+// không gắn coverage), bị bỏ qua... Bản ghi như vậy không bao giờ thu hẹp, ghi lại cũng ra cùng kết luận khi mã không đổi.
+const unusableIncomplete = "incomplete record"
+
+// complete là số bản ghi đầy đủ trong môi trường hiện tại (dùng được hoặc cũ): bản ghi chưa đủ không tính.
+func complete(st bgraph.DynamicStatus) int { return st.CurrentEnv - st.Unusable[unusableIncomplete] }
+
+// isStale là tiêu chí cũ/thiếu dùng chung: có đơn vị test, môi trường tính được, và chưa có bản ghi nào của môi trường hiện tại hoặc dưới nửa
+// số bản ghi đầy đủ còn dùng được. Bản ghi chưa đủ không tính: ở bint phần lớn test E2E chạy git nên luôn chưa đủ, tính cả chúng thì bản ghi
+// luôn "cũ" và lượt nền ghi lại cả bộ (hàng giờ) mỗi lần hết cooldown mà không thu hẹp thêm được gì.
 func isStale(st bgraph.DynamicStatus) bool {
-	return st.TestUnits > 0 && st.EnvError == "" && (st.Usable == 0 || st.Usable*2 < st.Units)
+	if st.TestUnits == 0 || st.EnvError != "" {
+		return false
+	}
+	return st.CurrentEnv == 0 || st.Usable*2 < complete(st)
 }
 
 // Status trả trạng thái bản ghi của các hệ sinh thái trong ecos (rỗng: mọi hệ sinh thái có lớp dynamic), bỏ hệ sinh thái không có bản ghi lẫn đơn vị test.
@@ -271,10 +283,16 @@ func (st EcoStatus) Describe() string {
 		return fmt.Sprintf("không tính được môi trường nên không biết bản ghi dùng được hay không (%s)", st.EnvError)
 	case st.Records == 0:
 		return fmt.Sprintf("chưa có bản ghi cho %d đơn vị test", st.TestUnits)
+	case st.CurrentEnv == 0:
+		return fmt.Sprintf("bản ghi cũ: %d bản ghi đều của môi trường khác (phiên bản Go, GOFLAGS...)", st.Records)
 	case st.Stale:
-		return fmt.Sprintf("bản ghi cũ: %d/%d đơn vị đã ghi dùng được ở HEAD (cần từ một nửa)", st.Usable, st.Units)
+		return fmt.Sprintf("bản ghi cũ: %d/%d bản ghi đầy đủ dùng được ở HEAD (cần từ một nửa)", st.Usable, complete(st.DynamicStatus))
 	}
-	return fmt.Sprintf("bản ghi dùng được: %d/%d đơn vị đã ghi ở HEAD", st.Usable, st.Units)
+	s := fmt.Sprintf("bản ghi dùng được: %d/%d đơn vị đã ghi ở HEAD", st.Usable, st.Units)
+	if n := st.Unusable[unusableIncomplete]; n > 0 {
+		s += fmt.Sprintf(" (%d chưa đủ, không thu hẹp được: test chạy tiến trình không đo được như git)", n)
+	}
+	return s
 }
 
 // statusTTL là thời gian giữ kết quả Status trong bộ nhớ của StatusCached: Status mở chỉ mục bgraph (vài giây) nên không gọi lại ở mỗi lần kiểm hẹp.
