@@ -197,6 +197,7 @@ workflow:                   # workflow gốc do Bint điều phối (bint run)
   isolation: auto           # nơi tác vụ chạy, chọn một lần lúc lập phiếu: auto (sửa thẳng trên cây đang làm, vào worktree riêng khi cây đó đang có tác vụ khác chưa xong) | shared | worktree
   # preexisting_red: ask     # (bật tay) cổng done gặp test đỏ sẵn ở mốc tác vụ (vẫn đỏ khi chạy lại tuần tự lúc máy rảnh): ask = chờ người quyết | accept = cho done khi tác vụ không đổi gói của các test đó
   driver: process           # ai chạy các bước của tác vụ mới: process (bint run tự gọi harness) | session (phiên đang mở chạy bước bằng subagent: bint run next → Agent → bint run complete)
+  commit: auto              # Bint có tự commit các tệp của tác vụ khi tác vụ done không, chọn một lần lúc lập phiếu: auto (commit riêng các tệp của tác vụ; bỏ qua có ghi chú khi lẫn thay đổi của người dùng, hook pre-commit lỗi hay repo đang merge/rebase) | off (để chưa commit); cờ --no-commit thắng khoá này
   verify:                   # mọi lần chạy test của tác vụ chạy các test bị ảnh hưởng do bgraph chọn; verify.command của phiếu chỉ chạy khi bgraph đòi chạy cả bộ
     affected_command: ""    # lệnh chạy một danh sách tệp test, có {test_files} hoặc {test_dirs}; chỉ dùng khi bgraph không dựng được lệnh cho các tệp đó (vd. kiểm tra mục tiêu viết bằng shell); rỗng = verify.command
     bint_config_full: true  # true = thay đổi trong .bint/** là thay đổi như mọi tệp khác; false = bỏ .bint/** khỏi tập thay đổi

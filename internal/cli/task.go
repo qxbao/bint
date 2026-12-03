@@ -103,6 +103,7 @@ func newTaskNewCmd(stdio IO) *cobra.Command {
 		worktree bool
 		shared   bool
 		driver   string
+		noCommit bool
 		fromFind []string
 		parent   string
 		depends  []string
@@ -130,7 +131,10 @@ Cô lập (chọn một lần lúc lập phiếu, ghi vào phiếu): workflow.is
 sửa thẳng trên cây đang làm. Tác vụ worktree đưa thay đổi về cây này bằng bint task land.
 
 Driver (chọn một lần lúc lập phiếu): process (mặc định, workflow.driver) là bint run tự gọi harness cho từng bước;
---driver session để phiên đang mở chạy bước bằng subagent qua bint run next → Agent → bint run complete.`,
+--driver session để phiên đang mở chạy bước bằng subagent qua bint run next → Agent → bint run complete.
+
+Commit (chọn một lần lúc lập phiếu, ghi vào phiếu): workflow.commit = auto (mặc định) để Bint tự commit riêng các tệp
+của tác vụ khi tác vụ done (kèm dòng "Bint-Task: <id>"); --no-commit để thay đổi nằm chưa commit trên cây như trước.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := ""
@@ -155,7 +159,7 @@ Driver (chọn một lần lúc lập phiếu): process (mặc định, workflow
 			o.Goal, o.VerifyCommand, o.Autonomy, o.Criteria, o.Allow, o.Deny = ef.goal, ef.verify, ef.autonomy, ef.criteria, ef.allow, ef.deny
 			o.Constraints, o.ClearScope = ef.constraints, ef.clearScope
 			o.GoalSet, o.VerifyCommandSet, o.AutonomySet = ef.changed(cmd)
-			o.Worktree, o.Shared, o.Driver = worktree, shared, driver
+			o.Worktree, o.Shared, o.Driver, o.NoCommit = worktree, shared, driver, noCommit
 			o.FromFindings = fromFind
 			o.Parent, o.DependsOn = parent, depends
 			if err := o.Validate(); err != nil { // lỗi dùng sai (mã 2) thắng lỗi "chưa init", như trước
@@ -177,6 +181,9 @@ Driver (chọn một lần lúc lập phiếu): process (mặc định, workflow
 					"verify_confirmed": created.VerifyConfirmed, "isolation": t.State.Isolation(),
 					"isolation_reason": isolationReason(t), "isolation_tasks": nonNil(isolationTasks(t)),
 					"driver": taskDriver(t), "driver_reason": driverReason(t)}
+				if c := t.State.Classification; c != nil {
+					out["commit"], out["commit_reason"] = c.Commit, c.CommitReason
+				}
 				if len(t.State.FromFindings) > 0 {
 					out["from_findings"] = t.State.FromFindings
 				}
@@ -192,6 +199,9 @@ Driver (chọn một lần lúc lập phiếu): process (mặc định, workflow
 			}
 			printIsolationLine(w, "  Cô lập:    ", t)
 			printDriverLines(w, "  ", t)
+			if c := t.State.Classification; c != nil && !c.AutoCommit() {
+				fmt.Fprintf(w, "  Commit:    tắt (%s): thay đổi để chưa commit\n", c.CommitReason)
+			}
 			if len(t.State.FromFindings) > 0 {
 				fmt.Fprintf(w, "  Từ phát hiện: %s\n", strings.Join(t.State.FromFindings, ", "))
 			}
@@ -210,6 +220,7 @@ Driver (chọn một lần lúc lập phiếu): process (mặc định, workflow
 	c.Flags().BoolVar(&worktree, "worktree", false, "chạy tác vụ trong worktree riêng (song song với tác vụ khác); loại trừ --shared")
 	c.Flags().BoolVar(&shared, "shared", false, "sửa thẳng trên cây đang làm, không vào worktree riêng; loại trừ --worktree")
 	c.Flags().StringVar(&driver, "driver", "auto", "ai chạy các bước của tác vụ: auto (theo workflow.driver) | process | session (phiên đang mở chạy bước bằng subagent: bint run next/complete)")
+	c.Flags().BoolVar(&noCommit, "no-commit", false, noCommitFlagHelp)
 	c.Flags().StringSliceVar(&fromFind, "from-findings", nil, "lập phiếu sửa từ phát hiện review (ID dạng <task-id>.<n>, lặp lại hoặc dấu phẩy): phạm vi suy từ đường dẫn của chúng, mô tả thành tuỳ chọn; loại phát hiện fixed/rejected")
 	c.Flags().StringVar(&parent, "parent", "", "phiếu cha (kế hoạch; ID hoặc tiền tố): phiếu con kế thừa scope.allow, scope.deny, tài liệu tham chiếu và ràng buộc của cha cho từng trường còn rỗng")
 	c.Flags().StringSliceVar(&depends, "depends-on", nil, "phiếu phải done trước khi phiếu này sẵn sàng (ID hoặc tiền tố, lặp lại hoặc dấu phẩy); xem bint task ready")
@@ -414,6 +425,7 @@ func printTask(w io.Writer, env *workflow.Env, t *task.Task, a task.Assessment, 
 	}
 	printIsolationLines(w, "  ", t)
 	printDriverLines(w, "  ", t)
+	printCommitLine(w, "  ", t)
 	printLastStepLine(w, "  ", t)
 	fmt.Fprintf(w, "  Thư mục:    %s\n", t.Dir)
 	printTicketBrief(w, env, t, a)
@@ -970,6 +982,9 @@ const depthFlagHelp = app.DepthFlagHelp
 // fastFlagHelp là mô tả cờ --fast dùng chung cho `bint task new` và `bint run`.
 const variantFlagHelp = "luồng b-do của phiếu mới: bprime (luồng B′, mặc định: lõi chạy được trước, thăm dò hộp đen song song, mở rộng sau) | classic (luồng cũ); ghi đè workflow.variant cho riêng phiếu này, không dùng cùng --task"
 
+// noCommitFlagHelp: --no-commit của task new và run <workflow> (khi tự lập phiếu).
+const noCommitFlagHelp = "không để Bint tự commit thay đổi của tác vụ khi nó done (ghi vào phiếu; mặc định theo workflow.commit): thay đổi nằm chưa commit trên cây"
+
 const fastFlagHelp = "đường nhanh của b-do: không b-req, một phiên b-feat, kiểm chứng, một lượt review, tối đa một vòng sửa (chỉ b-do; không đi cùng --plan/--no-plan/--depth; chạm đường dẫn bảo vệ thì vẫn qua b-req)"
 
 // printDepthLine in độ sâu phân tích của b-req (chỉ khi tác vụ có b-req).
@@ -1052,6 +1067,18 @@ func driverReason(t *task.Task) string {
 		return c.DriverReason
 	}
 	return ""
+}
+
+// printCommitLine in kết quả tự commit khi tác vụ done (task show, run status): mã commit hoặc lý do bỏ qua.
+func printCommitLine(w io.Writer, indent string, t *task.Task) {
+	c := t.State.Committed
+	switch {
+	case c == nil:
+	case c.SHA != "":
+		fmt.Fprintf(w, "%sCommit:      %s (%d tệp) lúc %s\n", indent, shortSHA(c.SHA), len(c.Files), fmtRFC(c.At))
+	default:
+		fmt.Fprintf(w, "%sCommit:      không commit: %s\n", indent, c.Skipped)
+	}
 }
 
 // printDriverLines in driver của tác vụ (chỉ khi khác mặc định process hoặc có bước dở) và bước đang chạy bằng subagent.

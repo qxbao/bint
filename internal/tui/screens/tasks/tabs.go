@@ -154,6 +154,13 @@ func (m *Model) infoLines(env ui.Env, t *task.Task, d Detail, have bool, derr er
 			}
 		}
 	}
+	if c := st.Committed; c != nil {
+		if c.SHA != "" {
+			add(m.kv(env, "commit", m.t("tk.commit.done", i18n.A{"sha": shortSHA(c.SHA), "count": len(c.Files)}), w)...)
+		} else {
+			add(m.kv(env, "commit", m.t("tk.commit.skipped", i18n.A{"reason": c.Skipped}), w)...)
+		}
+	}
 	add(m.kv(env, "autonomy", tk.Autonomy, w)...)
 	if st.ResumeFrom != "" {
 		add(m.kv(env, "resume", st.ResumeFrom+" ("+m.cli("bint run resume "+st.ID)+")", w)...)

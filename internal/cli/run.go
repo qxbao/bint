@@ -36,6 +36,7 @@ type runFlags struct {
 	worktree     bool
 	shared       bool
 	driver       string
+	noCommit     bool
 	agentCommand string
 	model        string
 	harness      string
@@ -95,6 +96,9 @@ Giới hạn:
     (xung đột ⇒ blocked "xung đột khi đưa về"); chạy từng bước thì dùng bint task land.
   - Driver: --driver session lập phiếu cho phiên điều phối chạy bước bằng subagent rồi dừng (Result created); các bước đi
     qua bint run next | complete | abort. Mặc định (process) là bint run tự gọi harness cho từng bước. Chỉ chọn lúc lập phiếu.
+  - Commit: mặc định (workflow.commit: auto) Bint tự commit riêng các tệp của tác vụ ngay khi tác vụ done (dòng "Bint-Task: <id>");
+    --no-commit để thay đổi nằm chưa commit. Chỉ chọn lúc lập phiếu (không đi cùng --task). Bỏ qua (tác vụ vẫn done, kèm ghi chú) khi
+    tệp của tác vụ lẫn thay đổi chưa commit của người dùng, hook pre-commit lỗi, hoặc repo đang merge/rebase.
   - Khoá worktree: bước chỉ đọc giữ khoá chia sẻ, b-feat giữ khoá độc quyền; bước đến sau chờ khoá (tối đa
     workflow.timeout_minutes) thay vì dừng ngay, --no-wait để dừng ngay (blocked). Tác vụ luôn chạy ở
     State.Worktree của nó dù đứng ở thư mục khác.
@@ -152,6 +156,7 @@ func addRunFlags(c *cobra.Command, rf *runFlags, full bool) {
 		f.BoolVar(&rf.worktree, "worktree", false, "tác vụ mới chạy trong worktree riêng (song song với tác vụ khác); loại trừ --shared, không đi cùng --task")
 		f.BoolVar(&rf.shared, "shared", false, "tác vụ mới sửa thẳng trên cây đang làm; loại trừ --worktree, không đi cùng --task")
 		f.StringVar(&rf.driver, "driver", "auto", "ai chạy các bước của tác vụ mới: auto | process | session (session: lập phiếu rồi dừng, bước chạy bằng bint run next/complete); không đi cùng --task")
+		f.BoolVar(&rf.noCommit, "no-commit", false, noCommitFlagHelp+"; không đi cùng --task")
 		addEditFlags(c, &rf.ef, false)
 	}
 }
@@ -176,7 +181,7 @@ func runWorkflow(cmd *cobra.Command, stdio IO, rf runFlags, fillRun func(*app.Ru
 		o = app.RunWorkflowDefaults(config.Default())
 		fillRun(&o)
 		o.Harness, o.Roles, o.Model, o.AgentCommand, o.NoWait, o.Fresh = rf.harness, rf.roles, rf.model, rf.agentCommand, rf.noWait, rf.fresh
-		o.Worktree, o.Shared, o.Driver = rf.worktree, rf.shared, rf.driver
+		o.Worktree, o.Shared, o.Driver, o.NoCommit = rf.worktree, rf.shared, rf.driver, rf.noCommit
 		if err := o.Validate(); err != nil {
 			return err
 		}
@@ -256,6 +261,9 @@ func printRunResult(w io.Writer, res *workflow.Result) {
 			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\n", s.Step, who, s.RunID, s.Status, s.Duration, cost)
 		}
 		tw.Flush()
+	}
+	if c := res.Commit; c != nil && c.SHA != "" {
+		fmt.Fprintf(w, "Commit: %s (%d tệp)\n", shortSHA(c.SHA), len(c.Files))
 	}
 	for _, i := range res.PlanningIssues {
 		fmt.Fprintf(w, "✗ %s\n", i)
@@ -357,6 +365,9 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 				if ls := t.State.LastStep; ls != nil {
 					out["last_step"] = ls
 				}
+				if c := t.State.Committed; c != nil {
+					out["commit"] = c
+				}
 				if ps := t.State.PendingStep; ps != nil {
 					out["pending_step"] = map[string]any{"step": ps.Step, "run_id": ps.RunID, "lease_until": ps.LeaseUntil}
 				}
@@ -381,6 +392,7 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 				}
 			}
 			printDriverLines(w, "  ", t)
+			printCommitLine(w, "  ", t)
 			printLastStepLine(w, "  ", t)
 			if len(rows) == 0 {
 				fmt.Fprintln(w, "\nChưa có lượt chạy nào được ghi nhận cho tác vụ này.")

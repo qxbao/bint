@@ -100,6 +100,8 @@ type SessionAction struct {
 	OpenFindings []OpenFinding `json:"open_findings,omitempty"`
 	// UnaddressedFindings: như Result (khi tác vụ done/blocked/failed).
 	UnaddressedFindings []OpenFinding `json:"unaddressed_findings,omitempty"`
+	// Commit: như Result.Commit (khi tác vụ done và phiếu bật tự commit).
+	Commit *task.CommitRecord `json:"commit,omitempty"`
 	// Result: kết quả bước vừa đóng (chỉ ở `complete`).
 	Result *StepResult `json:"result,omitempty"`
 }
@@ -242,6 +244,7 @@ func (r *Runner) stopAction(rs *runState) *SessionAction {
 	switch st.Status {
 	case task.StatusDone:
 		a.Action = ActionDone
+		a.Commit = st.Committed
 	case task.StatusFailed:
 		a.Action = ActionFailed
 	default:
@@ -408,7 +411,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	}
 	switch t.State.Status {
 	case task.StatusDone:
-		return &SessionAction{Action: ActionDone, TaskID: id, Status: t.State.Status, Reason: t.State.Reason}, nil
+		return &SessionAction{Action: ActionDone, TaskID: id, Status: t.State.Status, Reason: t.State.Reason, Commit: t.State.Committed}, nil
 	case task.StatusCancelled:
 		return nil, fmt.Errorf("tác vụ %s đã %s", id, t.State.Status)
 	}

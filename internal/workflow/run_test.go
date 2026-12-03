@@ -336,6 +336,8 @@ func newHarness(t *testing.T) *harness {
 	cfg.Workflow.Variant = config.VariantClassic
 	// Các test cũ kỳ vọng lỗi ngoại cảnh dừng ngay (failed); test tự thử lại (autoretry_test.go) bật lịch riêng.
 	cfg.Workflow.ExternalRetry = nil
+	// Các test cũ kỳ vọng thay đổi của tác vụ nằm chưa commit; test tự commit (commit_test.go) bật auto riêng.
+	cfg.Workflow.Commit = config.CommitOff
 	h := &harness{t: t, root: root, cfg: cfg, tasks: task.NewStore(filepath.Join(st, "runtime")), spool: filepath.Join(st, "spool"),
 		db: filepath.Join(st, "state.sqlite"), prompts: map[string]string{}}
 	h.behave = h.happy

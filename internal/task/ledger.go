@@ -24,7 +24,7 @@ import (
 
 // Sổ phiếu trong Git (B1 của docs/next-directions.md): bản chiếu bền của mỗi phiếu nằm trong cây làm việc ở
 // `.bint/tasks/<ID>/`, commit cùng mã như `.beads/issues.jsonl` của Beads. Thư mục cục bộ
-// `<state>/runtime/tasks/<ID>/` vẫn là bộ đệm làm việc và giữ dữ liệu riêng của máy. Bint không tự commit.
+// `<state>/runtime/tasks/<ID>/` vẫn là bộ đệm làm việc và giữ dữ liệu riêng của máy. Bint không tự commit sổ phiếu (bước tự commit khi tác vụ done chỉ kèm tệp sổ đã được Git theo dõi).
 
 // LedgerDir là thư mục sổ phiếu trong cây làm việc (dấu gạch chéo xuôi).
 const LedgerDir = ".bint/tasks"

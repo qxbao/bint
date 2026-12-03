@@ -161,7 +161,7 @@ func (d Durable) ApplyTo(s *State) {
 	nl := &Landing{At: l.At, By: l.By, Files: slices.Clone(l.Files), Conflicts: slices.Clone(l.Conflicts), Unmerged: slices.Clone(l.Unmerged),
 		ThreeWay: l.ThreeWay, Kept: l.Kept, Note: l.Note, Forced: l.Forced, ForceReason: l.ForceReason, Bypassed: slices.Clone(l.Bypassed)}
 	if s.Landed != nil && s.Landed.At == l.At {
-		nl.Fingerprint, nl.Tree = s.Landed.Fingerprint, s.Landed.Tree
+		nl.Fingerprint, nl.Tree, nl.PreDirty = s.Landed.Fingerprint, s.Landed.Tree, s.Landed.PreDirty
 	}
 	s.Landed = nl
 }

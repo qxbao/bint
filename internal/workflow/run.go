@@ -152,6 +152,8 @@ type RunOptions struct {
 	// Driver: process|session khi tự lập phiếu (--driver); không dùng cùng TaskRef. session ⇒ lập phiếu rồi dừng
 	// (Result.Status = created): các bước do phiên điều phối chạy bằng `bint run next`.
 	Driver string
+	// NoCommit: tắt tự commit cho phiếu tự lập (--no-commit); không dùng cùng TaskRef.
+	NoCommit bool
 	// AgentChoices là lựa chọn hiệu lực được chụp khi tạo lượt đầu; resume tái sử dụng.
 	AgentChoices map[string]task.AgentChoice
 	// ResolveAgentChoices runs after Classify and planning overrides, before
@@ -207,6 +209,8 @@ type Result struct {
 	Origin      string   `json:"origin,omitempty"`
 	Landed      bool     `json:"landed,omitempty"`
 	LandedFiles []string `json:"landed_files,omitempty"`
+	// Commit: kết quả tự commit khi tác vụ done (SHA, hoặc Skipped nêu lý do bỏ qua); nil = phiếu không bật tự commit.
+	Commit *task.CommitRecord `json:"commit,omitempty"`
 	// LastGreen và OpenFindings chỉ có khi tác vụ dừng (blocked/interrupted/failed): điểm verify xanh cuối kèm tệp đã đổi từ đó,
 	// và phát hiện còn mở của vòng review mới nhất, để người quyết định giao hay quay về (bint task restore-green).
 	LastGreen    *GreenInfo    `json:"last_green,omitempty"`
@@ -351,7 +355,7 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 		saved := r.RunID
 		r.RunID = ""
 		t, a, err := r.NewTask(ctx, NewTaskOptions{Request: o.Request, Workflow: o.Workflow, Edit: o.Edit, Plan: o.Plan, Depth: o.Depth, Fast: o.Fast, Variant: o.Variant,
-			Isolation: o.Isolation, Driver: o.Driver, DriverFlagOnly: true})
+			Isolation: o.Isolation, Driver: o.Driver, DriverFlagOnly: true, NoCommit: o.NoCommit})
 		r.RunID = saved
 		if err != nil {
 			return nil, err
@@ -369,6 +373,9 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 			if c.EffectiveDriver() == task.DriverSession {
 				r.logf("Driver: session (%s)", c.DriverReason)
 			}
+			if !c.AutoCommit() {
+				r.logf("Commit: tắt (%s)", c.CommitReason)
+			}
 		}
 	} else {
 		if strings.TrimSpace(o.Isolation) != "" {
@@ -378,6 +385,9 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 		}
 		if drv, err := NormalizeDriverFlag(o.Driver); err != nil || drv != "" {
 			return nil, errors.New("--driver chỉ chọn lúc lập phiếu: không dùng cùng --task (driver đã ghi trong phiếu)")
+		}
+		if o.NoCommit {
+			return nil, errors.New("--no-commit chỉ chọn lúc lập phiếu: không dùng cùng --task (chế độ commit đã ghi trong phiếu)")
 		}
 		t, err := r.Tasks.Load(o.TaskRef)
 		if err != nil {
@@ -2845,6 +2855,8 @@ func (r *Runner) finalize(ctx context.Context, rs *runState) bool {
 		if n := unaddressedNote(rs.t); n != "" {
 			rs.res.Notes = append(rs.res.Notes, n)
 		}
+		// Cả driver process và session đi qua finalize nên cùng commit ở đây (không commit khi người tự `bint task status done`).
+		r.autoCommit(ctx, rs)
 		return false
 	}
 	var nd *NotDoneError
@@ -3128,6 +3140,9 @@ func (r *Runner) finish(rs *runState) {
 		rs.res.Landed, rs.res.LandedFiles = true, st.Landed.Files
 	}
 	rs.res.Status = st.Status
+	if st.Status == task.StatusDone && rs.res.Commit == nil {
+		rs.res.Commit = st.Committed
+	}
 	if rs.res.Reason == "" {
 		rs.res.Reason = st.Reason
 	}

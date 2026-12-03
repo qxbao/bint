@@ -2,9 +2,6 @@
 # tuỳ biến theo dự án đặt trong .bint/skills/overlays/ (lớp phủ) hoặc .bint/skills/<tên>/ (skill tuỳ biến)
 # rồi chạy `bint sync`.
 bint_version: 0.1.0-dev
-bint_revision: 1c78a9391f0e4e1289dc534b1b6180468889b872
-bint_revision_time: "2026-12-02T10:41:43Z"
-bint_modified: true
 skills:
   b-add-flow:
     sha256: fa4d809ced36ecb8
@@ -42,12 +39,12 @@ skills:
     variants:
       agents: f2b29ca509e142d6
   b-do:
-    sha256: cdeaf7eeb1f153fd
+    sha256: 9958767550a1c213
     published:
       - .agents/skills/b-do/SKILL.md
       - .claude/skills/b-do/SKILL.md
     variants:
-      agents: 272d218e2bec0bbd
+      agents: b0b33fce1d7c8984
   b-do-fast:
     sha256: aa5735fbe65e8770
     published:

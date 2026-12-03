@@ -123,6 +123,8 @@ type NewTaskOptions struct {
 	// DriverFlagOnly: bỏ qua workflow.driver, chỉ nhận cờ tường minh (`bint run` tự lập phiếu: bản thân nó là driver
 	// process nên không lấy khoá cấu hình của driver session).
 	DriverFlagOnly bool
+	// NoCommit: người dùng tắt tự commit cho riêng phiếu này (--no-commit); không có thì theo workflow.commit.
+	NoCommit bool
 	// FromFindings: ID phát hiện review mà phiếu được lập để sửa (`task new --from-findings`); phạm vi suy từ
 	// đường dẫn của chúng và Request có thể rỗng.
 	FromFindings []string
@@ -260,6 +262,7 @@ func (e *Env) NewTask(ctx context.Context, o NewTaskOptions) (*task.Task, task.A
 		return nil, task.Assessment{}, err
 	}
 	cls.Driver, cls.DriverReason = drv.Mode, drv.Reason
+	cls.Commit, cls.CommitReason = e.chooseCommit(o.NoCommit)
 	st := task.State{Workflow: o.Workflow, Base: gitrepo.HeadCommit(ctx, e.Root), Branch: gitrepo.Branch(ctx, e.Root),
 		Worktree: e.Root, Classification: &cls}
 	if planning && (!fd.PlanOptional() || cls.Plan) {
@@ -284,6 +287,17 @@ func (e *Env) NewTask(ctx context.Context, o NewTaskOptions) (*task.Task, task.A
 	}
 	e.emit(tk, spool.TaskLinked, map[string]any{"workflow": o.Workflow})
 	return tk, e.Assess(tk), nil
+}
+
+// chooseCommit chọn chế độ commit cho phiếu mới: --no-commit > workflow.commit > auto.
+func (e *Env) chooseCommit(noCommit bool) (mode, reason string) {
+	switch {
+	case noCommit:
+		return task.CommitOff, task.CommitReasonUser
+	case e.Cfg.Workflow.Commit == config.CommitOff:
+		return task.CommitOff, task.CommitReasonConfig
+	}
+	return task.CommitAuto, task.CommitReasonDefault
 }
 
 // chooser là bên ghi đè Classify: agent (orchestrator) được nâng/hạ b-req theo phán đoán của

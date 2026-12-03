@@ -182,6 +182,11 @@ type Classification struct {
 	Driver string `json:"driver,omitempty"`
 	// DriverReason: user | config | default (cùng nghĩa với IsolationReason).
 	DriverReason string `json:"driver_reason,omitempty"`
+	// Commit (CommitAuto | CommitOff) được chọn một lần lúc lập phiếu: auto = Bint tự commit các tệp của tác vụ khi tác vụ done.
+	// Rỗng (phiếu lập trước khi có khoá này) = không commit, giữ hành vi cũ.
+	Commit string `json:"commit,omitempty"`
+	// CommitReason: user | config | default (cùng nghĩa với IsolationReason).
+	CommitReason string `json:"commit_reason,omitempty"`
 	// Fast: đường nhanh của b-do cho yêu cầu mơ hồ đơn giản (ReasonVagueShort, rủi ro low, workflow.fast_path bật): bỏ b-req,
 	// b-feat một phiên, cổng kiểm chứng, đúng một vòng b-review rồi (nếu còn phát hiện nghiêm trọng) một vòng sửa nối tiếp
 	// phiên b-feat và finalize không review lại. Rỗng (phiếu cũ) = false = đường đầy đủ.
@@ -218,6 +223,22 @@ func (c Classification) EffectiveDriver() string {
 	}
 	return DriverProcess
 }
+
+// Chế độ commit của tác vụ (Classification.Commit; trùng config.CommitAuto/CommitOff).
+const (
+	CommitAuto = "auto" // Bint commit các tệp của tác vụ khi tác vụ done
+	CommitOff  = "off"  // không commit: thay đổi để chưa commit trên cây
+)
+
+// Lý do chọn chế độ commit (Classification.CommitReason).
+const (
+	CommitReasonUser    = "user"    // cờ --no-commit
+	CommitReasonConfig  = "config"  // workflow.commit: off
+	CommitReasonDefault = "default" // mặc định auto
+)
+
+// AutoCommit cho biết Bint phải commit các tệp của tác vụ khi nó done (false khi phiếu cũ chưa ghi chế độ).
+func (c Classification) AutoCommit() bool { return c.Commit == CommitAuto }
 
 // Chế độ cô lập của tác vụ (docs/isolation-subagent-plan.md mục 5.1).
 const (
@@ -530,6 +551,9 @@ type State struct {
 	Origin string `json:"origin,omitempty"`
 	// Landed ghi lần đưa về cây gốc (nil = chưa đưa về).
 	Landed *Landing `json:"landed,omitempty"`
+	// Committed ghi lần Bint tự commit thay đổi của tác vụ khi nó done (Classification.Commit = auto), hoặc lý do bỏ qua. Chỉ
+	// của máy này (không vào sổ phiếu Git: mã commit đổi khi rebase, và ghi nó không được làm sổ phiếu đã commit bị sửa lại).
+	Committed *CommitRecord `json:"committed,omitempty"`
 	// AwaitingLand: tác vụ đã qua cổng done ở worktree và chỉ còn đưa về (xung đột/lỗi land); tiếp tục thì
 	// vào thẳng finalize, không chạy lại b-review.
 	AwaitingLand bool `json:"awaiting_land,omitempty"`
@@ -841,6 +865,17 @@ func (s *State) PendingActive(now time.Time) bool {
 	return err != nil || now.Before(until) // hạn không đọc được: coi như còn hạn (không mở khoá nhầm)
 }
 
+// CommitRecord là kết quả bước tự commit khi tác vụ done: SHA khác rỗng = đã commit Files; SHA rỗng = đã bỏ qua vì Skipped
+// (tác vụ vẫn done, thay đổi để chưa commit trên cây).
+type CommitRecord struct {
+	SHA     string   `json:"sha,omitempty"`
+	At      string   `json:"at"`
+	Files   []string `json:"files,omitempty"`
+	Skipped string   `json:"skipped,omitempty"`
+	// Note: điều đáng biết dù đã commit (HEAD tách rời, tệp ngoài b-feat không vào commit...).
+	Note string `json:"note,omitempty"`
+}
+
 // Landing là kết quả đưa thay đổi của tác vụ worktree về cây gốc.
 type Landing struct {
 	At string `json:"at"`
@@ -855,6 +890,9 @@ type Landing struct {
 	// phạm vi của tác vụ đã đưa về dùng bản lưu này thay vì đọc worktree.
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Tree        string `json:"tree,omitempty"`
+	// PreDirty ⊂ Files: tệp mà cây gốc đã có thay đổi chưa commit TRƯỚC khi đưa về (của người dùng hay tác vụ khác): bước tự
+	// commit không commit tệp lẫn thay đổi như vậy. Chỉ của máy này.
+	PreDirty []string `json:"pre_dirty,omitempty"`
 	// Kept: worktree được giữ lại (--keep).
 	Kept bool `json:"kept,omitempty"`
 	// Note ghi chú dọn dẹp lỗi (worktree không gỡ được...).
@@ -1158,6 +1196,32 @@ func (s Store) Update(ref string, now time.Time, fn func(*Task) error) (*Task, e
 		return t, err
 	}
 	s.export(t)
+	return t, nil
+}
+
+// Annotate như Update nhưng chỉ cho trường chỉ của máy này (ghi chú không vào bản chiếu bền): không đổi UpdatedAt và không
+// xuất sổ phiếu, để sổ phiếu đã commit không bị sửa lại chỉ vì một ghi chú cục bộ (State.Committed). fn không được đổi phiếu.
+func (s Store) Annotate(ref string, fn func(*Task) error) (*Task, error) {
+	id, err := s.Resolve(ref)
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(s.Dir, id)
+	unlock, err := lockDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	t, err := loadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := fn(t); err != nil {
+		return t, err
+	}
+	if err := writeState(t); err != nil {
+		return t, err
+	}
 	return t, nil
 }
 

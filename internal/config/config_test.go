@@ -253,6 +253,38 @@ func TestWorkflowDriverDefaultsAndValidate(t *testing.T) {
 	}
 }
 
+func TestWorkflowCommitDefaultsAndValidate(t *testing.T) {
+	c := Default()
+	if c.Workflow.Commit != CommitAuto {
+		t.Fatalf("mặc định workflow.commit = %q, muốn %q", c.Workflow.Commit, CommitAuto)
+	}
+	for _, mode := range CommitModes {
+		c := Default()
+		c.Workflow.Commit = mode
+		if err := c.Validate(); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+	}
+	for _, v := range []string{"", "on", "Auto", "always"} {
+		c := Default()
+		c.Workflow.Commit = v
+		if err := c.Validate(); err == nil || !strings.Contains(err.Error(), "workflow.commit") {
+			t.Errorf("commit %q: muốn lỗi workflow.commit, được %v", v, err)
+		}
+	}
+	// Tệp cấu hình cũ không có khoá commit vẫn nạp được và nhận mặc định; khoá off được nạp.
+	cfg := Default()
+	if err := Decode(strings.NewReader("workflow:\n  isolation: shared\n"), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Workflow.Commit != CommitAuto {
+		t.Fatalf("thiếu khoá commit phải về mặc định, được %q", cfg.Workflow.Commit)
+	}
+	if err := Decode(strings.NewReader("workflow:\n  commit: off\n"), &cfg); err != nil || cfg.Workflow.Commit != CommitOff {
+		t.Fatalf("commit: off → %q, %v", cfg.Workflow.Commit, err)
+	}
+}
+
 func TestClaudePricingDefaultsAndValidate(t *testing.T) {
 	c := Default()
 	if c.Harnesses.Claude.Pricing == nil || len(c.Harnesses.Claude.Pricing) != 0 {

@@ -164,6 +164,8 @@ type TaskNewOptions struct {
 	Fast bool
 	// Variant: luồng b-do của phiếu (`--variant classic|bprime`, chỉ CLI; không có thẻ flag nên form TUI không đổi); rỗng theo workflow.variant.
 	Variant string
+	// NoCommit: tắt tự commit cho phiếu này (`--no-commit`, chỉ CLI; không có thẻ flag nên form TUI không đổi); mặc định theo workflow.commit.
+	NoCommit bool
 }
 
 // TaskNewDefaults: workflow b-do, độ sâu và driver tự chọn (như mặc định của cờ).
@@ -251,6 +253,7 @@ func NewTask(ctx context.Context, ws *TaskWS, o TaskNewOptions) (TaskCreated, er
 	wo.Driver, _ = workflow.NormalizeDriverFlag(o.Driver) // đã kiểm ở Validate
 	wo.Fast = o.Fast
 	wo.Variant = o.Variant
+	wo.NoCommit = o.NoCommit
 	if o.Plan || o.NoPlan {
 		p := o.Plan
 		wo.Plan = &p

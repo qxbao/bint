@@ -294,6 +294,7 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 	}
 	var ap *landApply
 	var regenNotes, regenFailed []string
+	var preDirty []string
 	func() {
 		defer lock.Release()
 		// Nạp lại dưới khoá: một lượt land khác (tay hoặc finalize của bint run resume) có thể đã đưa về trong lúc
@@ -307,6 +308,10 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 		case task.Terminal(cur.State.Status):
 			err = fmt.Errorf("tác vụ %s đã %s", st.ID, cur.State.Status)
 		default:
+			if cur.State.Classification != nil && cur.State.Classification.AutoCommit() {
+				// Tệp đã có thay đổi chưa commit ở cây gốc trước khi land: bước tự commit không commit tệp lẫn như vậy.
+				preDirty = dirtyFiles(ctx, origin, files)
+			}
 			ap, err = e.applyLanding(ctx, origin, wt, st.Base, snap, files, o.ThreeWay)
 			if err == nil && len(ap.Generated) > 0 {
 				// Còn giữ khoá: lệnh sinh ghi vào cây gốc.
@@ -340,7 +345,7 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 	// nên không gỡ worktree dù không có --keep.
 	keep := o.Keep || len(unmerged) > 0
 	landing := &task.Landing{At: e.at(), By: e.actor(), Files: files, Conflicts: conflicts, Unmerged: unmerged,
-		ThreeWay: o.ThreeWay, Fingerprint: fp, Tree: snap, Kept: keep}
+		ThreeWay: o.ThreeWay, Fingerprint: fp, Tree: snap, PreDirty: preDirty, Kept: keep}
 	if o.Force {
 		landing.Forced, landing.ForceReason, landing.Bypassed = true, strings.TrimSpace(o.Reason), bypassed
 	}

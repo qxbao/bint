@@ -64,6 +64,8 @@ type RunWorkflowOptions struct {
 	Fast bool
 	// Variant: luồng b-do của phiếu mới (`--variant bprime|classic`, mặc định bprime theo workflow.variant, chỉ CLI; không có thẻ flag nên form TUI không đổi).
 	Variant string
+	// NoCommit: tắt tự commit cho phiếu mới (`--no-commit`, chỉ CLI; không có thẻ flag nên form TUI không đổi); mặc định theo workflow.commit.
+	NoCommit bool
 
 	GoalSet, VerifyCommandSet, AutonomySet bool
 	RunCallbacks
@@ -110,6 +112,9 @@ func (o RunWorkflowOptions) Validate() error {
 		return UsageError{err}
 	} else if drv != "" && strings.TrimSpace(o.Task) != "" {
 		return Usagef("--driver chỉ chọn lúc lập phiếu: không dùng cùng --task (driver đã ghi trong phiếu)")
+	}
+	if o.NoCommit && strings.TrimSpace(o.Task) != "" {
+		return Usagef("--no-commit chỉ chọn lúc lập phiếu: không dùng cùng --task (chế độ commit đã ghi trong phiếu)")
 	}
 	depth, err := checkDepth(o.Depth, o.NoPlan, o.Workflow)
 	if err != nil {
@@ -208,6 +213,7 @@ func RunWorkflow(ctx context.Context, ws *TaskWS, o RunWorkflowOptions) (*workfl
 	wo := workflow.RunOptions{Workflow: o.Workflow, Request: strings.TrimSpace(o.Request), TaskRef: o.Task, Step: o.Step,
 		NoReview: o.NoReview, NoWait: o.NoWait, Fresh: o.Fresh, Fast: o.Fast, Variant: o.Variant, Edit: o.fields().edit(), Isolation: isolationFlag(o.Worktree, o.Shared)}
 	wo.Driver, _ = workflow.NormalizeDriverFlag(o.Driver) // đã kiểm ở Validate
+	wo.NoCommit = o.NoCommit
 	if o.Plan || o.NoPlan {
 		p := o.Plan
 		wo.Plan = &p

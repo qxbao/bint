@@ -40,7 +40,7 @@ bint task transitions                           # bảng chuyển trạng thái
 bint task write <id> requirement|plan|tasks -   # ghi tài liệu qua stdin
 bint task diff <id> [--stat|--name-only] [--all]  # thay đổi của RIÊNG tác vụ (shared: chỉ tệp Touched, tệp khác nêu tên ở ghi chú, --all để xem hết)
 bint task new --worktree|--shared "<mô tả>"     # chọn nơi chạy lúc lập phiếu (mặc định theo workflow.isolation)
-bint task land <id> [--3way] [--keep]           # tác vụ worktree: đưa thay đổi về cây gốc (chưa commit); --3way chỉ NGƯỜI
+bint task land <id> [--3way] [--keep]           # tác vụ worktree: đưa thay đổi về cây gốc (chưa commit; khi tác vụ done Bint commit riêng các tệp đó, trừ --no-commit); --3way chỉ NGƯỜI
 bint task land <id> --force --reason "<lý do>"  # chỉ NGƯỜI: bỏ qua điều chặn về bằng chứng (kiểm chứng không qua/cũ, tiêu chí chưa đối chiếu)
 bint task cancel <id> [--reason …] [--discard]  # huỷ; tác vụ worktree: gỡ worktree (--discard chỉ NGƯỜI nếu còn thay đổi chưa đưa về)
 bint task new --driver session "<mô tả>"       # driver session: phiên đang mở chạy bước bằng subagent (bint run next/complete/abort)
@@ -1300,7 +1300,7 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
   chạy (đọc tệp chủ khoá, thăm dò 3 giây); thao tác ghi vẫn được phép.
 - **Mỗi tác vụ một worktree (`workflow.isolation`, docs/isolation-subagent-plan.md G2).** Một tác vụ có thể
   chạy trong worktree Git riêng do Bint tạo để hai tác vụ trên cùng một repo chạy **song song thật** (khoá của
-  chúng khác nhau, không chờ nhau) mà thay đổi vẫn về cây đã lập phiếu dưới dạng chưa commit:
+  chúng khác nhau, không chờ nhau) mà thay đổi vẫn về cây đã lập phiếu dưới dạng chưa commit (tới khi tác vụ done và Bint tự commit, xem mục tự commit):
   - *Chọn chế độ, một lần lúc lập phiếu* (`Classification.isolation` = `shared` | `worktree`, kèm
     `isolation_reason` = `concurrent_task` | `user` | `config` | `default` và `isolation_tasks`): cờ `--worktree` /
     `--shared` (loại trừ nhau; không dùng cùng `--task`) → `workflow.isolation`. Với `auto`: có tác vụ **khác** chưa
@@ -1365,6 +1365,19 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
     lúc nó finalize thì kết quả cũ mất hiệu lực (cần verify lại); tệp tác vụ khác đã đưa về cây này không bị quy cho
     tác vụ `shared` chừng nào chưa bị sửa tiếp (blob khác thì bị tính). `WritableDirs` của agent là cả thư mục trạng
     thái nên về lý thuyết ghi được worktree của tác vụ khác (chưa thu hẹp). Tạo worktree chưa chạy thử trên Windows.
+- **Tự commit khi tác vụ done (`workflow.commit`, cờ `--no-commit`).** Chọn một lần lúc lập phiếu (`Classification.commit` =
+  `auto` | `off`, kèm `commit_reason` = `user` | `config` | `default`); phiếu cũ không ghi = không commit. Ngay sau khi finalize
+  đặt `done` (`finalize` trong `run.go`, dùng chung cho driver `process` và `session`) Bint commit riêng các tệp của tác vụ
+  (`commit.go`): tác vụ `shared` = `State.Touched` (thay đổi ngoài các lượt b-feat, như sửa tay hay tác vụ khác, không vào
+  commit và được nêu ở ghi chú), tác vụ `worktree` = `Landing.Files`. Dùng `git commit --only <tệp>` (tệp mới được `git add`
+  trước và gỡ lại nếu commit hỏng; tệp bị xoá commit thành xoá) nên chỉ mục của tệp khác, kể cả thứ người dùng đã `git add`, giữ
+  nguyên; hook pre-commit chạy thật. Bỏ qua cả commit (không commit một phần; `done` giữ nguyên; lý do ở `State.Committed.Skipped`
+  và ghi chú của lượt chạy): tệp lẫn thay đổi chưa commit có sẵn (tác vụ `shared`: blob ở `BaseTree` khác blob ở `Base`; tác vụ
+  `worktree`: tệp đã có thay đổi chưa commit ở cây gốc trước khi land, `Landing.PreDirty`; worktree dựng từ ảnh chụp cây gốc có cả thay đổi chưa commit nên ảnh chụp của tác vụ cũng mang chúng), hook/git
+  commit lỗi, repo đang merge/rebase/cherry-pick/revert dở, phiếu không có `BaseTree`, không còn gì để commit. HEAD tách rời vẫn
+  commit nhưng có ghi chú. Mã commit ở `State.Committed` (chỉ máy này, ghi bằng `Store.Annotate` nên không làm bẩn sổ phiếu), hiện
+  ở `bint run` (dòng `Commit:`, JSON `commit`), `bint task show`, `bint run status` và tab chi tiết của TUI. Điểm nối sau commit:
+  `Runner.afterCommit`.
 - <a id="driver-session"></a>**Driver session — b-do chạy các bước bằng subagent (docs/isolation-subagent-plan.md G3a, mục 6.1–6.3).**
   Mặc định (driver `process`) `bint run` tự gọi harness cho từng bước. Với driver `session` (cờ `bint task new --driver
   session`, hoặc `workflow.driver: session`; `bint run b-do --driver session "…"` lập phiếu rồi dừng với

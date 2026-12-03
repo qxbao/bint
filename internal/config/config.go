@@ -507,6 +507,9 @@ type Workflow struct {
 	// Driver chọn ai chạy các bước của tác vụ mới: process (`bint run` tự gọi harness) | session (phiên đang mở
 	// chạy bước bằng subagent qua `bint run next/complete`); docs/isolation-subagent-plan.md mục 6.
 	Driver string `yaml:"driver"`
+	// Commit chọn Bint có tự commit thay đổi của tác vụ khi tác vụ hoàn thành (done) không: auto (mặc định) | off. Chọn một lần lúc lập phiếu
+	// và ghi vào phiếu (task.Classification.Commit); phiếu đã lập trước đó (trường rỗng) không bị commit.
+	Commit string `yaml:"commit"`
 	// PreexistingRed: cổng done gặp test đỏ cả ở mốc tác vụ (đỏ sẵn, vẫn đỏ khi chạy lại tuần tự lúc máy rảnh): "" hoặc ask = chờ người
 	// quyết; accept = cho done khi tác vụ không đổi tệp nào trong gói của các test đó (ghi chú rõ). Khoá bật tay: mẫu chỉ ghi chú thích.
 	PreexistingRed string           `yaml:"preexisting_red"`
@@ -646,6 +649,15 @@ const (
 
 // DriverModes là các giá trị hợp lệ của workflow.driver.
 var DriverModes = []string{DriverProcess, DriverSession}
+
+// Giá trị của workflow.commit.
+const (
+	CommitAuto = "auto" // Bint commit các tệp của tác vụ khi tác vụ done (mặc định)
+	CommitOff  = "off"  // Bint không commit: thay đổi để chưa commit trên cây
+)
+
+// CommitModes là các giá trị hợp lệ của workflow.commit.
+var CommitModes = []string{CommitAuto, CommitOff}
 
 // WorkflowWorktree cấu hình worktree riêng của tác vụ (workflow.isolation: worktree, hoặc auto khi chạy song song).
 type WorkflowWorktree struct {
@@ -893,7 +905,7 @@ func Default() Config {
 		Workflow: Workflow{
 			MaxReviewRounds: 2, FastPath: false, SmallPlanMaxFiles: 5, TimeoutMinutes: 60, SliceTimeoutMinutes: 30, Slicing: GateAuto, GoalCheck: GateAuto, Variant: VariantBPrime, MaxDiffLines: 0, VerifyTimeoutMinutes: 15,
 			ExternalRetry: []string{"30s", "2m", "5m"},
-			Isolation:     IsolationAuto, Driver: DriverProcess, Worktree: WorkflowWorktree{Copy: []string{}},
+			Isolation:     IsolationAuto, Driver: DriverProcess, Commit: CommitAuto, Worktree: WorkflowWorktree{Copy: []string{}},
 			Verify: WorkflowVerify{BintConfigFull: true}, Perf: WorkflowPerf{MaxSlowdown: 1.5},
 			UIPreview: WorkflowUIPreview{Mode: UIPreviewAuto, Routes: []string{"/"}, Widths: []int{375, 1280}},
 			Agent: WorkflowAgent{
@@ -1464,6 +1476,9 @@ func (c Config) Validate() error {
 	}
 	if !slices.Contains(DriverModes, c.Workflow.Driver) {
 		add("workflow.driver: phải là %s", strings.Join(DriverModes, " | "))
+	}
+	if !slices.Contains(CommitModes, c.Workflow.Commit) {
+		add("workflow.commit: phải là %s", strings.Join(CommitModes, " | "))
 	}
 	for i, g := range c.Workflow.Worktree.Copy {
 		if !relGlob(g) {
