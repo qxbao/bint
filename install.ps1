@@ -12,6 +12,8 @@
 #   BINT_DOWNLOAD_BASE   gốc URL tải tài sản, đường dẫn đầy đủ là <gốc>/v<ver>/<tệp>.
 #                        Mặc định: https://github.com/qxbao/bint/releases/download (đổi để dùng bản sao/kiểm thử).
 #   BINT_NO_MODIFY_PATH=1  không sửa PATH (cả PATH người dùng lẫn phiên hiện tại).
+#   BINT_KEEP_SOURCE_BUILD=1  giữ lại bint.exe dựng từ mã nguồn trong thư mục bin của Go (GOBIN, GOPATH\bin).
+#                        Mặc định, sau khi cài các bản đó bị xoá để không che bản chính thức.
 #   BINT_NO_VERIFY=1     bỏ qua kiểm SHA-256 (không khuyến nghị).
 #   BINT_ARCH            ép kiến trúc (amd64|arm64) thay cho tự dò; dùng khi kiểm thử.
 #   BINT_LATEST_URL      URL trả JSON có "tag_name" của bản mới nhất. Mặc định:
@@ -155,58 +157,187 @@
         if ($moved) { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
         Write-Host "bint-install: installed $dest"
 
-        # --- PATH ---
-        if ($env:BINT_NO_MODIFY_PATH -eq '1') {
-            Write-Host "bint-install: BINT_NO_MODIFY_PATH=1: PATH not modified. Add $dir to PATH yourself"
-        } else {
-            $norm = { param($p) $p.Trim().TrimEnd('\') }
-            $wantPath = & $norm $dir
+        # --- Các bản bint khác ---
+        $norm = { param($p) $p.Trim().TrimEnd('\') }
+        # Mục PATH -> đường dẫn thư mục đã bung %VAR%; rỗng nếu không phải đường dẫn tuyệt đối.
+        $expand = {
+            param($p)
+            $x = [Environment]::ExpandEnvironmentVariables($p.Trim().Trim('"')).Replace('/', '\').TrimEnd('\')
+            if ($x -match '^([A-Za-z]:|\\\\)') { $x } else { '' }
+        }
+        $wantPath = & $norm $dir
+        $fullDir = (Get-Item -LiteralPath $dir -Force).FullName.TrimEnd('\')
+        $destFull = "$fullDir\bint.exe"
 
-            # Sửa PATH người dùng trực tiếp trong registry: [Environment]::SetEnvironmentVariable đọc PATH đã bung
-            # %VAR% rồi ghi lại dạng REG_SZ, làm hỏng các mục như %USERPROFILE%\bin của người dùng.
-            $subkey = $env:BINT_ENV_SUBKEY
-            if (-not $subkey) { $subkey = 'Environment' }
-            $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($subkey)
-            try {
-                $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-                $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
-                if ($current -ne '') {
-                    try { $kind = $key.GetValueKind('Path') } catch { }
+        # Thư mục mà `go install` đặt tệp vào.
+        $goDirs = @()
+        $gobin = $env:GOBIN
+        $gopath = $env:GOPATH
+        if (Get-Command go -CommandType Application -ErrorAction SilentlyContinue) {
+            if (-not $gobin) { try { $gobin = [string](& go env GOBIN) } catch { } }
+            if (-not $gopath) { try { $gopath = [string](& go env GOPATH) } catch { } }
+        }
+        if ($gopath) { $gopath = ($gopath -split ';')[0] }
+        if (-not $gopath -and $env:USERPROFILE) { $gopath = "$($env:USERPROFILE.TrimEnd('\'))\go" }
+        if ($gobin) { $goDirs += & $expand $gobin }
+        if ($gopath) { $goDirs += & $expand "$($gopath.TrimEnd('\'))\bin" }
+        $goDirs = @($goDirs | Where-Object { $_ } | Select-Object -Unique)
+
+        # So thư mục bằng tệp đánh dấu: đúng cả khi đường dẫn khác chữ (junction, tên 8.3) trỏ cùng một chỗ,
+        # để không bao giờ xoá nhầm bản vừa cài.
+        $probe = '.bint-probe-' + [Guid]::NewGuid().ToString('N')
+        [IO.File]::WriteAllText("$fullDir\$probe", '')
+        try {
+            $isInstallDir = { param($d) [IO.File]::Exists("$d\$probe") }
+            $hasOtherBint = {
+                param($d)
+                if (& $isInstallDir $d) { return $false }
+                foreach ($n in 'bint.exe', 'bint.cmd', 'bint.bat') {
+                    if ([IO.File]::Exists("$d\$n")) { return $true }
                 }
-                $present = $false
-                foreach ($e in ($current -split ';')) {
-                    if ($e.Trim() -ne '' -and ([Environment]::ExpandEnvironmentVariables((& $norm $e)) -ieq $wantPath)) { $present = $true }
+                return $false
+            }
+
+            # --- Xoá bản dựng từ mã nguồn ---
+            foreach ($g in $goDirs) {
+                $f = "$g\bint.exe"
+                if (-not [IO.File]::Exists($f) -or (& $isInstallDir $g)) { continue }
+                if ($env:BINT_KEEP_SOURCE_BUILD -eq '1') {
+                    Write-Host "bint-install: BINT_KEEP_SOURCE_BUILD=1: keeping $f"
+                    continue
                 }
-                if ($present) {
-                    Write-Host "bint-install: $dir is already in your user PATH"
-                } else {
-                    $new = if ($current.Trim() -eq '') { $dir } else { $current.TrimEnd(';') + ';' + $dir }
-                    $key.SetValue('Path', $new, $kind)
-                    Write-Host "bint-install: added $dir to your user PATH (new terminals will see it)"
-                    if ($subkey -eq 'Environment') {
-                        # Báo cho Explorer và các tiến trình khác nạp lại môi trường: SetEnvironmentVariable phát
-                        # WM_SETTINGCHANGE, và xoá một biến không tồn tại thì không đổi gì khác.
-                        try { [Environment]::SetEnvironmentVariable('BINT_INSTALL_REFRESH', $null, 'User') } catch { }
+                try {
+                    Remove-Item -LiteralPath $f -Force
+                    Write-Host "bint-install: removed source build $f"
+                } catch {
+                    # Đang chạy: không xoá được nhưng đổi tên được.
+                    try {
+                        Remove-Item -LiteralPath "$f.old" -Force -ErrorAction SilentlyContinue
+                        Move-Item -LiteralPath $f -Destination "$f.old" -Force
+                        Write-Host "bint-install: removed source build $f (in use, renamed to $f.old)"
+                    } catch {
+                        Write-Warning "bint-install: cannot remove $f ($($_.Exception.Message)). Close programs using it and delete it"
                     }
                 }
-            } finally {
-                $key.Close()
             }
 
-            # Phiên hiện tại: dùng được ngay không cần mở terminal mới.
-            $inSession = $false
-            foreach ($e in ($env:Path -split ';')) {
-                if ($e.Trim() -ne '' -and ((& $norm $e) -ieq $wantPath)) { $inSession = $true }
-            }
-            if (-not $inSession) { $env:Path = "$dir;$env:Path" }
-        }
+            # --- PATH ---
+            if ($env:BINT_NO_MODIFY_PATH -eq '1') {
+                Write-Host "bint-install: BINT_NO_MODIFY_PATH=1: PATH not modified. Add $dir to PATH yourself"
+            } else {
+                # Đưa thư mục cài lên trước mục đầu tiên là thư mục bin của Go hoặc chứa một bint khác.
+                # Trả về chuỗi PATH mới, hoặc $null nếu không cần đổi. $atFront: vị trí khi chưa có trong PATH.
+                $reorder = {
+                    param([string]$path, [bool]$atFront)
+                    $list = @(if ($path -ne '') { $path -split ';' })
+                    $mine = -1
+                    $blocker = -1
+                    for ($i = 0; $i -lt $list.Count; $i++) {
+                        $x = & $expand $list[$i]
+                        if (-not $x) { continue }
+                        if ($x -ieq (& $expand $dir) -or (& $isInstallDir $x)) {
+                            if ($mine -lt 0) { $mine = $i }
+                        } elseif ($blocker -lt 0 -and (($goDirs -contains $x) -or (& $hasOtherBint $x))) {
+                            $blocker = $i
+                        }
+                    }
+                    if ($mine -ge 0 -and ($blocker -lt 0 -or $mine -lt $blocker)) { return $null }
+                    # Giữ nguyên chữ của mục đã có (vd %LOCALAPPDATA%\...).
+                    $entry = if ($mine -ge 0) { $list[$mine] } else { $dir }
+                    if ($mine -lt 0 -and $atFront) { return (@($entry) + $list) -join ';' }
+                    if ($blocker -lt 0) {
+                        if ($path.Trim() -eq '') { return $entry }
+                        return $path.TrimEnd(';') + ';' + $entry
+                    }
+                    $out = New-Object System.Collections.Generic.List[string]
+                    for ($i = 0; $i -lt $list.Count; $i++) {
+                        if ($i -eq $blocker) { $out.Add($entry) }
+                        if ($i -ne $mine) { $out.Add($list[$i]) }
+                    }
+                    return $out -join ';'
+                }
 
-        # --- Báo phiên bản ---
-        try {
-            $out = & $dest --version 2>&1 | Out-String
-            Write-Host ("bint-install: " + $out.Trim())
-        } catch {
-            Write-Warning "bint-install: installed, but '$dest --version' failed: $($_.Exception.Message)"
+                # Sửa PATH người dùng trực tiếp trong registry: [Environment]::SetEnvironmentVariable đọc PATH đã bung
+                # %VAR% rồi ghi lại dạng REG_SZ, làm hỏng các mục như %USERPROFILE%\bin của người dùng.
+                $subkey = $env:BINT_ENV_SUBKEY
+                if (-not $subkey) { $subkey = 'Environment' }
+                $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($subkey)
+                try {
+                    $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                    $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+                    if ($current -ne '') {
+                        try { $kind = $key.GetValueKind('Path') } catch { }
+                    }
+                    $present = $false
+                    foreach ($e in ($current -split ';')) {
+                        if ($e.Trim() -ne '' -and ([Environment]::ExpandEnvironmentVariables((& $norm $e)) -ieq $wantPath)) { $present = $true }
+                    }
+                    $new = & $reorder $current $false
+                    if ($null -eq $new) {
+                        Write-Host "bint-install: $dir is already in your user PATH"
+                    } else {
+                        $key.SetValue('Path', $new, $kind)
+                        if ($present) {
+                            Write-Host "bint-install: moved $dir ahead of other bint locations in your user PATH (new terminals will see it)"
+                        } else {
+                            Write-Host "bint-install: added $dir to your user PATH (new terminals will see it)"
+                        }
+                        if ($subkey -eq 'Environment') {
+                            # Báo cho Explorer và các tiến trình khác nạp lại môi trường: SetEnvironmentVariable phát
+                            # WM_SETTINGCHANGE, và xoá một biến không tồn tại thì không đổi gì khác.
+                            try { [Environment]::SetEnvironmentVariable('BINT_INSTALL_REFRESH', $null, 'User') } catch { }
+                        }
+                    }
+                } finally {
+                    $key.Close()
+                }
+
+                # Phiên hiện tại: dùng được ngay không cần mở terminal mới.
+                $session = & $reorder $env:Path $true
+                if ($null -ne $session) { $env:Path = $session }
+            }
+
+            # --- Cảnh báo bản che khuất ---
+            # PATH hệ thống đứng trước PATH người dùng trong terminal mới, nên xét riêng.
+            $shadows = @()
+            foreach ($list in @([Environment]::GetEnvironmentVariable('Path', 'Machine'), $env:Path)) {
+                foreach ($e in ([string]$list -split ';')) {
+                    $x = & $expand $e
+                    if (-not $x) { continue }
+                    if (& $isInstallDir $x) { break }
+                    if (& $hasOtherBint $x) { $shadows += $x }
+                }
+            }
+            foreach ($x in @($shadows | Select-Object -Unique)) {
+                $f = @('bint.exe', 'bint.cmd', 'bint.bat' | ForEach-Object { "$x\$_" } | Where-Object { [IO.File]::Exists($_) })[0]
+                Write-Warning "bint-install: $f shadows the new $destFull. Delete or rename it, or put $dir before $x in PATH (system PATH entries need an administrator)"
+            }
+
+            # --- Báo phiên bản ---
+            try {
+                $out = & $destFull --version 2>&1 | Out-String
+                Write-Host ("bint-install: " + $out.Trim())
+            } catch {
+                Write-Warning "bint-install: installed, but '$dest --version' failed: $($_.Exception.Message)"
+            }
+            $found = @(Get-Command bint -CommandType Application -ErrorAction SilentlyContinue)
+            if ($found.Count -eq 0) {
+                Write-Warning "bint-install: 'bint' is not found in PATH of this session"
+            } else {
+                $path = $found[0].Source
+                try {
+                    $out = (& $path --version 2>&1 | Out-String).Trim()
+                } catch {
+                    $out = "--version failed: $($_.Exception.Message)"
+                }
+                if ((Split-Path -Leaf $path) -ieq 'bint.exe' -and (& $isInstallDir (Split-Path -Parent $path))) {
+                    Write-Host "bint-install: 'bint' resolves to ${path}: $out"
+                } else {
+                    Write-Warning "bint-install: 'bint' resolves to $path ($out), not the installed $destFull"
+                }
+            }
+        } finally {
+            Remove-Item -LiteralPath "$fullDir\$probe" -Force -ErrorAction SilentlyContinue
         }
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue

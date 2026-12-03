@@ -13,6 +13,8 @@
 #                       Mặc định: https://github.com/qxbao/bint/releases/download (đổi để dùng bản sao/kiểm thử).
 #   BINT_NO_VERIFY=1    bỏ qua kiểm SHA-256. Chỉ dùng khi máy không có sha256sum/shasum/openssl; mặc định, thiếu
 #                       công cụ băm thì script dừng thay vì cài tệp chưa kiểm.
+#   BINT_KEEP_SOURCE_BUILD=1  giữ lại bint dựng từ mã nguồn trong thư mục bin của Go (GOBIN, GOPATH/bin).
+#                       Mặc định, sau khi cài các bản đó bị xoá để không che bản chính thức.
 #   BINT_OS, BINT_ARCH  ép hệ điều hành (linux|darwin) và kiến trúc (amd64|arm64) thay cho tự dò; dùng khi kiểm thử.
 #   BINT_LATEST_URL     URL trả JSON có "tag_name" của bản mới nhất. Mặc định:
 #                       https://api.github.com/repos/qxbao/bint/releases/latest
@@ -98,6 +100,74 @@ sha256_of() {
 	fi
 }
 
+# go_bin_dirs: in các thư mục mà `go install` đặt tệp vào, mỗi dòng một thư mục.
+go_bin_dirs() {
+	gobin=${GOBIN:-}
+	if [ -z "$gobin" ] && have go; then
+		gobin=$(go env GOBIN 2>/dev/null) || gobin=
+	fi
+	if [ -n "$gobin" ]; then
+		printf '%s\n' "${gobin%/}"
+	fi
+	gopath=${GOPATH:-}
+	if [ -z "$gopath" ] && have go; then
+		gopath=$(go env GOPATH 2>/dev/null) || gopath=
+	fi
+	gopath=${gopath%%:*}
+	if [ -z "$gopath" ] && [ -n "${HOME:-}" ]; then
+		gopath=$HOME/go
+	fi
+	if [ -n "$gopath" ]; then
+		printf '%s\n' "${gopath%/}/bin"
+	fi
+}
+
+# remove_source_builds ĐÃ_CÀI: xoá bint trong các thư mục bin của Go, trừ chính tệp vừa cài.
+remove_source_builds() {
+	go_bin_dirs | while IFS= read -r d; do
+		f="$d/bint"
+		[ -f "$f" ] || continue
+		# -ef: cùng một tệp (BINT_INSTALL_DIR trùng thư mục bin của Go, hoặc liên kết trỏ tới bản mới).
+		[ "$f" -ef "$1" ] && continue
+		if [ "${BINT_KEEP_SOURCE_BUILD:-}" = 1 ]; then
+			say "BINT_KEEP_SOURCE_BUILD=1: keeping $f"
+		elif rm -f "$f"; then
+			say "removed source build $f (run 'hash -r' if your shell still looks for it)"
+		else
+			warn "cannot remove $f; delete it yourself"
+		fi
+	done
+}
+
+# warn_shadows ĐÃ_CÀI: cảnh báo các bint đứng trước bản vừa cài trên PATH (không xoá).
+warn_shadows() (
+	set -f
+	IFS=:
+	for d in $PATH; do
+		[ -n "$d" ] || continue
+		f="${d%/}/bint"
+		[ -f "$f" ] && [ -x "$f" ] || continue
+		# Tới bản vừa cài: các bản phía sau không che được nó.
+		[ "$f" -ef "$1" ] && break
+		warn "$f shadows the new $1. Remove or rename it, or put ${1%/*} before $d in PATH"
+	done
+)
+
+# verify_resolved ĐÃ_CÀI: kiểm `bint` tìm qua PATH đúng là bản vừa cài.
+verify_resolved() {
+	found=$(command -v bint 2>/dev/null) || found=
+	if [ -z "$found" ]; then
+		warn "'bint' is not found in PATH yet"
+		return 0
+	fi
+	out=$("$found" --version </dev/null 2>&1) || out="--version failed: $out"
+	if [ "$found" -ef "$1" ]; then
+		say "'bint' resolves to $found: $out"
+	else
+		warn "'bint' resolves to $found ($out), not the installed $1"
+	fi
+}
+
 cleanup() {
 	if [ -n "${BINT_TMP:-}" ] && [ -d "$BINT_TMP" ]; then
 		rm -rf "$BINT_TMP"
@@ -169,6 +239,9 @@ main() {
 		warn "installed, but '$dir/bint --version' failed: $out"
 	fi
 
+	remove_source_builds "$dir/bint"
+	warn_shadows "$dir/bint"
+
 	case ":$PATH:" in
 	*":$dir:"*) ;;
 	*)
@@ -176,6 +249,8 @@ main() {
 		say "  export PATH=\"$dir:\$PATH\""
 		;;
 	esac
+
+	verify_resolved "$dir/bint"
 }
 
 main "$@"

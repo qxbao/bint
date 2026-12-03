@@ -293,7 +293,8 @@ cài về sau; release không cần dựng lại.
 | `BINT_INSTALL_DIR` | có | có | Thư mục đích. `$HOME/.local/bin` (Unix); `%LOCALAPPDATA%\Programs\bint` (Windows) |
 | `BINT_DOWNLOAD_BASE` | có | có | Gốc URL tải: `<gốc>/v<ver>/<tệp>`. Mặc định `https://github.com/qxbao/bint/releases/download`; đổi để dùng bản sao hoặc kiểm thử |
 | `BINT_NO_VERIFY` | có | có | `1` = bỏ qua kiểm SHA-256. Mặc định luôn kiểm; `install.sh` dừng nếu máy không có `sha256sum`, `shasum` hay `openssl` thay vì cài tệp chưa kiểm |
-| `BINT_NO_MODIFY_PATH` | — | có | `1` = không thêm thư mục cài vào PATH |
+| `BINT_NO_MODIFY_PATH` | — | có | `1` = không sửa PATH (không thêm, không đổi thứ tự); việc xoá bản dựng từ mã nguồn vẫn chạy |
+| `BINT_KEEP_SOURCE_BUILD` | có | có | `1` = không xoá bint dựng từ mã nguồn trong thư mục bin của Go (xem "Thay bản dựng từ mã nguồn" bên dưới) |
 | `BINT_OS`, `BINT_ARCH` | có | `BINT_ARCH` | Ép hệ điều hành (`linux`, `darwin`) và kiến trúc (`amd64`, `arm64`) thay cho tự dò; để kiểm thử |
 | `BINT_LATEST_URL` | có | có | URL trả JSON có `tag_name` của bản mới nhất; để kiểm thử hoặc bản sao |
 | `BINT_ENV_SUBKEY` | — | có | Khoá con của `HKCU` chứa PATH người dùng (mặc định `Environment`); chỉ để kiểm thử |
@@ -307,9 +308,23 @@ chạy nửa script.
 `install.ps1`: bật TLS 1.2 cho Windows PowerShell 5.1; kiến trúc từ `PROCESSOR_ARCHITECTURE` (`AMD64`, `ARM64`); dời
 `bint.exe` đang có sang `bint.exe.old` trước khi chép bản mới (Windows cho đổi tên exe đang chạy nhưng không cho ghi đè), rồi
 xoá `.old`; thêm thư mục cài vào PATH người dùng bằng cách sửa thẳng registry (giữ kiểu `REG_EXPAND_SZ` và các mục `%VAR%` sẵn
-có, khác `[Environment]::SetEnvironmentVariable` vốn bung và ghi lại thành `REG_SZ`) và vào PATH của phiên hiện tại. Không
-gọi `exit` (sẽ đóng shell của người dùng khi chạy qua `iex`), lỗi báo bằng `throw`; thông báo chỉ dùng ASCII vì console cũ làm
+có, khác `[Environment]::SetEnvironmentVariable` vốn bung và ghi lại thành `REG_SZ`) và vào PATH của phiên hiện tại (thứ tự
+xem dưới). Không gọi `exit` (sẽ đóng shell của người dùng khi chạy qua `iex`), lỗi báo bằng `throw`; thông báo chỉ dùng ASCII vì console cũ làm
 hỏng tiếng Việt có dấu.
+
+**Thay bản dựng từ mã nguồn.** `go install ./cmd/bint` đặt tệp vào thư mục bin của Go, thường đứng trước thư mục cài trong
+PATH. Sau khi cài, cả hai trình cài:
+
+- Tìm thư mục bin của Go: `GOBIN` và `GOPATH/bin` (mục đầu của `GOPATH`). Biến trống thì hỏi `go env` nếu máy có `go`;
+  vẫn không có `GOPATH` thì dùng `~/go/bin` (`%USERPROFILE%\go\bin`).
+- Xoá `bint` (`bint.exe`) ở các thư mục đó và in từng đường dẫn đã xoá; tệp vừa cài không bao giờ bị xoá, kể cả khi
+  thư mục cài chính là một trong các thư mục này. Trên Windows, tệp đang chạy không xoá được thì đổi tên thành
+  `bint.exe.old`. Đặt `BINT_KEEP_SOURCE_BUILD=1` để giữ lại.
+- Không xoá bản `bint` nằm nơi khác trên PATH; bản nào đứng trước bản vừa cài thì cảnh báo kèm đường dẫn và cách sửa.
+- Chỉ `install.ps1`: trong PATH người dùng và phiên hiện tại, thư mục cài được đưa lên trước mục đầu tiên là thư mục bin
+  của Go hoặc chứa một `bint` khác (mục `%VAR%` và kiểu registry giữ nguyên). PATH hệ thống đứng trước PATH người dùng và
+  trình cài không sửa nó, chỉ cảnh báo. `install.sh` không sửa PATH.
+- Cuối cùng kiểm `bint` tìm qua PATH đúng là bản vừa cài và in `--version`; sai hoặc không tìm thấy thì cảnh báo.
 
 Hai tệp luôn checkout với LF (`.gitattributes`). Kiểm thử cục bộ không cần release thật: dựng gói theo đúng bước `Build và
 đóng gói`, đặt dưới `<gốc>/v<ver>/`, phục vụ bằng một HTTP server tĩnh bất kỳ rồi chạy trình cài với `BINT_DOWNLOAD_BASE`,
