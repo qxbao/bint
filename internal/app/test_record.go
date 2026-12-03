@@ -70,9 +70,23 @@ func TestRecord(ctx context.Context, dir string, o TestRecordOptions) (dynrec.Re
 			fmt.Fprintf(o.Out, "[%d/%d] %s %s (%s)\n", done, total, rec.Unit, state, elapsed.Round(time.Millisecond))
 		}
 	}
-	head, _ := gitrepo.Run(ctx, ws.Repo.Toplevel, "rev-parse", "HEAD")
-	res, err = dynrec.Record(ctx, opt)
-	dynrec.Finish(stateDir, strings.TrimSpace(head), res, err)
+	toplevel := ws.Repo.Toplevel
+	head, _ := gitrepo.Run(ctx, toplevel, "rev-parse", "HEAD")
+	record := func(ctx context.Context) (dynrec.Result, error) { return dynrec.Record(ctx, opt) }
+	// Lượt nền (--if-stale) đuổi theo HEAD: commit đến lúc đang ghi thì lượt kích hoạt của nó bị bỏ (khoá bận) và vòng này chỉ ghi cho HEAD cũ,
+	// nên ghi thêm vòng cho HEAD mới khi cây sạch. Lượt tay (không --if-stale) chỉ ghi một lần.
+	rounds := 1
+	if o.IfStale {
+		rounds = dynrec.MaxFollowRounds
+	}
+	head = strings.TrimSpace(head)
+	res, last, err := dynrec.RecordFollowing(ctx, head, rounds, record,
+		func(ctx context.Context) string {
+			h, _ := gitrepo.Run(ctx, toplevel, "rev-parse", "HEAD")
+			return strings.TrimSpace(h)
+		},
+		func(ctx context.Context) bool { return dynrec.TreeClean(ctx, toplevel) })
+	dynrec.Finish(stateDir, last, res, err)
 	return res, err
 }
 

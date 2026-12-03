@@ -49,8 +49,10 @@ Go: hàm test có bản ghi còn đúng (cùng môi trường, đã qua, phụ t
 của các hàm đã xong vẫn được lưu, chạy lại lệnh chỉ chạy phần còn thiếu.
 
 --if-stale chỉ ghi hệ sinh thái có bản ghi thiếu hoặc cũ, không làm gì nếu mọi thứ còn dùng được. Đây là lệnh mà lượt làm mới nền chạy
-(workflow.verify.dynamic_record: auto): khi dynamic bật mà chưa có bản ghi, lần chọn test kế tiếp tách một tiến trình nền chạy lệnh này,
-sau mỗi lần HEAD đổi (cách nhau ít nhất 10 phút) hoặc vài giờ một lần, nhật ký ở <state>/bgraph/dynamic-refresh.log.`,
+(workflow.verify.dynamic_record: auto): khi dynamic bật (dynamic: on, hoặc bgraph.toml bật và chưa có bản ghi, hoặc hệ sinh thái đã có
+bản ghi), lần chọn test kế tiếp tách một tiến trình nền chạy lệnh này khi cây làm việc chính sạch: sau mỗi lần HEAD đổi (cách nhau ít nhất
+10 phút; ngay sau commit của Bint thì không chờ) hoặc vài giờ một lần, nhật ký ở <state>/bgraph/dynamic-refresh.log. Ghi xong mà HEAD đã
+đổi (commit đến lúc đang ghi) và cây sạch thì lượt nền ghi thêm một vòng cho HEAD mới, tối đa 5 vòng.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, err := cwd()

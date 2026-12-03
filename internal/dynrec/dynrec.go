@@ -3,7 +3,8 @@
 // bgraph.Select đọc, nên không cần `--out` hay `dynamic import`.
 //
 // Bản ghi khoá theo nội dung tệp (blob OID) nên còn dùng được qua các commit tới khi một phụ thuộc đổi; lượt nền chỉ chạy khi cây làm
-// việc sạch (bgraph từ chối ghi cây khác HEAD) và không chạy quá một lần mỗi cooldown.
+// việc sạch (bgraph từ chối ghi cây khác HEAD; MaybeRefresh kiểm trước khi tách nên cây bẩn không ghi marker) và không chạy quá một lần
+// mỗi cooldown, trừ lượt ngay sau commit (RefreshAfterCommit) và lượt con tự đuổi theo HEAD đã đổi (RecordFollowing).
 package dynrec
 
 import (
@@ -12,9 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,8 +33,12 @@ const (
 	CooldownOK    = 6 * time.Hour
 	CooldownDirty = 15 * time.Minute
 	CooldownFail  = time.Hour
-	// CooldownMoved: khoảng tối thiểu giữa hai lượt khi HEAD đã đổi sau lượt ok (chuỗi commit liền nhau gộp vào một lượt).
+	// CooldownMoved: khoảng tối thiểu giữa hai lượt do lần chọn test kích hoạt khi HEAD đã đổi sau lượt ok (chuỗi commit liền nhau gộp vào một
+	// lượt). Lượt ngay sau commit (RefreshAfterCommit) không chờ khoảng này: commit thứ hai trong khoảng đó nếu bị bỏ thì không có bộ hẹn giờ
+	// nào bù lại.
 	CooldownMoved = 10 * time.Minute
+	// MaxFollowRounds là số vòng ghi tối đa của một lượt nền khi HEAD đổi giữa chừng (RecordFollowing).
+	MaxFollowRounds = 5
 )
 
 // ErrDirty: cây làm việc khác HEAD, bgraph không ghi (dùng AllowDirty để ghi tay).
@@ -68,7 +73,7 @@ func (rn Runners) key() string {
 // Options của Record.
 type Options struct {
 	// Runners: tham số runner của dự án (workflow.DynamicRunners).
-	Runners Runners
+	Runners  Runners
 	Root     string // thư mục trong repo
 	StateDir string // <state>/bgraph; rỗng là lỗi (bgraph không có chỗ ghi)
 	// Eco: các hệ sinh thái cần ghi, rỗng: theo bgraph ([dynamic_layer] ecosystems của bgraph.toml, không có thì mọi hệ sinh thái có đơn vị test).
@@ -264,12 +269,12 @@ type marker struct {
 	RetryAfter time.Time `json:"retry_after"`
 	LastRun    time.Time `json:"last_run"`
 	Result     string    `json:"result"`
-	// Head: commit mà lượt ok/fresh đã xét. HEAD khác (commit mới, land, fix) thì không chờ hết CooldownOK (due).
+	// Head: commit mà lượt đã xét (với "started": commit lúc tách). HEAD khác (commit mới, land, fix) thì không chờ hết CooldownOK (due, dueAfterCommit).
 	Head string `json:"head,omitempty"`
 }
 
-// due báo đã tới lúc thử làm mới nền: hết RetryAfter, hoặc lượt trước xong (ok/fresh) ở commit khác HEAD hiện tại và đã qua CooldownMoved.
-// Lượt lỗi/cây bẩn giữ cooldown của nó.
+// due báo đã tới lúc thử làm mới nền do lần chọn test kích hoạt: hết RetryAfter, hoặc lượt trước xong (ok/fresh) ở commit khác HEAD hiện tại
+// và đã qua CooldownMoved. Lượt lỗi/cây bẩn giữ cooldown của nó.
 func due(m marker, head string, now time.Time) bool {
 	if !now.Before(m.RetryAfter) {
 		return true
@@ -278,6 +283,74 @@ func due(m marker, head string, now time.Time) bool {
 		return false
 	}
 	return head != "" && head != m.Head && !now.Before(m.LastRun.Add(CooldownMoved))
+}
+
+// dueAfterCommit là due cho lượt ngay sau commit: HEAD khác HEAD mà marker đã xét thì tới hạn ngay, không chờ CooldownMoved, cả khi lượt trước
+// bị bỏ vì cây bẩn (dirty) hay vừa tách (started: marker.Head là HEAD lúc tách nên cùng HEAD thì không tách đôi). Lượt lỗi giữ CooldownFail:
+// nếu không, một lỗi bền (test đỏ, thiếu toolchain) sẽ chạy lại ở mỗi commit.
+func dueAfterCommit(m marker, head string, now time.Time) bool {
+	if !now.Before(m.RetryAfter) {
+		return true
+	}
+	if strings.HasPrefix(m.Result, "error") {
+		return false
+	}
+	return head != "" && head != m.Head
+}
+
+// RecordedEcos trả các hệ sinh thái (theo thứ tự Ecos) đã có tệp bản ghi không rỗng <stateDir>/dynamic/<eco>.jsonl, đúng chỗ bgraph đọc. Chỉ
+// stat tệp, không mở chỉ mục bgraph. Dùng để biết lớp dynamic đã được ghi cho hệ nào: bgraph chỉ cảnh báo "no records" khi tệp rỗng, nên chỉ
+// cảnh báo đó thì đã ghi một lần rồi sẽ không bao giờ được làm mới ở auto.
+func RecordedEcos(stateDir string) []string {
+	if stateDir == "" {
+		return nil
+	}
+	var out []string
+	for _, e := range Ecos {
+		if fi, err := os.Stat(filepath.Join(stateDir, "dynamic", e+".jsonl")); err == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// RecordFollowing chạy record tối đa maxRounds vòng. Sau mỗi vòng xong không lỗi, đọc lại HEAD (cur): đổi so với vòng vừa ghi và cây sạch (clean)
+// thì ghi thêm một vòng cho HEAD mới, để commit đến lúc lượt đang chạy (khoá bận nên lượt kích hoạt bị bỏ) không bị sót. HEAD được đọc sau khi
+// record đã nhả khoá: lượt kích hoạt đến trước lúc nhả (bị bỏ) có commit nằm trước lần đọc, lượt đến sau thì giành được khoá. Trả kết quả gộp
+// các vòng và HEAD của vòng cuối; lỗi của một vòng dừng vòng lặp (HEAD trả về là của vòng lỗi).
+func RecordFollowing(ctx context.Context, head string, maxRounds int, record func(context.Context) (Result, error), cur func(context.Context) string,
+	clean func(context.Context) bool) (res Result, last string, err error) {
+	last = head
+	rounds := max(maxRounds, 1)
+	for i := 0; i < rounds; i++ {
+		r, rerr := record(ctx)
+		res = mergeResult(res, r)
+		if rerr != nil {
+			return res, last, rerr
+		}
+		if i == rounds-1 || ctx.Err() != nil {
+			break
+		}
+		next := cur(ctx)
+		if next == "" || next == last || !clean(ctx) {
+			break
+		}
+		last = next
+	}
+	return res, last, nil
+}
+
+// mergeResult gộp kết quả hai vòng ghi: Ran nếu có vòng ghi, tóm tắt cộng dồn, Stale của vòng sau.
+func mergeResult(a, b Result) Result {
+	if !a.Ran {
+		return b
+	}
+	if !b.Ran {
+		b.Summary, b.Ran = a.Summary, true
+		return b
+	}
+	b.Summary = mergeSummary(a.Summary, b.Summary)
+	return b
 }
 
 func readMarker(stateDir string) (m marker) {
@@ -294,8 +367,8 @@ func writeMarker(stateDir string, m marker) {
 	}
 }
 
-// Finish ghi kết cục của lượt nền vào marker để lần chọn sau biết khi nào thử lại (gọi ở cuối `bint test record`). head là commit HEAD lúc
-// lượt bắt đầu (bgraph chỉ ghi cây bằng HEAD); rỗng: không biết, lần đổi HEAD kế tiếp vẫn làm mới.
+// Finish ghi kết cục của lượt nền vào marker để lần chọn sau biết khi nào thử lại (gọi ở cuối `bint test record`). head là commit HEAD của
+// vòng ghi cuối (bgraph chỉ ghi cây bằng HEAD; RecordFollowing trả nó); rỗng: không biết, lần đổi HEAD kế tiếp vẫn làm mới.
 func Finish(stateDir, head string, res Result, err error) {
 	now := time.Now()
 	m := marker{LastRun: now, RetryAfter: now.Add(CooldownOK), Result: "ok", Head: head}

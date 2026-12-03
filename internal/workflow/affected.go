@@ -3,9 +3,11 @@ package workflow
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"bint/internal/affected"
+	"bint/internal/config"
 	"bint/internal/dynrec"
 	"bint/internal/gitrepo"
 	"bint/internal/task"
@@ -69,32 +71,95 @@ func BgraphDir(tasksDir string) string {
 	return bgraphDirFor(tasksDir)
 }
 
-// refreshDynamicRecords tách lượt làm mới bản ghi dynamic ngầm (dynrec.MaybeRefresh) khi lớp dynamic đang bật mà có thể thiếu bản ghi: dynamic=on
-// (mọi hệ sinh thái), hoặc bgraph báo `dynamic_skipped: <eco>: no records` (bgraph.toml bật, chưa có bản ghi của <eco>). HEAD của cây chính đổi
-// (commit, land) thì làm mới sớm thay vì chờ hết cooldown, để bản ghi theo kịp mã vừa sửa. Ghi ở cây chính của repo
-// chứ không ở cây của tác vụ: root có thể là worktree tạm. Không chạy khi dynamic=off hoặc dynamic_record=off.
+// refreshDynamicRecords tách lượt làm mới bản ghi dynamic ngầm (dynrec.MaybeRefresh) khi lớp dynamic đang bật mà bản ghi có thể thiếu hoặc cũ
+// (hệ sinh thái xét: refreshEcos). HEAD của cây chính đổi (commit, land) thì làm mới sớm thay vì chờ hết cooldown, để bản ghi theo kịp mã vừa
+// sửa. Ghi ở cây chính của repo chứ không ở cây của tác vụ: root có thể là worktree tạm. Không chạy khi dynamic=off hoặc dynamic_record=off,
+// và không tách khi cây chính bẩn (dynrec.MaybeRefresh).
 func refreshDynamicRecords(ctx context.Context, root, stateDir string, o SelectOpts, sel affected.Selection) {
 	if o.Dynamic == "off" || o.DynamicRecord == "off" {
 		return
 	}
-	var ecos []string
-	if o.Dynamic != "on" {
-		for _, w := range sel.Warnings {
-			if w.Reason != "dynamic_skipped" {
-				continue
-			}
-			if eco, why, ok := strings.Cut(w.Detail, ": "); ok && strings.HasPrefix(why, "no records") {
-				ecos = append(ecos, eco)
-			}
-		}
-		if len(ecos) == 0 {
-			return
-		}
+	ecos, ok := refreshEcos(o.Dynamic, noRecordEcos(sel), dynrec.RecordedEcos(stateDir))
+	if !ok {
+		return
 	}
 	if main := mainCheckout(ctx, root); main != "" {
 		head, _ := gitrepo.Run(ctx, main, "rev-parse", "HEAD")
-		dynrec.MaybeRefresh(main, stateDir, ecos, strings.TrimSpace(head))
+		dynrec.MaybeRefresh(ctx, main, stateDir, ecos, strings.TrimSpace(head))
 	}
+}
+
+// RefreshDynamicAfterCommit làm mới bản ghi dynamic ngầm ngay sau một commit của Bint ở root (cây tác vụ hay cây chính): cùng điều kiện và cùng
+// tiến trình nền `bint test record --if-stale` như sau mỗi lần chọn test, nhưng không chờ dynrec.CooldownMoved khi HEAD của cây chính khác HEAD
+// mà lượt trước đã xét (dynrec.RefreshAfterCommit). Bất đồng bộ, không chờ, không lỗi; trả true khi đã tách tiến trình. tasksDir là thư mục tác vụ
+// (<state>/runtime/tasks, như SelectOpts.TasksDir). Không làm gì khi dynamic=off, dynamic_record=off, tasksDir rỗng, cây chính bẩn, đang có lượt
+// chạy (lượt đó tự đuổi theo HEAD mới, dynrec.RecordFollowing) hay đặt BINT_DYNAMIC_RECORD_OFF.
+//
+// Hệ sinh thái xét: dynamic=on thì rỗng (tiến trình con tự xét mọi hệ); auto thì các hệ đã có bản ghi, và không có hệ nào thì không làm gì: bản
+// ghi đầu tiên do lần chọn test (bgraph báo "no records" khi bgraph.toml bật) tách, vì ở đây không đọc được bgraph.toml.
+func RefreshDynamicAfterCommit(ctx context.Context, cfg *config.Config, tasksDir, root string) bool {
+	p, ok := afterCommitPlan(ctx, cfg, tasksDir, root)
+	if !ok {
+		return false
+	}
+	return dynrec.RefreshAfterCommit(ctx, p.main, p.stateDir, p.ecos, p.head)
+}
+
+// afterCommitRefresh là những gì RefreshDynamicAfterCommit giao cho dynrec.RefreshAfterCommit.
+type afterCommitRefresh struct {
+	main, stateDir string
+	ecos           []string // rỗng: tiến trình con tự xét mọi hệ sinh thái (dynamic=on)
+	head           string
+}
+
+// afterCommitPlan quyết định có làm mới sau commit không và với tham số nào (tách khỏi việc tách tiến trình để kiểm thử được).
+func afterCommitPlan(ctx context.Context, cfg *config.Config, tasksDir, root string) (p afterCommitRefresh, ok bool) {
+	if cfg == nil || tasksDir == "" || root == "" {
+		return p, false
+	}
+	v := cfg.Workflow.Verify
+	if v.Dynamic == "off" || v.DynamicRecord == "off" {
+		return p, false
+	}
+	p.stateDir = bgraphDirFor(tasksDir)
+	if p.ecos, ok = refreshEcos(v.Dynamic, nil, dynrec.RecordedEcos(p.stateDir)); !ok {
+		return p, false
+	}
+	if p.main = mainCheckout(ctx, root); p.main == "" {
+		return p, false
+	}
+	head, _ := gitrepo.Run(ctx, p.main, "rev-parse", "HEAD")
+	p.head = strings.TrimSpace(head)
+	return p, true
+}
+
+// noRecordEcos là các hệ sinh thái mà bgraph báo `dynamic_skipped: <eco>: no records` (bgraph.toml bật, tệp bản ghi chưa có hoặc rỗng).
+func noRecordEcos(sel affected.Selection) []string {
+	var out []string
+	for _, w := range sel.Warnings {
+		if w.Reason != "dynamic_skipped" {
+			continue
+		}
+		if eco, why, ok := strings.Cut(w.Detail, ": "); ok && strings.HasPrefix(why, "no records") {
+			out = append(out, eco)
+		}
+	}
+	return out
+}
+
+// refreshEcos chọn hệ sinh thái cho lượt làm mới nền theo workflow.verify.dynamic (đã loại off). on: rỗng với ok=true, tiến trình con tự xét mọi
+// hệ sinh thái. auto: hợp của noRecords (bgraph báo chưa có bản ghi) và recorded (đã có tệp bản ghi không rỗng, nên không bao giờ có cảnh báo
+// "no records" nữa); không có hệ nào thì ok=false (lớp dynamic không được biết là bật). Giữ thứ tự, bỏ trùng.
+func refreshEcos(mode string, noRecords, recorded []string) (ecos []string, ok bool) {
+	if mode == "on" {
+		return nil, true
+	}
+	for _, e := range slices.Concat(noRecords, recorded) {
+		if !slices.Contains(ecos, e) {
+			ecos = append(ecos, e)
+		}
+	}
+	return ecos, len(ecos) > 0
 }
 
 // mainCheckout trả thư mục làm việc chính của repo chứa root (nơi .git là thư mục), rỗng nếu không xác định được.

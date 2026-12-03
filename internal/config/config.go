@@ -570,8 +570,9 @@ type WorkflowVerify struct {
 	// Lớp này chỉ thu hẹp khi đã có bản ghi (`bgraph record`).
 	Dynamic string `yaml:"dynamic,omitempty"`
 	// DynamicRecord: làm mới bản ghi của lớp dynamic ngầm (`bint test record --if-stale` tách khỏi lần chọn test): auto hoặc rỗng (mặc định) tự
-	// ghi khi lớp dynamic bật (dynamic: on, hoặc bgraph.toml bật mà chưa có bản ghi) và bản ghi thiếu/cũ, tối đa vài giờ một lần, chỉ khi cây
-	// làm việc chính sạch; off không bao giờ tự ghi (vẫn có `bint test record` tay).
+	// ghi khi lớp dynamic bật (dynamic: on, hoặc bgraph.toml bật mà chưa có bản ghi, hoặc đã có bản ghi của hệ sinh thái đó) và bản ghi thiếu/cũ:
+	// mỗi khi HEAD của cây chính đổi (kể cả ngay sau commit của Bint), không thì tối đa vài giờ một lần; chỉ khi cây làm việc chính sạch;
+	// off không bao giờ tự ghi (vẫn có `bint test record` tay).
 	DynamicRecord string `yaml:"dynamic_record,omitempty"`
 	// Scope, SuggestedAffectedCommand, Done: khoá của bộ chọn cũ, đã bỏ. Còn đọc được để cấu hình cũ nạp không lỗi; Bint không dùng
 	// (DeprecatedVerifyKeys liệt kê khoá còn đặt).
