@@ -2,6 +2,7 @@
 /bint.exe
 /dist/
 *.test
+/.claude/worktrees/
 
 # bint:begin
 .bint/local.yml
