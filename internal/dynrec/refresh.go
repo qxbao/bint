@@ -42,6 +42,12 @@ func disabled(root, stateDir string) bool {
 // refresh là lõi của MaybeRefresh/RefreshAfterCommit; spawn tách tiến trình (thay được trong kiểm thử). Thứ tự kiểm từ rẻ đến đắt: marker,
 // khoá, cây sạch (một lệnh git), rồi mới ghi marker và tách.
 func refresh(ctx context.Context, root, stateDir string, ecos []string, head string, afterCommit bool, spawn func(root, stateDir string, args []string) bool) bool {
+	// Nhiều task commit cùng lúc: đọc marker, kiểm, ghi marker và tách phải là một đoạn tuần tự, không thì cùng HEAD bị tách nhiều lần.
+	unlock, ok := lockSpawn(ctx, stateDir)
+	if !ok {
+		return false
+	}
+	defer unlock()
 	m := readMarker(stateDir)
 	now := time.Now()
 	if afterCommit {
@@ -52,7 +58,6 @@ func refresh(ctx context.Context, root, stateDir string, ecos []string, head str
 		return false
 	}
 	// Khoá đang bị giữ: đã có lượt nền (hoặc `bint test record` tay) chạy.
-	_ = os.MkdirAll(stateDir, 0o755)
 	f, err := os.OpenFile(lockPath(stateDir), os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return false
@@ -78,6 +83,30 @@ func refresh(ctx context.Context, root, stateDir string, ecos []string, head str
 	}
 	return true
 }
+
+// lockSpawn giành khoá của đoạn quyết định tách, chờ tối đa spawnWait (đoạn đó chỉ gồm vài thao tác tệp và một lệnh git status).
+func lockSpawn(ctx context.Context, stateDir string) (unlock func(), ok bool) {
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+		return nil, false
+	}
+	f, err := os.OpenFile(spawnLockPath(stateDir), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, false
+	}
+	for deadline := time.Now().Add(spawnWait); ; {
+		busy, err := tryLock(f)
+		if err == nil && !busy {
+			return func() { f.Close() }, true
+		}
+		if err != nil || ctx.Err() != nil || time.Now().After(deadline) {
+			f.Close()
+			return nil, false
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+const spawnWait = 10 * time.Second
 
 func spawnRecord(root, stateDir string, args []string) bool {
 	exe, err := os.Executable()

@@ -950,7 +950,10 @@ bint test record --if-stale            # chỉ ghi hệ sinh thái thiếu hoặ
 Khoá `workflow.verify.dynamic` (`auto` theo `[dynamic_layer]` của `bgraph.toml` | `on` | `off`) bật lớp này cho mọi lần chọn test của Bint; khoá
 `workflow.verify.dynamic_record` (`auto` | `off`) cho phép Bint **tự làm mới** bản ghi: khi dynamic bật và cây làm việc chính sạch, lần chọn test kế tiếp tách một tiến
 trình nền chạy `bint test record --if-stale` (sau mỗi lần HEAD đổi, ngay sau commit của Bint thì không chờ; nhật ký `<state>/bgraph/dynamic-refresh.log`,
-`BINT_DYNAMIC_RECORD_OFF=1` để tắt tạm). Bản ghi chỉ dùng được khi tham số/môi trường khớp lúc ghi: `workflow.verify.runner_args` và `runner_env`
+`BINT_DYNAMIC_RECORD_OFF=1` để tắt tạm). Mọi lượt ghi (cả ghi tay) chỉ lưu bản ghi khi lúc xong HEAD và cây làm việc vẫn như lúc bắt đầu: task khác
+land hay tệp bị sửa giữa chừng thì bản ghi của hệ sinh thái đang chạy bị bỏ (`--allow-dirty`: so danh sách thay đổi với lúc đầu), lượt nền làm lại khi cây
+sạch. Không bắt được: tệp bị sửa rồi trả lại như cũ trong lúc test chạy, và với `--allow-dirty` là sửa tiếp một tệp vốn đã bẩn. Repo nhận commit dày hơn
+thời gian một lượt ghi thì có thể không lượt nào được lưu. Bản ghi chỉ dùng được khi tham số/môi trường khớp lúc ghi: `workflow.verify.runner_args` và `runner_env`
 (theo runner, hoặc `<runner>@<thư mục project>` cho monorepo) được chuyển cho bgraph, đổi chúng thì bản ghi thành cũ. `bint doctor` báo trạng thái bản ghi và cảnh báo
 cờ `go test` không đọc được từ lệnh kiểm chứng. Chi tiết từng khoá: [configuration.md](configuration.md).
 

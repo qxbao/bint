@@ -22,6 +22,7 @@ import (
 
 	"github.com/qxbao/bgraph"
 
+	"bint/internal/fsafe"
 	"bint/internal/fslock"
 )
 
@@ -85,6 +86,8 @@ type Options struct {
 	// IfStale: chỉ ghi lại các hệ sinh thái có đơn vị test mà bản ghi thiếu hoặc cũ (Stale); không có gì cũ thì không ghi.
 	IfStale  bool
 	Progress func(done, total int, rec bgraph.DynamicRecord, elapsed time.Duration, tail string)
+	// record thay lời gọi bgraph trong kiểm thử (nil: ix.Record).
+	record recordFunc
 }
 
 // Result là kết quả của Record.
@@ -178,9 +181,13 @@ func Status(ctx context.Context, root, stateDir string, ecos []string, rn Runner
 // lockPath, markerPath và logPath nằm cạnh thư mục bgraph, ngoài cây DataWatch theo dõi.
 func lockPath(stateDir string) string   { return filepath.Join(stateDir, "dynamic-refresh.lock") }
 func markerPath(stateDir string) string { return filepath.Join(stateDir, "dynamic-refresh.json") }
-func logPath(stateDir string) string    { return filepath.Join(stateDir, "dynamic-refresh.log") }
+func spawnLockPath(stateDir string) string {
+	return filepath.Join(stateDir, "dynamic-spawn.lock")
+}
+func logPath(stateDir string) string { return filepath.Join(stateDir, "dynamic-refresh.log") }
 
 // Record ghi bản ghi của lớp dynamic vào <StateDir>/dynamic/<eco>.jsonl. Giữ khoá độc quyền suốt lượt; có lượt khác đang chạy thì ErrBusy.
+// HEAD hoặc cây làm việc đổi trong lúc ghi thì ErrMoved, bản ghi của hệ sinh thái đang chạy không được lưu (hệ đã lưu trước đó vẫn giữ).
 func Record(ctx context.Context, o Options) (res Result, err error) {
 	if o.StateDir == "" {
 		return res, errors.New("không xác định được thư mục state của bgraph (dự án chưa `bint init`?)")
@@ -214,16 +221,18 @@ func Record(ctx context.Context, o Options) (res Result, err error) {
 		}
 		ecos = res.Stale
 	}
+	// Chụp trước lượt ghi đầu: mọi hệ sinh thái của lượt phải chạy trên cùng một bản checkout.
+	before, err := readCheckout(ctx, o.Root)
+	if err != nil {
+		return res, err
+	}
 	run := func(eco string) error {
 		// Resume: hàm test có bản ghi còn đúng không chạy lại, nên lượt bị ngắt (bgraph vẫn lưu phần đã xong) chạy tiếp chỗ còn thiếu và lượt
 		// làm mới sau một thay đổi nhỏ chỉ chạy các hàm bị ảnh hưởng. Bản ghi còn đúng thì chạy lại cũng ra bản ghi như cũ.
-		sum, err := ix.Record(ctx, bgraph.RecordOptions{Eco: eco, Units: o.Units, Jobs: o.Jobs, Timeout: o.Timeout, AllowDirty: o.AllowDirty,
+		sum, err := recordGuarded(ctx, ix, o, before, bgraph.RecordOptions{Eco: eco, Units: o.Units, Jobs: o.Jobs, Timeout: o.Timeout, AllowDirty: o.AllowDirty,
 			Resume: true, Progress: o.Progress})
 		res.Ran = true
 		res.Summary = mergeSummary(res.Summary, sum)
-		if err != nil && strings.Contains(err.Error(), "differs from HEAD") {
-			return ErrDirty
-		}
 		return err
 	}
 	if len(ecos) == 0 {
@@ -317,7 +326,8 @@ func RecordedEcos(stateDir string) []string {
 // RecordFollowing chạy record tối đa maxRounds vòng. Sau mỗi vòng xong không lỗi, đọc lại HEAD (cur): đổi so với vòng vừa ghi và cây sạch (clean)
 // thì ghi thêm một vòng cho HEAD mới, để commit đến lúc lượt đang chạy (khoá bận nên lượt kích hoạt bị bỏ) không bị sót. HEAD được đọc sau khi
 // record đã nhả khoá: lượt kích hoạt đến trước lúc nhả (bị bỏ) có commit nằm trước lần đọc, lượt đến sau thì giành được khoá. Trả kết quả gộp
-// các vòng và HEAD của vòng cuối; lỗi của một vòng dừng vòng lặp (HEAD trả về là của vòng lỗi).
+// các vòng và HEAD của vòng cuối; lỗi của một vòng dừng vòng lặp (HEAD trả về là của vòng lỗi). Riêng ErrMoved (vòng bị bỏ vì checkout đổi) thì
+// chạy lại khi cây sạch, kể cả khi HEAD đã quay về như cũ; hết vòng hoặc cây còn bẩn thì trả ErrMoved.
 func RecordFollowing(ctx context.Context, head string, maxRounds int, record func(context.Context) (Result, error), cur func(context.Context) string,
 	clean func(context.Context) bool) (res Result, last string, err error) {
 	last = head
@@ -325,19 +335,21 @@ func RecordFollowing(ctx context.Context, head string, maxRounds int, record fun
 	for i := 0; i < rounds; i++ {
 		r, rerr := record(ctx)
 		res = mergeResult(res, r)
-		if rerr != nil {
+		moved := errors.Is(rerr, ErrMoved)
+		if rerr != nil && !moved {
 			return res, last, rerr
 		}
+		err = rerr
 		if i == rounds-1 || ctx.Err() != nil {
 			break
 		}
 		next := cur(ctx)
-		if next == "" || next == last || !clean(ctx) {
+		if next == "" || (next == last && !moved) || !clean(ctx) {
 			break
 		}
 		last = next
 	}
-	return res, last, nil
+	return res, last, err
 }
 
 // mergeResult gộp kết quả hai vòng ghi: Ran nếu có vòng ghi, tóm tắt cộng dồn, Stale của vòng sau.
@@ -362,8 +374,8 @@ func readMarker(stateDir string) (m marker) {
 
 func writeMarker(stateDir string, m marker) {
 	if b, err := json.Marshal(m); err == nil {
-		_ = os.MkdirAll(stateDir, 0o755)
-		_ = os.WriteFile(markerPath(stateDir), b, 0o644)
+		// Nguyên tử: tiến trình khác đọc marker nửa chừng sẽ coi là chưa có marker và tách thêm lượt.
+		_ = fsafe.WriteAtomicNoSync(markerPath(stateDir), b, 0o644)
 	}
 }
 
@@ -375,6 +387,8 @@ func Finish(stateDir, head string, res Result, err error) {
 	switch {
 	case errors.Is(err, ErrBusy):
 		return // lượt khác đang chạy sẽ tự ghi marker
+	case errors.Is(err, ErrMoved):
+		m.RetryAfter, m.Result = now, "moved" // không phải lỗi: lần kích hoạt kế tiếp với cây sạch làm lại ngay
 	case errors.Is(err, ErrDirty):
 		m.RetryAfter, m.Result = now.Add(CooldownDirty), "dirty"
 	case err != nil:
@@ -406,7 +420,7 @@ func Relevant(mode string, sts []EcoStatus) []EcoStatus {
 	return out
 }
 
-// NextRefresh trả thời điểm sớm nhất lượt làm mới nền tự thử lại và kết cục lượt trước ("ok", "fresh", "dirty", "error: …"); zero khi chưa có lượt nào.
+// NextRefresh trả thời điểm sớm nhất lượt làm mới nền tự thử lại và kết cục lượt trước ("ok", "fresh", "dirty", "moved", "error: …"); zero khi chưa có lượt nào.
 func NextRefresh(stateDir string) (time.Time, string) {
 	m := readMarker(stateDir)
 	return m.RetryAfter, m.Result
