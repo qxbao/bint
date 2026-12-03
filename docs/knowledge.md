@@ -23,6 +23,9 @@ bint knowledge show <id>
 bint knowledge verify           # chỉ kiểm tra, không đổi trạng thái (--apply để cập nhật)
 bint knowledge approve <id>     # người dùng duyệt
 bint knowledge reject <id> --reason "Không còn áp dụng"
+bint knowledge add --from-review <task-id>.<n>   # chuyển phát hiện của b-review thành mục warning/lesson (agent ghi thì vẫn candidate)
+bint knowledge rm <id>          # xoá tệp mục candidate (mục đã duyệt dùng deprecate)
+bint knowledge cite <id>...     # báo đã áp dụng mục khi không có MCP (cần BINT_RUN_ID của lượt bint run)
 bint knowledge transitions      # bảng chuyển trạng thái
 bint inspect [--json]           # chỉ static discovery
 bint bootstrap skill            # in nội dung skill cho harness chưa có adapter
@@ -49,7 +52,7 @@ test:internal/x/y_test.go#TestZ`), tác giả, người duyệt, thời điểm;
 Agent không bao giờ chuyển được trạng thái hiệu lực: `approve`, `review`, `reject`,
 `deprecate`, `verify --apply` và `add --origin human` bị từ chối khi phát hiện biến môi trường
 của phiên agent (`CLAUDECODE`, `AI_AGENT`, `CODEX_SANDBOX`, `CODEX_SANDBOX_NETWORK_DISABLED`,
-`GEMINI_CLI`, `BINT_AGENT`). Đây là lớp phòng vệ bổ sung, không phải ranh giới bảo mật — agent
+`GEMINI_CLI`, `PI_SESSION_ID` (omp), `BINT_AGENT`). Đây là lớp phòng vệ bổ sung, không phải ranh giới bảo mật — agent
 có shell vẫn xoá được biến môi trường; kiểm soát chính là review thay đổi `.bint/knowledge/` qua Git.
 
 **Kiểm tra xác định được** (`bint knowledge verify`, chạy cả khi `add`; mục không qua thì không
@@ -63,7 +66,7 @@ tệp; ví dụ mã khớp mã thật (` ```go path=… ` đối chiếu đúng 
 mục `rule` và `warning` ở trạng thái `verified` — quy tắc toàn cục trước, rồi theo phạm vi đường
 dẫn; bỏ mục `stale` và mục bên thứ ba chưa duyệt; tối đa `knowledge.agents_md_max_items` (15). Luôn
 in bản thay đổi; không có terminal thì chỉ xem trước (`--yes` để ghi). `CLAUDE.md` nhập lại
-`@AGENTS.md`. Nội dung ngoài khối không bị chạm; khối bị sửa tay → xung đột.
+`@AGENTS.md`. Khối cũng có một dòng trỏ tới `bint test affected --run` (chạy các test mà thay đổi chưa commit có thể ảnh hưởng); ngoài tác vụ Bint, hook `PreToolUse` nhắc một lần mỗi phiên khi agent sắp chạy cả bộ test (chỉ nhắc, không chặn). Nội dung ngoài khối không bị chạm; khối bị sửa tay → xung đột.
 
 **Nhập bộ nhớ của harness** (`bint knowledge import`, mục B3 của `next-directions.md`). Claude Code, Codex và
 Cursor đã ghi sẵn ghi chú về dự án nhưng không kiểm chứng; lệnh này nhập chúng thành mục `candidate` (`origin:
@@ -83,6 +86,7 @@ bint knowledge import --from notes/lessons.md --type fact
 | `<tệp.md>` hoặc `file` + `--path` | một tệp Markdown cục bộ; không nhận URL |
 
 `--path` chỉ thẳng thư mục hoặc tệp nguồn (khi tên dự án của Claude không khớp quy tắc đặt tên).
+`--profile <tool>/<tên>` (hoặc chỉ `<tên>`) đọc bộ nhớ `claude-memory`/`codex-memory` trong HOME giả của profile `bint iso`; không có cờ thì dùng profile của phiên khi cùng tool với nguồn, ngược lại đọc gốc thật.
 
 **Tách ý và bằng chứng.** Mỗi tệp bộ nhớ Claude là một ý (tiêu đề lấy `description`, rồi `name`); nguồn khác
 tách theo gạch đầu dòng cấp đầu và đoạn văn dưới tiêu đề, khối mã rào không bị tách. Bằng chứng tìm bằng cách đối chiếu
@@ -137,7 +141,8 @@ bint context --paths internal/db/db.go           # quy tắc/cảnh báo có ph�
 bint init --hooks --mcp                          # cài hook và MCP cho harness đã bật
 bint mcp serve                                   # MCP stdio: context_for_task, context_for_paths,
                                                  #   knowledge_search, knowledge_get, cite_knowledge, report_observation
-                                                 #   (+ history_for_paths, run_get khi context.history.enabled)
+                                                 #   (+ history_for_paths, run_get khi context.history.enabled;
+                                                 #   + tool của service MCP ngoài theo mcp.grants, tên <tiền tố>_<tool>)
 bint knowledge search "migration"
 bint knowledge stats
 bint knowledge diff ORIG_HEAD..HEAD
@@ -173,7 +178,7 @@ xếp hạng chỉ dựa trên từ khoá, nhãn và ID.
 đường dẫn; quá `context.path_hook_timeout_ms` (1500 ms) thì bỏ qua, không chặn agent; tắt cả hai bằng
 `context.interfaces.path_hooks: false`. Trên Codex, ngữ cảnh theo đường dẫn được chèn trước `apply_patch`
 (Codex không có công cụ đọc tệp riêng; Antigravity chưa hỗ trợ trả ngữ cảnh qua `PreToolUse` — xem
-[bảng khả năng multi-harness](workflows.md#multi-harness-p5)). `PostToolUse` cho `mcp__bint__.*` ghi
+[bảng khả năng multi-harness](workflows.md#multi-harness-p5)). Trên omp, hook là shim TS (`.omp/hooks/pre/bint.ts`) cũng chèn ngữ cảnh theo đường dẫn. `PostToolUse` cho `mcp__bint__.*` ghi
 `context.retrieved`, `knowledge.cited`, `observation.reported` vào spool — hook biết `session_id`
 nên quy được về lượt chạy; MCP server thì không, nên thiếu hook thì truy xuất qua MCP không gắn được
 với lượt chạy nào (cài lại sau khi nâng cấp bằng `bint init --hooks`).
@@ -260,3 +265,4 @@ Giới hạn đã biết của P3:
 - Tín hiệu "người dùng sửa lại diff của agent trong phiên" chưa thu.
 - Hook `post-merge` tuỳ chọn (mục 8.8) chưa có; dùng `bint knowledge diff` sau `git pull`.
 - MCP server tự hiện thực phần tối thiểu của giao thức (`initialize`, `ping`, `tools/list`, `tools/call`).
+  Tool của service ngoài (khối `mcp`) được chuyển tiếp qua daemon gateway dùng chung và không thuộc phạm vi tri thức: xem [configuration.md](configuration.md#mcp-của-service-ngoài-mcp), [workflows.md](workflows.md#quản-lý-mcp-bint-mcp).

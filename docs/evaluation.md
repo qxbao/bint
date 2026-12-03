@@ -81,7 +81,9 @@ Mỗi gợi ý có `kind` (`signature` mặc định/`flag`/`config_key`/`data_k
 Mọi tệp ngữ cảnh agent (`AGENTS.md`, `CLAUDE.md`, `.claude/`, `.bint/`, `.cursor/`…) bị gỡ và
 commit. Agent làm xong → tệp kiểm thử của commit mới được áp vào → `test_command` quyết định
 đạt/không. Thư mục làm việc bị xoá sau mỗi lượt (`--keep-workdirs` để giữ); log ở
-`<state>/eval-work/logs/<batch>/`.
+`<state>/eval-work/logs/<batch>/`. Trên Windows, lệnh kiểm thử đơn giản (một lệnh, không có ký tự đặc biệt của
+shell, như `go test ./...`) được gọi thẳng tệp `.exe` tìm theo `PATH` thay vì qua `sh -c`, vì `sh` của Git for Windows có
+thể không khởi động được trong sandbox Codex; lệnh phức tạp vẫn chạy qua `sh`.
 
 **Nhánh.** `none`: chỉ harness. `minimal`: thêm `AGENTS.md` dựng từ tri thức
 (`eval.minimal_source: knowledge`, mặc định từ P2) hoặc từ tệp viết tay `eval.minimal_context`
@@ -141,7 +143,7 @@ giữa chừng, lỗi hạ tầng > 10%, tác vụ bị sửa sau khi chạy, t�
 trần/sàn tỷ lệ đạt. `estimate` tính cỡ mẫu theo cặp (alpha 0.05, power 0.8) với độ lệch chuẩn
 đo từ các đợt trước, hoặc 0.5 khi chưa có dữ liệu.
 
-**Harness.** `eval.harness` / `bint eval run --harness` nhận `claude | codex | antigravity`:
+**Harness.** `eval.harness` / `bint eval run --harness` nhận `claude | codex | antigravity | omp`:
 - **Claude Code:** chạy `claude -p --output-format json --no-session-persistence --strict-mcp-config
   --permission-mode acceptEdits --allowedTools … --setting-sources project,local` (cấu hình ở
   `eval.agent`), đọc chi phí, token, số lượt và mô hình từ JSON.
@@ -152,6 +154,9 @@ trần/sàn tỷ lệ đạt. `estimate` tính cỡ mẫu theo cặp (alpha 0.05
   `apply_patch` (cần duyệt trust).
 - **Antigravity CLI:** nhánh `bint` bị bỏ qua (`skipped` kèm lý do) vì chưa có MCP cấp dự án. Với
   Codex và Antigravity (không báo chi phí USD), ngân sách USD chỉ là chỉ dẫn.
+- **omp (oh-my-pi):** chạy `omp -p --mode json`, đề bài qua stdin; chi phí và token cộng từ `message_end` của từng
+  message nên ngân sách USD có hiệu lực (`limits.per_run.max_cost_usd` → `--max-cost`). Nhánh `bint` bị bỏ qua
+  (`skipped` kèm lý do) vì omp chỉ đọc MCP ở `.omp/mcp.json` của dự án, không nhận cấu hình MCP riêng cho một lượt.
 - **Tác nhân tuỳ chỉnh:** `--agent-command "<lệnh>"` truyền đề bài qua stdin và
   `$BINT_EVAL_PROMPT_FILE`; nếu stdout là JSON cùng định dạng thì số liệu được đọc.
 
@@ -159,7 +164,7 @@ Giới hạn đã biết của P1:
 
 - Agent chạy với quyền của người dùng; mạng **không** bị chặn ở tầng hệ điều hành
   (`security.allow_network_in_evals` chỉ là chỉ dẫn). Mỗi đợt ghi lưu ý này vào báo cáo.
-- Không có `--bare`, Claude Code vẫn có thể nạp `~/.claude/CLAUDE.md` của người dùng ở mọi
+- Khi không dùng `--bare`, Claude Code vẫn có thể nạp `~/.claude/CLAUDE.md` của người dùng ở mọi
   nhánh (như nhau giữa các nhánh, nhưng không phải "không ngữ cảnh" tuyệt đối).
   `--bare` cô lập nguồn ngữ cảnh cấp người dùng nhưng cần `ANTHROPIC_API_KEY`.
 - Agent mất lịch sử Git sau commit gốc (đúng ý) nhưng cũng không có remote/tag.

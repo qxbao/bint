@@ -1,25 +1,25 @@
-# CD của Bint — BẢN NHÁP, CHƯA KÍCH HOẠT.
+# CD của Bint: đẩy tag vX.Y.Z (hoặc vX.Y.Z-rc.N) lên GitHub thì workflow này test, build 6 nền tảng
+# rồi tạo GitHub Release (không phải draft) kèm SHA256SUMS. install.sh / install.ps1 ở gốc repo tải từ
+# release này. Tag có hậu tố "-" là bản thử (prerelease, không thành "latest").
 #
-# Workflow này KHÔNG tự chạy: chỉ có trigger workflow_dispatch (bấm tay), và mọi job
-# đều bị bỏ qua cho tới khi biến repository BINT_CD_ENABLED được đặt thành "true".
-# Kể cả khi đã bật, mặc định dry_run=true (chỉ build, không tạo release) và job
-# publish cần environment "release" (người duyệt) rồi chỉ tạo release ở trạng thái draft.
-#
-# Hướng dẫn kích hoạt: docs/ci-cd.md, mục "Kích hoạt CD".
-name: Release (draft, disabled)
+# Chạy lại bằng tay: Actions -> Release -> Run workflow (chọn nhánh main, nhập tag đã tồn tại).
+# Hướng dẫn cắt release và các lớp bảo vệ: docs/ci-cd.md, mục "CD (release.yml)".
+name: Release
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag đã tồn tại, dạng vX.Y.Z hoặc vX.Y.Z-rc.N (vd v0.1.0)"
+        description: "Tag đã tồn tại, dạng vX.Y.Z hoặc vX.Y.Z-rc.N (vd v1.0.0)"
         required: true
         type: string
       dry_run:
         description: "Chỉ build và kiểm tra, không tạo GitHub Release"
         required: true
         type: boolean
-        default: true
+        default: false
 
 # Mặc định không cấp quyền gì; từng job tự xin quyền tối thiểu.
 permissions: {}
@@ -32,9 +32,6 @@ concurrency:
 jobs:
   guard:
     name: Kiểm tra điều kiện
-    # Cổng khoá chính: biến repository chưa được đặt => toàn bộ workflow bị bỏ qua.
-    # Chỉ chạy khi dispatch từ main, để mã workflow được dùng là mã đã review.
-    if: ${{ vars.BINT_CD_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -50,8 +47,17 @@ jobs:
       - name: Kiểm tra tag
         id: check
         env:
-          TAG: ${{ inputs.tag }}
+          # push tag: tên tag là github.ref_name; dispatch: tag nhập tay, còn github.ref là nhánh được chọn.
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
         run: |
+          # Chạy tay chỉ từ main, để mã workflow được dùng là mã đã review. Push tag dùng mã workflow của
+          # chính tag đó; tag phải nằm trên lịch sử main (kiểm bên dưới) nên mã đó cũng đã qua main.
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            echo "::error::Chạy tay phải chọn nhánh main (đang chọn '$REF')"
+            exit 1
+          fi
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Tag '$TAG' không đúng dạng vX.Y.Z[-pre]"
             exit 1
@@ -128,7 +134,7 @@ jobs:
           echo "$out"
           [[ "$out" == *"$VERSION"* ]]
 
-      # Artifact của lần chạy workflow (không phải GitHub Release), tự xoá sau 7 ngày.
+      # Artifact của lần chạy (cầu nối sang job publish, không phải GitHub Release), tự xoá sau 7 ngày.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bint-${{ env.VERSION }}
@@ -137,13 +143,12 @@ jobs:
           retention-days: 7
 
   publish:
-    name: Tạo GitHub Release (draft)
+    name: Tạo GitHub Release
     needs: [guard, build]
-    if: ${{ !inputs.dry_run }}
+    # push tag luôn phát hành; chạy tay thì bỏ qua khi dry_run.
+    if: ${{ github.event_name == 'push' || !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # Environment có người duyệt bắt buộc: job dừng chờ phê duyệt trước khi chạy.
-    environment: release
     permissions:
       contents: write
     env:
@@ -154,14 +159,19 @@ jobs:
           name: bint-${{ env.VERSION }}
           path: dist
 
-      # Chỉ tạo release ở trạng thái draft; người bảo trì kiểm tra rồi bấm Publish trên GitHub.
-      - name: gh release create --draft
+      # Không ghi đè release đã có (kể cả khi chạy lại): tài sản đã công khai không được đổi lặng lẽ.
+      # Muốn phát hành lại thì xoá release (giữ tag) rồi chạy lại workflow: gh release delete <tag> --yes
+      - name: gh release create
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            echo "::error::Release '$VERSION' đã tồn tại. Xoá nó (gh release delete $VERSION --yes, giữ nguyên tag) rồi chạy lại workflow."
+            exit 1
+          fi
           prerelease=""
           [[ "$VERSION" == *-* ]] && prerelease="--prerelease"
           gh release create "$VERSION" dist/* \
-            --verify-tag --draft $prerelease \
+            --verify-tag $prerelease \
             --title "Bint $VERSION" --generate-notes

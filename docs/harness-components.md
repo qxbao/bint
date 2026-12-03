@@ -24,7 +24,7 @@ bint harness component add --template test-before-stop     # luôn vào ở cand
 bint harness component add --kind guardrail --file g.yml   # (script: thêm --script-file hoặc g.sh cùng tên)
 bint harness component list | show <id>
 bint harness component approve <id>        # chỉ người; ghi người duyệt. deprecate: tương tự
-bint harness render [--harness codex] [--paths a.go,b.go]   # agent sẽ nhận gì; guardrail bị hạ mức thế nào
+bint harness render [--harness codex|omp] [--mode on|all|off] [--paths a.go,b.go]   # agent sẽ nhận gì; guardrail bị hạ mức thế nào
 ```
 
 (`bint harness list|show <tên>` vẫn là bảng adapter.) Ví dụ guardrail:
@@ -46,14 +46,14 @@ message: "Chưa chạy test cho phần đã sửa; chạy test trước khi kế
 `.bint/harness`, theo dõi lệnh và tệp đã sửa của phiên trong tệp JSONL nối thêm ở `runtime/harness/`, và
 ghi `guardrail.triggered` vào spool. `remind` chèn ngữ cảnh (ở `stop`: chặn kết thúc **một lần** mỗi phiên);
 `deny` ở `stop` chặn tối đa 3 lần rồi cho qua (`bypass`) — Bint không nhốt agent. Harness không hỗ trợ một mức
-thì hành động bị hạ theo thứ tự deny → ask → remind → bỏ (xem bảng năng lực tại [workflows.md](workflows.md#multi-harness-p5)). **Hook `Stop` mới:** repo
+thì hành động bị hạ theo thứ tự deny → ask → remind → bỏ (xem bảng năng lực tại [workflows.md](workflows.md#multi-harness-p5); omp: `remind`/`ask`/`deny` trước lệnh/sửa và `session_stop` chặn kết thúc, nhưng `omp -p` không có UI nên `ask` thành chặn kèm lý do). **Hook `Stop` mới:** repo
 đã cài hook bản cũ cần chạy lại `bint init` (`bint doctor` báo thiếu hook cho tới lúc đó).
 
 **Guardrail dựng sẵn `bint-readonly` (driver session, G3b).** Ngoài luật `.bint/harness`, hook của Claude Code có sẵn một
 guardrail không cần khai báo: `PreToolUse` của subagent `bint-planner` / `bint-reviewer` (nhận biết bằng `agent_type`) trả `deny`
 cho Edit/Write/MultiEdit/NotebookEdit và cho lệnh Bash không khớp `workflow.agent.readonly_tools`, kèm lý do và sự kiện
 `guardrail.triggered` (`guardrail: bint-readonly`). Khác biệt giữa harness nằm ở `hookcore.Dialect.SubagentReadonly` (Claude: có;
-Codex, Antigravity: không). Hook cài thêm `SubagentStop` (ghi `subagent.stopped` với `agent_id` và `agent_transcript_path`, và tệp
+Codex, Antigravity, omp: không). Hook cài thêm `SubagentStop` (ghi `subagent.stopped` với `agent_id` và `agent_transcript_path`, và tệp
 `runtime/subagents/<agent_id>.json`) để tính chi phí subagent; repo cài hook bản cũ chạy lại `bint init`. Chi tiết khớp lệnh và giới
 hạn: [workflows.md](workflows.md#driver-session).
 
@@ -61,7 +61,7 @@ hạn: [workflows.md](workflows.md#driver-session).
 subagent `bint-implementer` thuộc bước của tác vụ `worktree` trả `deny` cho Edit/Write/MultiEdit/NotebookEdit có đường dẫn ngoài
 worktree và cho lệnh Bash không bắt đầu bằng `cd <worktree> &&`, kèm lý do và `guardrail.triggered` (`guardrail: bint-worktree`,
 `outcome: fired|unmapped`). Hook ánh xạ `agent_id` ⇒ worktree bằng dòng đầu transcript của subagent (`hookcore.Dialect.SubagentPrompt`;
-Claude: có; Codex, Antigravity: không, guardrail không áp) và tệp `runtime/session-steps/<run_id>.json` do `bint run next` ghi; hook
+Claude: có; Codex, Antigravity, omp: không, guardrail không áp) và tệp `runtime/session-steps/<run_id>.json` do `bint run next` ghi; hook
 chỉ đọc tệp. Không ánh xạ được thì fail-closed có giới hạn (chỉ khi còn bước worktree đang chạy). Chi tiết:
 [isolation-subagent-plan.md](isolation-subagent-plan.md) mục 12.14.
 
@@ -69,6 +69,10 @@ chỉ đọc tệp. Không ánh xạ được thì fail-closed có giới hạn 
 quét transcript của subagent: lời gọi vi phạm đã thực sự chạy mà hook không chặn thì tác vụ `blocked` và spool có
 `guardrail.triggered` với `outcome: missed_by_hook`, `on: post_step` (do workflow ghi, không phải hook). Chi tiết và giới hạn:
 [workflows.md](workflows.md#driver-session).
+
+**Lời nhắc dựng sẵn `wide-test-nudge` (ngoài tác vụ).** Guardrail dựng sẵn thứ ba, chỉ nhắc: `PreToolUse` của harness chèn được ngữ cảnh nhắc **một lần mỗi phiên**
+khi agent ngoài tác vụ Bint sắp chạy cả bộ test (`go test ./...`, `npm test`, `pytest`… theo `agent.IsFullSuiteCommand` của bgraph), trỏ tới `bint test affected --run`;
+không chặn, ghi `guardrail.triggered` (`guardrail: wide-test-nudge`). Không nhắc trong tác vụ (`BINT_TASK_ID`, subagent `bint-*`). Xem [workflows.md](workflows.md).
 
 **Đo trong eval:** nhánh `bint` dùng tập thành phần đang hiệu lực; guidance dựng sẵn `bint-mcp-tools`
 thay đoạn ghi chú MCP cũ **đúng từng byte** (repo không có `.bint/harness` thì nhánh `bint` y hệt trước).
@@ -79,7 +83,7 @@ guardrail hiệu lực, đủ điều kiện, kích hoạt, làm theo, bị ch�
 **Tiến hoá:** cơ hội `harness` (nhóm lượt thất bại validation theo dấu hiệu hành vi: `no_test`/`edit_outside` →
 guardrail, `repeat_cmd`/`timeout` → chỉ dẫn, `ignored_ctx` → chiến lược; và `harness:mcp_unused`) sinh đề xuất
 `target_type: harness` (create/update/deprecate) do agent theo `roles.evolver` viết — **không công cụ, thư mục
-rỗng, chỉ claude**; rủi ro do Bint tính (guidance/`remind` thấp; `ask`/strategy trung bình; `deny`/script cao).
+rỗng, chỉ claude hoặc codex**; rủi ro do Bint tính (guidance/`remind` thấp; `ask`/strategy trung bình; `deny`/script cao).
 Mỗi cơ hội cho tối đa **hai đề xuất anh em, chung và riêng**: bản chung đo trên mẫu toàn validation, bản riêng chỉ
 trên tác vụ khớp vùng; `bint evolve cycle` giữ một nửa theo `non_inferiority_margin` và **không bao giờ gộp** hai
 bản. `bint evolve evaluate` buộc `--delivery bint` cho đề xuất quy trình. Tự áp dụng chỉ với `create` rủi ro thấp,

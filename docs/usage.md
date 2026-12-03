@@ -1,17 +1,73 @@
 # Sử dụng CLI và TUI
 
-Hướng dẫn chi tiết cài đặt, khởi tạo, các lệnh chính và giao diện terminal của Bint. Giới thiệu
+Hướng dẫn chi tiết cài đặt, khởi tạo, các lệnh chính, profile harness (`bint iso`) và giao diện terminal của Bint. Giới thiệu
 ngắn và ảnh chụp xem tại [README.md](../README.md); mục lục toàn bộ tài liệu xem tại [README.md](README.md).
 
 ## Cài đặt
 
+Có hai cách: tải bản dựng sẵn (không cần Go) hoặc build từ mã nguồn. Cả hai cần git >= 2.31 (`bint doctor`
+báo lỗi nếu thấp hơn) và CLI của harness muốn dùng (Claude Code, Codex, Antigravity, omp).
+
+### Bản dựng sẵn
+
+Linux/macOS:
+
 ```sh
+curl -fsSL https://raw.githubusercontent.com/qxbao/bint/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/qxbao/bint/main/install.ps1 | iex
+```
+
+Script tải bản phát hành cho hệ điều hành và kiến trúc của máy (linux, darwin, windows × amd64, arm64), kiểm tổng
+SHA-256 theo `SHA256SUMS` rồi đặt tệp thực thi vào thư mục cài. Hai biến môi trường:
+
+| Biến | Mặc định | Việc |
+|---|---|---|
+| `BINT_VERSION` | bản phát hành mới nhất | cài đúng một phiên bản, ví dụ `v1.0.0` |
+| `BINT_INSTALL_DIR` | `~/.local/bin` (Unix), `%LOCALAPPDATA%\Programs\bint` (Windows) | thư mục đặt tệp thực thi |
+
+Biến phải đặt cho tiến trình chạy script, không phải cho `curl`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/qxbao/bint/main/install.sh | BINT_VERSION=v1.0.0 BINT_INSTALL_DIR=/usr/local/bin sh
+```
+
+```powershell
+$env:BINT_VERSION = 'v1.0.0'; irm https://raw.githubusercontent.com/qxbao/bint/main/install.ps1 | iex
+```
+
+Script Windows thêm thư mục cài vào `PATH` của người dùng (mở lại terminal để có hiệu lực). Trên Unix, đảm bảo
+`~/.local/bin` (hoặc `BINT_INSTALL_DIR`) nằm trong `PATH`. Kiểm tra bằng `bint --version`, rồi `bint doctor` trong một repository.
+
+**Tải tay.** Vào [trang phát hành](https://github.com/qxbao/bint/releases), tải
+`bint_<phiên bản>_<hệ điều hành>_<kiến trúc>.tar.gz` (`.zip` trên Windows) cùng `SHA256SUMS`, kiểm tổng
+(`sha256sum -c --ignore-missing SHA256SUMS`; Windows: `Get-FileHash -Algorithm SHA256` rồi đối chiếu với dòng của tệp trong
+`SHA256SUMS`), giải nén và đặt tệp thực thi vào một thư mục nằm trong `PATH`.
+
+### Build từ mã nguồn
+
+```sh
+git clone https://github.com/qxbao/bint.git && cd bint
 go install ./cmd/bint            # hoặc: go build ./cmd/bint (bint trên Unix, bint.exe trên Windows)
 ```
 
 Go thuần (>= 1.25.1 theo `go.mod`), không cần CGO (SQLite qua `modernc.org/sqlite`, có FTS5),
-biên dịch chéo được cho Linux/macOS/Windows. Cần git >= 2.31 và CLI của harness muốn dùng.
-Khi dùng `go install`, đảm bảo `$(go env GOBIN)` hoặc `$(go env GOPATH)/bin` nằm trong `PATH`.
+biên dịch chéo được cho Linux/macOS/Windows. Khi dùng `go install`, đảm bảo `$(go env GOBIN)` hoặc
+`$(go env GOPATH)/bin` nằm trong `PATH`.
+
+### Nâng cấp
+
+- **Bản dựng sẵn:** chạy lại script cài (đặt `BINT_VERSION` để ghim phiên bản). `bint update` không dành cho cách này vì nó build
+  từ thư mục mã nguồn.
+- **Build từ mã nguồn:** `bint update` chạy `go install ./cmd/bint` trong thư mục mã nguồn (`--source`, biến `BINT_SOURCE_DIR`, hoặc
+  thư mục lúc build nếu không dùng `-trimpath`); `--pull` chạy `git pull --ff-only` trước. Mặc định chỉ build mã đang có, kể cả
+  thay đổi chưa commit.
+- Sau khi nâng cấp, chạy `bint init --update` (hoặc `bint sync`) trong từng repository để thêm khoá cấu hình mới và xuất bản skill
+  gốc mới. Binary cũ hơn bản đã ghi trong `core.lock` thì `bint sync` từ chối ghi skill (`--allow-downgrade` để ép).
 
 ## Khởi tạo và lệnh cơ bản
 
@@ -19,8 +75,10 @@ Khi dùng `go install`, đảm bảo `$(go env GOBIN)` hoặc `$(go env GOPATH)/
 bint init --hooks        # khởi tạo; cài hook ghi nhận + skill gốc cho các harness được bật
 bint init --update       # repository init bằng bản cũ: thêm khoá cấu hình mới (giữ giá trị, có sao lưu)
 bint init --git local    # dùng Bint riêng trên máy: tệp của Bint không vào Git (track = commit cho nhóm)
-bint doctor              # kiểm tra môi trường
-bint update [--pull]     # build lại + cài từ thư mục mã nguồn (go install ./cmd/bint); rồi bint init --update
+bint init --harness claude,codex --mcp   # chọn harness bật khi tạo cấu hình mới; đăng ký MCP server của Bint (bỏ: --no-mcp)
+bint doctor [--json]     # kiểm tra môi trường, cấu hình, hook, MCP, bản ghi dynamic của bgraph
+bint sync                # ghép skill gốc + lớp phủ + skill/flow tuỳ biến rồi xuất bản cho harness (sau khi sửa lớp phủ hoặc nâng cấp)
+bint update [--pull]     # (build từ mã nguồn) chỉ build lại + cài (go install ./cmd/bint); sau đó bạn chạy bint init --update hoặc bint sync trong từng repository
 bint runs list           # lượt chạy đã ghi nhận (tự nạp spool trước)
 bint runs show <id>      # chi tiết, chấp nhận tiền tố ID
 bint status
@@ -49,19 +107,27 @@ Upstream đổi một tệp skip-worktree thì `git pull` báo lỗi: chạy `bi
   cũ được sao lưu). `AGENTS.md`/`CLAUDE.md` chỉ được tạo khi có `--agents-md`.
 - Hook được thêm vào cấu hình của từng harness mà giữ nguyên các khoá và hook khác
   (Claude Code: `.claude/settings[.local].json`; Codex: `.codex/hooks.json`; Antigravity:
-  `.agents/hooks.json`). `--hooks-scope local|project|user` (mặc định `local`: tệp trong
+  `.agents/hooks.json`; omp: `.omp/hooks/pre/bint.ts`). `--hooks-scope local|project|user` (mặc định `local`: tệp trong
   repository và được thêm vào `.gitignore`; `user`: thư mục cấu hình người dùng).
   `--no-hooks` gỡ hook của Bint.
+- `--mcp` đăng ký MCP server của Bint (Context Engine) cho harness hỗ trợ: `.mcp.json` (Claude Code),
+  `.codex/config.toml` (Codex), `.omp/mcp.json` (omp); `--mcp-user` ghi vào cấu hình MCP cấp người dùng của Antigravity
+  (`~/.gemini/config/mcp_config.json`, có sao lưu); `--no-mcp` gỡ.
+- `--harness` chọn harness bật khi tạo cấu hình mới (`claude`, `codex`, `antigravity`, `omp`; không đặt thì theo harness
+  phát hiện trên máy); đổi sau ở `harnesses.enabled`. Bảng khả năng từng harness: `bint harness list`.
 
 ### Mã thoát
 
 | Mã | Ý nghĩa |
 |---|---|
 | 0 | thành công |
-| 1 | lỗi, hoặc `init`/`doctor` có mục cần xử lý |
+| 1 | lỗi, hoặc `init`/`doctor` có mục cần xử lý; `bint run` khi tác vụ blocked / failed / interrupted |
 | 2 | sai cú pháp |
-| 3 | lệnh dự kiến, chưa triển khai |
+| 3 | lệnh dự kiến, chưa triển khai (hiện chỉ `bint docs`) |
 | 4 | không phải repository Git, hoặc chưa `bint init` |
+| 69 | dịch vụ phụ thuộc chưa sẵn sàng (Codex LB của `bint iso`) |
+
+`bint test affected --run` thoát theo mã của lệnh test đã chạy.
 
 ## Luồng làm việc chính
 
@@ -70,17 +136,57 @@ bint bootstrap                        # static discovery + xuất bản skill b-
 bint knowledge review                 # người dùng duyệt mục candidate → verified
 bint bootstrap publish                # dựng khối quy tắc đã duyệt vào AGENTS.md
 bint context "Mô tả tác vụ"            # truy xuất gói ngữ cảnh (FTS5 + phạm vi + bài học)
-bint run b-do "Mô tả thay đổi"         # điều phối Classify → b-req → b-feat → b-review
+bint run b-do "Mô tả thay đổi"         # Classify → b-req (nếu cần) → b-feat → b-review → Finalize
+bint run b-do --fast "Sửa nhỏ"         # đường nhanh: không b-req, một phiên b-feat, kiểm chứng, một lượt review
+bint run b-do --no-commit "…"          # để thay đổi chưa commit khi tác vụ done (mặc định Bint tự commit)
 bint run status <task-id>             # tiến độ tác vụ và các lượt chạy con
 bint run resume <task-id> --answer "…" # trả lời câu hỏi của b-feat (hoặc nói rõ thêm khi b-feat không đổi tệp), chạy lại trên chính tác vụ
 bint run resume <task-id> --accept     # hết vòng sửa review: chấp nhận như hiện tại (hoặc --fix-round: sửa thêm một vòng; bint task cancel: huỷ)
+bint test affected --run              # chỉ chạy các test bị ảnh hưởng bởi thay đổi chưa commit
 bint eval run --arms none --budget 20 # đánh giá trên môi trường Git cô lập
 bint evolve cycle --budget 20         # vòng đề xuất → đối chiếu validation/test → áp dụng
 ```
 
-Trong phiên tương tác của harness có hỗ trợ skill, gọi `/b-bootstrap`, `/b-knowledge`,
-`/b-req`, `/b-feat`, `/b-review`, `/b-do`. Mọi mục tri thức do agent tạo đều ở trạng thái
-`candidate` chờ người duyệt; với Codex cần duyệt hook trong `/hooks` (kiểm tra bằng `bint doctor`).
+Trong phiên tương tác của harness có hỗ trợ skill, gọi `/b-bootstrap`, `/b-knowledge`, `/b-knowledge-audit`, `/b-req`, `/b-feat`,
+`/b-review`, `/b-do`, `/b-do-fast`, `/b-debug`, `/b-ui` (giao diện web), `/b-config` (sửa cấu hình Bint thay người dùng),
+`/b-ypass` và `/b-ypass-max` (orchestrator tự gỡ các chốt chờ người; `-max` không hỏi người dùng), `/b-add-skill`, `/b-add-flow`,
+cùng các skill kỷ luật (`/grill-with-docs`, `/improve-arch`, `/retro`, `/handoff`, `/create-verification-skill`,
+`/maintain-verification-skill`, `tdd`, `diagnosing-bugs`…). Danh sách và trạng thái xuất bản: `bint skill list`. Mọi mục tri thức
+do agent tạo đều ở trạng thái `candidate` chờ người duyệt; với Codex cần duyệt hook trong `/hooks` (kiểm tra bằng `bint doctor`).
+
+**Luồng `b-do`.** Mặc định là luồng B′ (`--variant classic` hoặc `workflow.variant` cho luồng cũ): lõi chạy được trước, `b-goal`
+viết kiểm tra mục tiêu hộp đen từ requirement (Bint đóng băng tệp test và chạy làm cổng riêng), `b-feat` triển khai, `b-review`
+kiểm lại. Việc cần người (lệnh kiểm chứng, đường dẫn bảo vệ, kế hoạch lớn, câu hỏi của `b-feat`, hết vòng sửa review) dừng tác vụ ở
+`blocked`, hoặc hỏi tại chỗ khi có terminal; tiếp tục bằng `bint run resume <id>` (kèm `--answer`, `--accept`, `--fix-round`).
+`--worktree` / `--shared` chọn cô lập lúc lập phiếu (`workflow.isolation`, mặc định `auto`). Bước dừng vì lỗi ngoại cảnh (5xx, quá
+tải, hạn mức, mất kết nối) tự được nối tiếp theo `workflow.external_retry`. `bint run b-debug "<mô tả lỗi>"` (hoặc `/b-debug`) tái
+hiện lỗi bằng test hỏng rồi mới sửa. Chi tiết từng bước, cổng và khoá cấu hình: [workflows.md](workflows.md).
+
+**Tự commit khi tác vụ done.** Mặc định (`workflow.commit: auto`) Bint commit riêng các tệp của tác vụ ngay khi tác vụ `done`, với
+dòng `Bint-Task: <id>` trong thông điệp; `--no-commit` (chọn lúc lập phiếu, không đi cùng `--task`) hoặc `workflow.commit: off` để
+thay đổi nằm chưa commit. Bint bỏ qua việc commit (tác vụ vẫn `done`, kèm ghi chú) khi tệp của tác vụ lẫn thay đổi chưa commit của
+người dùng, hook pre-commit lỗi, hoặc repository đang merge/rebase.
+
+**Chọn test theo thay đổi.** Mọi lần chạy test của tác vụ (kiểm chứng, cổng mục tiêu) và `bint test affected` dùng bgraph (nhúng
+trong Bint) để chọn các test bị ảnh hưởng bởi thay đổi so với `--base` (mặc định `HEAD`). Phạm vi từ hẹp đến rộng: `none`, `graph`,
+`package`, `module`, `full`; không thu hẹp im lặng (không chắc thì nới rộng và ghi lý do).
+
+```sh
+bint test affected --base origin/main          # in phạm vi, tệp đổi, lý do nới và lệnh test
+bint test affected --base origin/main --run    # chạy luôn, thoát theo mã của lệnh test (dùng được trong CI)
+bint test record [--status]                    # ghi / xem bản ghi lớp dynamic của bgraph (test đã đọc tệp nào) để thu hẹp thêm
+```
+
+Khi `workflow.verify.dynamic` bật (hoặc `[dynamic_layer]` trong `bgraph.toml`), Bint tự làm mới bản ghi dynamic ở nền lúc cây làm
+việc chính sạch (`workflow.verify.dynamic_record`); `bint doctor` báo bản ghi thiếu hoặc cũ. Chi tiết:
+[workflows.md](workflows.md#chọn-test-bị-ảnh-hưởng-bgraph-và-bint-test-affected) và [ci-cd.md](ci-cd.md#chỉ-chạy-test-bị-ảnh-hưởng-bint-test-affected).
+
+**Skill và flow tuỳ biến.** Skill riêng của dự án nằm ở `.bint/skills/<tên>/` (`bint skill new` / `lint` / `test`, hoặc `/b-add-skill`);
+flow riêng ở `.bint/flows/<tên>.yml` (dãy bước plan → implement → review; `bint flow list` / `show` / `lint`, hoặc `/b-add-flow`).
+`bint sync` xuất bản skill cho các harness và biến mỗi flow thành skill điều phối `/<tên>`, chạy qua `bint run <tên>`.
+
+**Phát hiện review.** `bint findings list` liệt kê phát hiện review qua mọi tác vụ; `bint findings set` đặt kết cục (`fixed` kèm
+`--commit`, `rejected` / `deferred` kèm `--reason`); `bint task new --from-findings <id>…` lập phiếu sửa từ phát hiện.
 
 ## Profile harness (`bint iso`)
 

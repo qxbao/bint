@@ -1,5 +1,9 @@
 # Khảo sát tương thích macOS — 2026-11-14
 
+> **Biên bản lịch sử.** Tài liệu này ghi một đợt khảo sát trên macOS arm64 ngày 2026-11-14 và các bản sửa của đợt đó; số liệu, tên tệp log và
+> bảng kiểm chứng phản ánh mã lúc ấy, không được cập nhật theo từng commit. Các bản sửa và hồi quy nêu dưới đây đã nằm trên `main`. Hiện trạng CI: xem phần
+> "Các vùng đã rà và giới hạn" (chưa có job chạy test trên macOS; build chéo `darwin/amd64` và `darwin/arm64` có ở CI và bản phát hành).
+
 Tác vụ: `01M7CR900TFQK93Q58TT92A4TT`. Đã xác nhận lỗi production ở xử lý
 đường dẫn qua symlink và lỗi fixture mang giả định Linux/GNU. Các lỗi đã sửa
 có kiểm thử hồi quy. Core đã chạy toàn suite thành công sau sửa vòng 1
@@ -34,7 +38,7 @@ bởi `httptest`; kết quả từng lượt được phân biệt bên dưới.
 | Fixture H8 và CLI worktree | `TestH8WriteGapIsViolation` không thực sự chèn ghi; hai worktree E2E so Origin sai | Canonical hóa định danh trong hook chèn ghi; fixture CLI dùng root vật lý do Git trả về. Giữ assertion về vi phạm và cô lập worktree. |
 | Fixture custom flow | `TestFlowRunTDDEndToEnd` đọc thiếu prompt red | BSD `wc -l` thêm khoảng trắng, tạo tên `red.   2.txt`. Lọc whitespace ở số dòng trước khi ghép tên; giữ kiểm tra thân skill. |
 
-Helper dùng chung `internal/pathutil/path.go:14` chỉ chuẩn hóa để so đường dẫn,
+Helper dùng chung `internal/pathutil/path.go` chỉ chuẩn hóa để so đường dẫn,
 không phải cơ chế mở tệp an toàn chống TOCTOU. Các vùng đọc bảo mật eval vẫn giữ
 kiểm tra handle riêng. Không thêm dependency hoặc thay schema/config.
 
@@ -66,8 +70,10 @@ tổ tiên đã xóa, tên khác và lỗi vòng symlink.
 - State mặc định macOS có nhánh `Library/Application Support/bint/state`.
   Fixture đường dẫn có khoảng trắng và HOME symlink được dùng cho khảo sát.
 - Đã rà build tags/syscall và shell invocation; không thấy blocker build Darwin
-  khác. CI hiện chạy runtime trên Ubuntu, chưa có native macOS test job. Không
-  sửa `.github/workflows/**` đang được bảo vệ.
+  khác. Tại thời điểm khảo sát CI chỉ chạy runtime trên Ubuntu và không sửa
+  `.github/workflows/**` (đang được bảo vệ). Hiện CI chạy `go test` trên Ubuntu
+  (có `-race`) và Windows (`windows-2025`), build chéo `darwin/amd64`/`darwin/arm64`,
+  nhưng vẫn **chưa có job test native macOS**: kết quả runtime ở đây là của lần chạy tay.
 - Hạ chữ thường toàn Darwin trong các hàm Normalize hiện có vẫn là giới hạn trên
   volume phân biệt hoa thường; chưa kiểm volume đó, không thay định danh state
   dựa trên suy đoán. Không xác nhận mọi phiên bản macOS, macOS Intel runtime,

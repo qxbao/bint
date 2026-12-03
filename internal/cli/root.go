@@ -17,8 +17,11 @@ import (
 	"bint/internal/skills"
 )
 
-// Version được gán khi build: -ldflags "-X bint/internal/cli.Version=v0.1.0".
-var Version = "0.1.0-dev"
+// Version được gán khi build: -ldflags "-X bint/internal/cli.Version=v1.0.0" (release.yml). Bản build từ mã nguồn
+// (không ldflags) mang số của bản phát hành kế tiếp kèm "-dev": CompareVersions chỉ so phần số, nên "1.0.0-dev" cùng
+// số với release v1.0.0 và được so tiếp bằng vcs.time, còn "0.1.0-dev" sẽ luôn bị coi là cũ hơn mọi core.lock do
+// binary release ghi (cảnh báo "binary cũ hơn" giả, AutoResync/Sync chặn hạ cấp). Sau khi cắt release, tăng số này lên bản kế.
+var Version = "1.0.0-dev"
 
 // init cho app biết phiên bản binary (ldflags đã áp dụng trước init) để doctor phân biệt binary cũ với core.lock mới hơn.
 func init() { app.SetBinaryVersion(Version) }
@@ -155,7 +158,7 @@ func NewRoot(stdio IO) *cobra.Command {
 	return root
 }
 
-// versionString là phiên bản kèm dấu build: "0.1.0-dev (abc1234, 2026-11-15T10:00:00Z, sửa)"; không có VCS chỉ in phiên bản.
+// versionString là phiên bản kèm dấu build: "1.0.0-dev (abc1234, 2026-11-15T10:00:00Z, sửa)"; không có VCS chỉ in phiên bản.
 func versionString() string {
 	b := skills.CurrentBuild()
 	b.Version = Version

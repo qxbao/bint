@@ -14,7 +14,7 @@ thay đổi), `b-do` (điều phối) — gắn mọi đầu ra, kiểm chứng 
 agent riêng thực hiện, harness theo `roles.<role>`, mô hình theo `harnesses.<harness>.models.<role>`.
 Mặc định của Claude: `planner` (`b-req`), `reviewer` (`b-review`), `evolver` và `reflector`
 dùng `opus`; `implementer` (`b-feat`) dùng `sonnet`. Codex: `gpt-6-astra` / `gpt-6-luna`.
-Antigravity: `gemini-4-argon-high` / `gemini-3.8-flash-medium`. Thứ tự ưu tiên chọn mô hình:
+Antigravity: `gemini-4-argon-high` / `gemini-3.8-flash-medium`. omp: để trống, dùng `modelRoles.default` của omp. Thứ tự ưu tiên chọn mô hình:
 `--model` → `harnesses.<h>.models.<role>` → mô hình chung (`workflow.agent.model`,
 `harnesses.<h>.model`) → mặc định của harness. Kết quả từng bước ghi `harness/model` đã dùng.
 
@@ -415,10 +415,10 @@ khi sửa. Kiểm tra là **test tự động nằm trong bộ test của `verif
 xác nhận): `b-feat` viết trước khi sửa, chạy sau mỗi nhóm sửa, không kết thúc khi còn đỏ trừ khi ghi tiêu chí `unmet` kèm đầu ra.
 
 **Kiểm tra mục tiêu độc lập và đóng băng (`b-goal`).** Test do chính `b-feat` viết có cùng điểm mù với mã của nó (docs/evals/bench-bint-vs-plain-tong-hop.md
-mục 4), nên ở `b-do` gốc đầy đủ Bint chạy thêm bước `b-goal` (kind `goal`, role `planner`, chỉ có trong flow nhúng `b-do`) **giữa `b-req` và `b-feat`**,
+mục 4), nên ở `b-do` gốc đầy đủ Bint chạy thêm bước `b-goal` (kind `goal`, role `goal` và rơi về `planner` khi chưa đặt, chỉ có trong flow nhúng `b-do`) **giữa `b-req` và `b-feat`**,
 sau cổng cỡ kế hoạch, khi `requirement.md` có mục `## Kiểm tra mục tiêu` và phiếu có `verify.command`:
 - **Phiên riêng, chỉ thấy `requirement.md`**: luôn là phiên mới (không dùng cơ chế nối tiếp khác model của `b-req` → `b-feat`: phiên `b-req` đã thấy
-  plan/tasks nên nối tiếp sẽ làm lộ chúng); model theo `roles.planner`/`models.planner` (mặc định khác implementer). Đề bài chỉ gồm skill `b-goal`, phiếu và
+  plan/tasks nên nối tiếp sẽ làm lộ chúng); harness/model theo `roles.goal`/`harnesses.<h>.models.goal`, chưa đặt thì theo `planner` (mặc định khác implementer; `--role goal=<harness>` hoặc `--role b-goal=…` ghi đè một lượt). Đề bài chỉ gồm skill `b-goal`, phiếu và
   nguyên văn `requirement.md`, không có `plan.md`/`tasks.md` hay đường dẫn của chúng. Rào thực thi: với bước `b-goal` do `bint run` khởi chạy, Bint đặt
   biến `BINT_DENY_READ` (đường dẫn tuyệt đối `plan.md`, `tasks.md`, mỗi dòng một đường; không bước nào khác có biến này) và hook PreToolUse trả `deny` cho công cụ
   đọc trỏ tới các tệp đó và lệnh shell nhắc tới chúng; biến còn chặn cả thư mục tác vụ trừ `requirement.md`, và rào vẫn áp khi hook lỗi nạp cấu hình (fail closed hẹp: chỉ lời gọi chạm đường dẫn cấm bị deny, các lời gọi khác chạy bình thường) (lệnh cố tình né bằng ghép chuỗi/biến không bị bắt: chặn đọc nhầm, không chặn cố ý). Hook Claude đã cài
@@ -937,6 +937,31 @@ ra của lệnh test đi sang stderr. Chỉ mục của bgraph nằm trong thư 
 trong tác vụ (`BINT_TASK_ID`, subagent `bint-*`): ở đó luồng B′ chặn hẳn lệnh kiểm chứng đầy đủ (`bprime-wide-test`). Bint không
 dùng `bgraph agent install` vì khối đó gọi binary `bgraph`, còn Bint nhúng bgraph làm thư viện.
 
+**Lớp dynamic và `bint test record`.** Lớp tĩnh phải nới phạm vi khi không chứng minh được (import tính lúc chạy, cả module JVM…). Lớp dynamic
+của bgraph (v0.2.7) thu hẹp lại bằng **bản ghi theo từng test**: mỗi đơn vị test chạy trong tiến trình riêng để ghi những tệp nó đã đọc, lưu ở
+`<state>/bgraph/dynamic/<hệ sinh thái>.jsonl`; lần chọn test sau đọc bản ghi đó. Chưa có bản ghi dùng được thì lớp này không thu hẹp gì.
+
+```sh
+bint test record --status [--json]     # trạng thái bản ghi từng hệ sinh thái: mới | cũ | thiếu (không ghi gì)
+bint test record [--eco go,node] [--units <glob>] [--jobs N] [--timeout 10m] [--allow-dirty]   # ghi tay, tốn cỡ chạy cả bộ test một lần
+bint test record --if-stale            # chỉ ghi hệ sinh thái thiếu hoặc cũ (lệnh mà lượt làm mới nền chạy)
+```
+
+Khoá `workflow.verify.dynamic` (`auto` theo `[dynamic_layer]` của `bgraph.toml` | `on` | `off`) bật lớp này cho mọi lần chọn test của Bint; khoá
+`workflow.verify.dynamic_record` (`auto` | `off`) cho phép Bint **tự làm mới** bản ghi: khi dynamic bật và cây làm việc chính sạch, lần chọn test kế tiếp tách một tiến
+trình nền chạy `bint test record --if-stale` (sau mỗi lần HEAD đổi, ngay sau commit của Bint thì không chờ; nhật ký `<state>/bgraph/dynamic-refresh.log`,
+`BINT_DYNAMIC_RECORD_OFF=1` để tắt tạm). Bản ghi chỉ dùng được khi tham số/môi trường khớp lúc ghi: `workflow.verify.runner_args` và `runner_env`
+(theo runner, hoặc `<runner>@<thư mục project>` cho monorepo) được chuyển cho bgraph, đổi chúng thì bản ghi thành cũ. `bint doctor` báo trạng thái bản ghi và cảnh báo
+cờ `go test` không đọc được từ lệnh kiểm chứng. Chi tiết từng khoá: [configuration.md](configuration.md).
+
+**Chụp giao diện sau `b-feat` (`workflow.ui_preview`).** Khi tác vụ sửa tệp giao diện (`.html`, `.css`, `.tsx`, `.vue`…), sau `b-feat` cuối **Bint** (không phải agent, nên chạy
+được cả khi agent ở sandbox không có trình duyệt) chụp toàn trang ở mỗi độ rộng (`widths`, mặc định 375 và 1280 px) bằng Chrome/Edge/Chromium của máy qua CDP: các
+`routes` của `url` (`command` chạy app trước, chỉ khi lệnh kiểm chứng đã được người xác nhận) hoặc, không có `url`, các tệp `.html` đầy đủ tác vụ đã sửa qua `file://`. Ảnh và
+`report.md` nằm ở `ui/round-N/` của thư mục tác vụ, đường dẫn vào đề bài `b-review` và vòng sửa. Trang tràn ngang được ghi vào `State.UIChecks` và coi như kiểm chứng không
+qua: mở vòng sửa, còn tràn ở finalize thì `blocked`. Không có trình duyệt, app không lên hay lỗi chụp thì bỏ bước kèm ghi chú, không chặn. Khoá và mặc định: [configuration.md](configuration.md).
+Skill `b-ui` (dựng, sửa, audit giao diện web) không phải bước của workflow: khi yêu cầu đổi giao diện, `b-do`/`b-do-fast` thêm tiêu chí chấp nhận "Giao diện qua sàn b-ui" và
+`b-review` chạy lại `scripts/floor.sh` của skill để đối chiếu bằng chứng ([b-ui-plan.md](b-ui-plan.md)).
+
 #### Khoá `expect: fail` (cổng đỏ)
 
 Bước implement khai báo `expect: fail` là bước viết **kiểm thử tái hiện lỗi**: sau nó Bint luôn chạy lệnh kiểm chứng của phiếu
@@ -1113,27 +1138,27 @@ khai báo bảng khả năng đã đối chiếu với một phiên bản cụ t
 ```sh
 bint harness list                 # harness trên máy, phiên bản, cấp hỗ trợ, bảng khả năng
 bint harness show codex           # chi tiết từng khả năng (--json)
-bint init --harness claude,codex,antigravity --hooks --mcp
+bint init --harness claude,codex,antigravity,omp --hooks --mcp
 bint run b-do --harness claude --role implementer=codex "…"   # b-feat bằng Codex, bước khác bằng Claude
 bint run b-review --harness antigravity --task <id>
 bint eval run --harness codex …   # đo trên harness khác (nhánh không hỗ trợ → skipped)
 ```
 
-| Khả năng | Claude Code (2.x) | Codex CLI (0.167) | Antigravity CLI (agy 1.5.3) |
-|---|---|---|---|
-| Skill | `.claude/skills` | `.agents/skills` | `.agents/skills` (dùng chung với Codex) |
-| Ẩn skill / chỉ gọi tường minh | ✓ (`disable-model-invocation`) | không ẩn khỏi người; `agents/openai.yaml` có `policy.allow_implicit_invocation: false` (Bint chưa sinh policy này) | ✗ |
-| MCP server của Bint | `.mcp.json` (+ quy tắc `mcp__bint__*` trong `permissions.allow` khi `init --mcp`/`--update`) | `.codex/config.toml` — cần dự án được Codex tin cậy; riêng `cite_knowledge` được đặt `approval_mode = "approve"` | chỉ cấp người dùng: `bint init --mcp-user` ghi mục `bint` vào `~/.gemini/config/mcp_config.json` (tuỳ chọn); mặc định dùng CLI `bint` |
-| Hook ghi nhận | SessionStart/End, PreToolUse, PostToolUse(+Failure), UserPromptSubmit, Stop | `.codex/hooks.json`: SessionStart/End, PreToolUse, PostToolUse — mỗi hook cần được duyệt trong Codex | `.agents/hooks.json`: SessionStart, PreToolUse, PostToolUse — không có kết thúc phiên |
-| Chèn ngữ cảnh theo đường dẫn | trước Read/Edit/Write (và `UserPromptSubmit`) | chỉ trước `apply_patch` | ✗ (`PreToolUse` chỉ trả quyết định) |
-| Guardrail quy trình (`.bint/harness`, xem [harness-components.md](harness-components.md)) | `remind`, `ask`, `deny` trước lệnh/sửa; `Stop` chặn kết thúc (remind một lần, deny tối đa 3 lần) | `deny` và `remind` trước lệnh/sửa; `ask` hạ xuống `remind`; không có `Stop` | `ask`/`deny` trước lệnh/sửa; `remind` bị bỏ (không chèn được ngữ cảnh); không có `Stop` |
-| Đường dẫn bảo vệ | hỏi (`ask`) | chặn (`deny`); khi chưa có diff: `task approve <id> --path <tệp>` rồi `run resume <id>` | hỏi (`ask`) |
-| Thực thi (`bint run`) | `claude -p --output-format json` | `codex exec --json` (stdin) | `agy --print=… --output-format json` |
-| Bước chỉ đọc (`b-req`, `b-review`) | allowlist + cấm công cụ sửa tệp, kèm hậu kiểm | sandbox `workspace-write`, kèm hậu kiểm | `--mode plan`, kèm hậu kiểm |
-| Chi phí / giới hạn lượt | ✓ / ✓ | token / ✗ | token / ✗ |
-| Sự kiện `skill.activated` | ✓ (công cụ Skill) | ✗ (không tổng hợp giả) | ✗ (không tổng hợp giả) |
+| Khả năng | Claude Code (2.x) | Codex CLI (0.167) | Antigravity CLI (agy 1.5.3) | omp (oh-my-pi 19.2.1) |
+|---|---|---|---|---|
+| Skill | `.claude/skills` | `.agents/skills` | `.agents/skills` (dùng chung với Codex) | `.claude/skills` (dùng chung với Claude Code) |
+| Ẩn skill / chỉ gọi tường minh | ✓ (`disable-model-invocation`) | không ẩn khỏi người; `agents/openai.yaml` có `policy.allow_implicit_invocation: false` (Bint chưa sinh policy này) | ✗ | ✓ (`disable-model-invocation`, gọi bằng `/skill:<tên>`) |
+| MCP server của Bint | `.mcp.json` (+ quy tắc `mcp__bint__*` trong `permissions.allow` khi `init --mcp`/`--update`) | `.codex/config.toml` — cần dự án được Codex tin cậy; riêng `cite_knowledge` được đặt `approval_mode = "approve"` | chỉ cấp người dùng: `bint init --mcp-user` ghi mục `bint` vào `~/.gemini/config/mcp_config.json` (tuỳ chọn); mặc định dùng CLI `bint` | `.omp/mcp.json` cấp dự án (omp không hỏi trust) |
+| Hook ghi nhận | SessionStart/End, PreToolUse, PostToolUse(+Failure), UserPromptSubmit, Stop | `.codex/hooks.json`: SessionStart/End, PreToolUse, PostToolUse — mỗi hook cần được duyệt trong Codex | `.agents/hooks.json`: SessionStart, PreToolUse, PostToolUse — không có kết thúc phiên | extension `.omp/hooks/pre/bint.ts` do Bint sinh gọi `bint hook omp`: session_start, before_agent_start, tool_call, tool_result, session_stop, session_shutdown |
+| Chèn ngữ cảnh theo đường dẫn | trước Read/Edit/Write (và `UserPromptSubmit`) | chỉ trước `apply_patch` | ✗ (`PreToolUse` chỉ trả quyết định) | trước read/edit/write (`tool_call` `additionalContext`) |
+| Guardrail quy trình (`.bint/harness`, xem [harness-components.md](harness-components.md)) | `remind`, `ask`, `deny` trước lệnh/sửa; `Stop` chặn kết thúc (remind một lần, deny tối đa 3 lần) | `deny` và `remind` trước lệnh/sửa; `ask` hạ xuống `remind`; không có `Stop` | `ask`/`deny` trước lệnh/sửa; `remind` bị bỏ (không chèn được ngữ cảnh); không có `Stop` | `remind`, `ask` (cần UI; `omp -p` không có UI nên chặn kèm lý do), `deny` trước lệnh/sửa; `session_stop` chặn kết thúc |
+| Đường dẫn bảo vệ | hỏi (`ask`) | chặn (`deny`); khi chưa có diff: `task approve <id> --path <tệp>` rồi `run resume <id>` | hỏi (`ask`) | hỏi bằng UI khi có; `omp -p`: chặn kèm lý do (duyệt `task approve` rồi `resume`) |
+| Thực thi (`bint run`) | `claude -p --output-format json` | `codex exec --json` (stdin) | `agy --print=… --output-format json` | `omp -p --mode json` (stdin) |
+| Bước chỉ đọc (`b-req`, `b-review`) | allowlist + cấm công cụ sửa tệp, kèm hậu kiểm | sandbox `workspace-write`, kèm hậu kiểm | `--mode plan`, kèm hậu kiểm | `tools.approval` deny `edit`/`write`/`ast_edit`/`notebook` (lớp `--config` tạm; `bash` vẫn chạy), kèm hậu kiểm |
+| Chi phí / giới hạn lượt | ✓ / ✓ | token; Bint tự quy USD cho bước workflow theo giá OpenRouter / ✗ | token / ✗ | ✓ (`--max-cost`, thoát 3) / ✗ |
+| Sự kiện `skill.activated` | ✓ (công cụ Skill) | ✗ (không tổng hợp giả) | ✗ (không tổng hợp giả) | ~ (đọc `skill://<tên>`; `/skill:<tên>` của người không đi qua công cụ) |
 
-Cấp hỗ trợ (mục 7): cả ba ở **cấp 3** (Skill + Hook + thực thi theo chương trình); cấp 4 (điều phối
+Cấp hỗ trợ (mục 7): cả bốn ở **cấp 3** (Skill + Hook + thực thi theo chương trình); cấp 4 (điều phối
 nhiều agent song song) chưa có.
 
 ### Tập MCP của mỗi bước
@@ -1199,6 +1224,9 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
   env như trên (ngoài `bint run` là `interactive`). Mục này áp cho **mọi workspace** của Antigravity: ở thư mục không phải
   repository đã khởi tạo Bint, `bint mcp serve` phục vụ server rỗng (không tool, `instructions` giải thích) thay vì thoát lỗi.
   Chưa kiểm agy khởi động MCP cấp người dùng với cwd là workspace ([acceptance.md](acceptance.md), mã `NT-AGY-REAL`).
+- **omp (oh-my-pi)**: chỉ đọc MCP cấp dự án ở `.omp/mcp.json` (`bint init --mcp`, cùng dạng `.mcp.json`, công cụ tên `mcp__bint_<tool>`),
+  không nhận cấu hình MCP riêng cho một lượt nên Bint không cấp MCP theo từng bước; nhánh `bint` của `bint eval run` vì thế bị `skipped`.
+  Không dùng `--tools` để giới hạn công cụ vì làm omp không khởi động MCP: bước chỉ đọc dùng `tools.approval` (xem bảng trên).
 - **Lượt đánh giá** (`bint eval run`) không đổi: nhánh `bint` có cấu hình MCP riêng (`--eval-config`) và Codex chạy
   trong profile đã cô lập; không chạm gateway.
 - Skill `b-req`, `b-feat`, `b-review` ưu tiên công cụ MCP `context_for_task`/`context_for_paths` khi có, và báo trích
@@ -1228,8 +1256,8 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
 
 **Chọn harness** cho từng bước theo thứ tự (mục 5): `--role <role|step>=<harness>` → `--harness` →
 `roles.planner|implementer|reviewer` → `harnesses.default` → `claude`. Harness phải nằm trong
-`harnesses.enabled` — yêu cầu dòng lệnh không vượt qua cấu hình dự án. Tham số gọi Codex/Antigravity
-ở `harnesses.codex|antigravity.{binary, model, extra_args}`; Bint không tự thêm cờ bỏ quyền
+`harnesses.enabled` — yêu cầu dòng lệnh không vượt qua cấu hình dự án. Tham số gọi Codex/Antigravity/omp
+ở `harnesses.codex|antigravity|omp.{binary, model, extra_args}`; Bint không tự thêm cờ bỏ quyền
 (`--dangerously-*`). Adapter không khả dụng (thiếu chương trình) → bước thất bại với lỗi nêu cách xử lý.
 
 **Cô lập bước có quyền ghi và hậu kiểm bước chỉ đọc:**
@@ -1364,7 +1392,7 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
   - *Giới hạn đã biết*: kiểm chứng của tác vụ `shared` giữ fingerprint toàn cây nên khi tác vụ `worktree` đưa về trước
     lúc nó finalize thì kết quả cũ mất hiệu lực (cần verify lại); tệp tác vụ khác đã đưa về cây này không bị quy cho
     tác vụ `shared` chừng nào chưa bị sửa tiếp (blob khác thì bị tính). `WritableDirs` của agent là cả thư mục trạng
-    thái nên về lý thuyết ghi được worktree của tác vụ khác (chưa thu hẹp). Tạo worktree chưa chạy thử trên Windows.
+    thái nên về lý thuyết ghi được worktree của tác vụ khác (chưa thu hẹp). Tạo worktree được kiểm thử trên CI Windows (job `test-windows`).
 - **Tự commit khi tác vụ done (`workflow.commit`, cờ `--no-commit`).** Chọn một lần lúc lập phiếu (`Classification.commit` =
   `auto` | `off`, kèm `commit_reason` = `user` | `config` | `default`); phiếu cũ không ghi = không commit. Ngay sau khi finalize
   đặt `done` (`finalize` trong `run.go`, dùng chung cho driver `process` và `session`) Bint commit riêng các tệp của tác vụ
@@ -1579,7 +1607,7 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
 **Chuẩn hoá sự kiện và duyệt trust trên Codex** (mục 13.2):
 - `bint hook codex` (`apply_patch` sửa nhiều tệp → mỗi tệp một `file.modified`) và
   `bint hook antigravity <sự kiện>` (payload camelCase `toolCall{name,args}`) chuẩn hoá về cùng mô hình
-  lượt chạy. Lượt Antigravity không có `session.ended` được đóng `interrupted` theo thời gian.
+  lượt chạy; `bint hook omp` nhận payload kiểu Claude Code từ shim TS `.omp/hooks/pre/bint.ts` (chỉ ghi/xoá tệp mang dấu `bint-omp-hook`), `PI_SESSION_ID` đánh dấu phiên agent của omp. Lượt Antigravity không có `session.ended` được đóng `interrupted` theo thời gian.
 - Hook Codex chỉ chạy sau khi người dùng duyệt trong `/hooks`; `bint doctor` gọi API `hooks/list` của
   Codex để kiểm tra mọi định nghĩa/băm hiện hành và cảnh báo nếu có hook mới, bị sửa hoặc bị tắt.
 - Trên Codex, `PostToolUse` xuất hiện cả khi lệnh shell thất bại: Bint tra `exit_code` trong transcript
@@ -1624,10 +1652,13 @@ Giới hạn đã biết của P4–P5:
   thì `blocked`.
 - Tác vụ chưa kết thúc (kể cả `failed`/`blocked` bị bỏ quên) vẫn được tính khi dò chồng lấn: huỷ
   (`task status <id> cancelled`) tác vụ bỏ dở để hết cảnh báo.
-- Khoá Windows (`LockFileEx` trên một byte ở offset lớn) mới kiểm biên dịch (`GOOS=windows go vet`, staticcheck),
-  chưa chạy thật; trong lúc nâng cấp, binary cũ (khoá byte 0) và mới không loại trừ lẫn nhau trên Windows.
+- Khoá Windows (`LockFileEx` qua `internal/fslock`) được kiểm thử trên CI Windows thật (job `test-windows` chạy `go test`, ngoài `go vet`/staticcheck
+  với `GOOS=windows`); trong lúc nâng cấp, binary cũ (khoá byte 0) và mới không loại trừ lẫn nhau trên Windows.
 - Ghi đè `--harness`/`--role`/`--model` hiệu lực được lưu theo role trong `state.json`; task cũ không có snapshot dùng cấu hình hiện tại.
 - Hook Codex ghi sự kiện deny có child run/tool ID và đường dẫn. Runner chuyển tác vụ sang `blocked`; duyệt đúng tệp bằng `task approve --path` rồi `resume` chạy lại `b-feat`.
+- omp: không cấu hình được MCP cho từng lượt (chỉ `.omp/mcp.json` cấp dự án) nên nhánh `bint` của `bint eval run` bị bỏ qua; không có cờ giới hạn số lượt
+  (`max_turns` chỉ là chỉ dẫn, `max_cost_usd` áp bằng `--max-cost`); bước chỉ đọc cho `bash` chạy nên dựa vào hậu kiểm cây làm việc; `omp -p` không có UI nên
+  guardrail `ask` thành chặn kèm lý do. Đã kiểm thật với omp 19.2.1 (commit `a8dc7e9`).
 - Antigravity: chưa có MCP cấp dự án (chỉ `init --mcp-user` cấp người dùng), chưa chèn ngữ cảnh qua hook, đề bài `bint run` truyền qua một
   đối số dòng lệnh (giới hạn 120 KiB), và một số payload công cụ thực tế cần kiểm chứng thêm khi chạy live.
 
@@ -1729,7 +1760,7 @@ xoá khi dừng), `gateway.log`, `tools-cache/` (M3).
   có đối số hay kết quả) vào spool của repo chứa worktree; repo chưa `bint init`, hoặc phiên thiếu cả `run_id` lẫn cặp
   harness + session thì không ghi (đếm trong `dropped_events`). Daemon không mở SQLite.
 
-Chưa kiểm với service thật trên máy và Job Object trên Windows thật (CI chỉ biên dịch và vet cho Windows).
+Chưa kiểm với service thật trên máy và Job Object trên Windows thật (CI Windows chạy `go test` nhưng không có service MCP thật).
 
 ### Luồng B′ giai đoạn 3: đảo kiểm chứng (kiểm hẹp theo mốc, kiểm nền)
 

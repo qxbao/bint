@@ -68,8 +68,8 @@ làm căn cứ kèm nhãn lúc đó, thay đổi (chỉ nội dung: loại, tiê
 vùng, lặp lệnh, hết lượt/thời gian, bỏ qua tri thức đã chèn), giới hạn ~1.500 token; log cũ không có vết
 được ghi là "không đo được", không đoán. Gom nhóm theo **vùng mã** (bài học riêng) và theo **dấu hiệu** (bài
 học chung); một nhóm sinh cơ hội `failure_lesson` khi có ≥ `evolution.trigger.min_similar_runs` tác vụ phân
-biệt (lượt của cùng một tác vụ chỉ tính một). Agent reflector (`roles.reflector`, chỉ `claude`, khoá hết công cụ
-bằng `--tools ""`, chạy trong thư mục rỗng) trả khuôn `{"lessons":[{scope, trigger, mistake, instead, evidence}]}`, tối đa một ứng viên
+biệt (lượt của cùng một tác vụ chỉ tính một). Agent reflector (`roles.reflector`, chỉ `claude` hoặc `codex`: Claude khoá hết công cụ
+bằng `--tools ""`, Codex chạy trong app-server cô lập không công cụ; thư mục làm việc rỗng) trả khuôn `{"lessons":[{scope, trigger, mistake, instead, evidence}]}`, tối đa một ứng viên
 chung (`global`) và một riêng (`domain:<glob>`). Mỗi ứng viên qua kiểm tra xác định trước khi thành đề xuất
 L1 `create lesson` (`candidate`, rủi ro thấp): rò rỉ (định danh dạng mã của phần thêm mới lời giải, rà bằng
 `eval.CheckLeak` và `SolutionIdentifiers`; không kiểm được thì loại), tổng quát (chung ≥ 2 vùng mã, riêng ≥ 2
@@ -78,7 +78,7 @@ lượt trong vùng), trùng (gộp vào mục đã có bằng `update`, không 
 trên chính nó; delivery `minimal` không chở bài học nên đề xuất không đo được. Bài học đi qua
 `bint evolve cycle` như đề xuất khác.
 
-Agent evolver (`roles.evolver`, chỉ Read/Grep/Glob, dữ liệu đóng khung là dữ liệu không đáng tin) trả
+Agent evolver (`roles.evolver`, chỉ `claude` hoặc `codex`; chỉ Read/Grep/Glob, dữ liệu đóng khung là dữ liệu không đáng tin) trả
 JSON; mỗi ứng viên phải qua kiểm tra xác định được như `bint knowledge add` (bằng chứng tồn tại, không
 trùng, độ dài, cờ bên thứ ba tự gắn) — không qua thì bị loại kèm lý do.
 
@@ -145,9 +145,11 @@ Giới hạn đã biết của P6:
 - Ở chế độ `economy`, tri thức hiện có tạo sau commit gốc của tác vụ bị loại, nên đánh giá loại bỏ cần
   tác vụ có commit gốc sau khi mục đã tồn tại; tác vụ không chịu ảnh hưởng được báo kèm lý do.
 - Đã chạy [đợt đo thực nghiệm trên Claude Code](evals/p6-p7-claude-2026-11-10/README.md) nhưng chưa có
-  đề xuất đạt trên tập `test` độc lập; năm phát hiện nghiệm thu `P6-01..P6-05` (khoá tiến hoá, hậu kiểm
-  `git status` của evolver, rollback giữa chừng, gộp `Inputs` và merge nội dung) vẫn còn mở; điều kiện đóng
-  và kế hoạch đo lại ở [docs/acceptance.md](acceptance.md) (mã `NT-P6-01..05`, `NT-EVO-TEST`).
+  đề xuất đạt trên tập `test` độc lập. Năm phát hiện nghiệm thu `P6-01..P6-05` (khoá tiến hoá, hậu kiểm
+  cây Git của evolver, rollback giữa chừng, gộp `Inputs` và merge nội dung) đã được sửa ở commit `f1467a0`
+  (vòng V0, 2026-11-13; khoá nay là `flock`/`LockFileEx` qua `internal/fslock`, rollback nguyên tử) và các
+  low còn lại `NT-P6-06` ở `61222e8`; việc chứng minh đề xuất đạt trên `test` độc lập vẫn là `NT-EVO-TEST`
+  ([docs/acceptance.md](acceptance.md)).
 
 ## Tiến hoá skill — L2 (P7)
 
@@ -224,10 +226,10 @@ Giới hạn đã biết của P7:
 
 - Skill mới/sửa có hiệu lực ngay khi người áp dụng (người áp dụng là người duyệt): hãy đọc `SKILL.md` ở
   `evolve show` — skill là chỉ dẫn hành vi do agent soạn từ dữ liệu không đáng tin.
-- Sự kiện `skill.activated` chỉ có ở Claude Code (hook `PostToolUse` của công cụ Skill). Codex và
-  Antigravity chọn skill ngầm, không có công cụ gọi skill đi qua hook: không đo được, và Bint không tổng
-  hợp giả (khả năng `skill_events` trong bảng khả năng ghi rõ). Cơ hội `skill_ignored` chỉ dựa vào lượt
-  của Claude Code.
+- Sự kiện `skill.activated` có ở Claude Code (hook `PostToolUse` của công cụ Skill) và omp (đọc `skill://<tên>`;
+  `/skill:<tên>` của người không đi qua công cụ). Codex và Antigravity chọn skill ngầm, không có công cụ gọi skill đi qua hook: không đo được, và Bint không tổng
+  hợp giả (khả năng `skill_events` trong bảng khả năng ghi rõ). Cơ hội `skill_ignored` hiện chỉ dựa vào lượt
+  của Claude Code (`skillEventHarnesses`).
 - Vòng đời đã kiểm thử đầu-cuối với agent giả (`TestEvaluateSkillProposal`) và chạy thực nghiệm tại
   [docs/evals/p6-p7-claude-2026-11-10/README.md](evals/p6-p7-claude-2026-11-10/README.md), nhưng chưa có
   skill được chứng minh có lợi trên tập `test` độc lập.
@@ -287,7 +289,7 @@ tệp xem [harness-components.md](harness-components.md).
 - **Cơ hội `harness`:** nhóm lượt thất bại validation theo dấu hiệu hành vi (`no_test`/`edit_outside` →
   guardrail, `repeat_cmd`/`timeout` → chỉ dẫn, `ignored_ctx` → chiến lược; thêm `harness:mcp_unused`).
 - **Đề xuất `target_type: harness`** (create/update/deprecate) do agent theo `roles.evolver` viết, không
-  công cụ, thư mục làm việc rỗng, chỉ claude. Rủi ro do Bint tính: guidance/`remind` thấp; `ask`/strategy
+  công cụ, thư mục làm việc rỗng, chỉ claude hoặc codex. Rủi ro do Bint tính: guidance/`remind` thấp; `ask`/strategy
   trung bình; `deny`/script cao.
 - **Chung và riêng:** mỗi cơ hội cho tối đa hai đề xuất anh em; `bint evolve cycle` giữ một nửa theo
   `non_inferiority_margin` và không gộp hai bản. `bint evolve evaluate` buộc `--delivery bint` cho đề xuất

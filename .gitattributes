@@ -5,3 +5,9 @@
 
 # Bint: bản chiếu bền của phiếu tác vụ luôn dùng LF để diff/merge ổn định giữa các máy.
 .bint/tasks/** text eol=lf
+
+# Trình cài tải qua raw.githubusercontent.com rồi chạy thẳng (`| sh`, `| iex`): luôn LF. CRLF làm sh hiểu sai
+# shebang và các dòng nối tiếp (install.sh); PowerShell 5.1 và 7 đều đọc được LF (install.ps1).
+install.sh text eol=lf
+install.ps1 text eol=lf
+*.sh text eol=lf

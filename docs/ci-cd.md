@@ -6,9 +6,10 @@ thi duy nhất `./cmd/bint`. CI/CD dùng GitHub Actions, gồm hai workflow tác
 | Workflow | Tệp | Trạng thái | Trigger |
 |---|---|---|---|
 | CI | `.github/workflows/ci.yml` | **Đang hoạt động** | PR vào `main`, push lên `main`, chạy tay |
-| Release (CD) | `.github/workflows/release.yml` | **Bản nháp, bị khoá** | chỉ chạy tay (`workflow_dispatch`), mọi job bị bỏ qua khi chưa bật |
+| Release (CD) | `.github/workflows/release.yml` | **Đang hoạt động** | push tag `v*`, chạy tay (`workflow_dispatch`) |
 
-Không workflow nào publish artifact ra ngoài, tạo tag hay deploy ở trạng thái mặc định khi chưa bật `BINT_CD_ENABLED=true`.
+Chỉ workflow Release tạo artifact công khai (GitHub Release); nó chạy khi người bảo trì push tag `vX.Y.Z`, không bao giờ tự
+tạo tag. CI không publish gì. Cách cắt release và hai trình cài một dòng: mục "CD (`release.yml`)" bên dưới.
 
 ## CI (`ci.yml`)
 
@@ -203,87 +204,142 @@ CI hay toolchain pin đổi…) chạy `eval.test_command` và ghi lý do.
 - Khuyến nghị: Settings → Branches → bảo vệ `main`, bật "Require status checks" với ba check
   trên (cần ít nhất một lần chạy để GitHub biết tên check).
 
-## CD (`release.yml`) — đã chuẩn bị, chưa kích hoạt
+## CD (`release.yml`)
+
+Đẩy tag `vX.Y.Z` lên GitHub là đủ để phát hành: workflow test, build 6 nền tảng rồi tạo GitHub Release công khai kèm
+`SHA256SUMS`. Hai trình cài ở gốc repo (`install.sh`, `install.ps1`) tải đúng release đó.
 
 ### Quy ước phiên bản và tag
 
-- Chưa có tag nào trong repository. Quy ước đề xuất theo comment trong
-  `internal/cli/root.go`: SemVer có tiền tố `v` — `vX.Y.Z`, bản thử `vX.Y.Z-rc.N`.
-- Phiên bản được gắn khi build qua `-ldflags "-X bint/internal/cli.Version=vX.Y.Z"`
-  (mặc định trong mã: `0.1.0-dev`).
+- SemVer có tiền tố `v`: `vX.Y.Z` cho bản chính thức, `vX.Y.Z-rc.N` (mọi hậu tố sau `-`) cho bản thử. Bản thử được
+  đánh dấu *prerelease* nên không thành "latest" và trình cài mặc định không chọn nó.
+- Phiên bản được gắn khi build qua `-ldflags "-X bint/internal/cli.Version=vX.Y.Z"`. Bản build từ mã nguồn (không
+  ldflags) mang số của bản kế tiếp kèm `-dev` (`internal/cli/root.go`, hiện `1.0.0-dev`). `doctor` và `bint sync` so
+  phiên bản chỉ theo phần số (`skills.CompareVersions`): cùng số thì so tiếp theo thời điểm commit, nên `1.0.0-dev` không
+  bị coi là cũ hơn release `v1.0.0`. **Sau khi cắt release `vX.Y.Z`, tăng `Version` trong `root.go` lên `X.Y.(Z+1)-dev`**
+  (nếu không, bản build mới hơn mang số bằng hoặc nhỏ hơn release sẽ so sai với `core.lock` do binary release ghi).
 - Tag do người bảo trì tạo và push bằng tay; workflow **không** tạo tag.
 
-### Luồng dự kiến
+### Cách cắt một release
+
+```sh
+git switch main && git pull --ff-only          # tag phải nằm trên lịch sử main và CI của commit đó đã xanh
+git tag -a v1.0.0 -m "Bint v1.0.0"
+git push origin v1.0.0
+```
+
+Rồi theo dõi: `gh run watch` (hoặc tab Actions → **Release**). Khi xong, release xuất hiện ở
+`https://github.com/qxbao/bint/releases/tag/v1.0.0`; thử cài bằng một trong hai trình cài bên dưới và chạy `bint --version`.
+Ghi chú release do GitHub tự sinh (`--generate-notes`), sửa lại trên trang release nếu cần.
+
+Bản thử trước khi phát hành chính thức: `git tag -a v1.0.0-rc.1 -m ... && git push origin v1.0.0-rc.1`, cài thử bằng
+`BINT_VERSION=1.0.0-rc.1`.
+
+### Luồng của workflow
 
 ```
-người bảo trì: git tag -a v0.1.0 -m "Bint v0.1.0" && git push origin v0.1.0
+push tag v*  (hoặc Actions → Release → Run workflow, nhánh main, tag=vX.Y.Z, dry_run)
         │
-        ▼  Actions → "Release (draft, disabled)" → Run workflow (tag=v0.1.0, dry_run)
-guard   — bỏ qua toàn bộ nếu vars.BINT_CD_ENABLED != 'true' hoặc không chạy từ nhánh main
+guard   — chạy tay thì phải chọn nhánh main
         — tag đúng dạng vX.Y.Z[-pre], đã tồn tại, nằm trên lịch sử main
 build   — checkout đúng tag, không dùng cache; go test -race
-        — build 6 nền tảng, đóng gói bint_<ver>_<os>_<arch>.tar.gz / .zip (kèm README.md)
+        — build 6 nền tảng, đóng gói bint_<ver>_<os>_<arch>.tar.gz (zip cho Windows), kèm README.md
         — SHA256SUMS; kiểm `bint --version` khớp tag
-        — upload artifact của lần chạy (giữ 7 ngày, không công khai ra Release)
-publish — chỉ khi dry_run = false
-        — environment "release" (chờ người duyệt)
-        — gh release create <tag> --verify-tag --draft [--prerelease] --generate-notes
-        → người bảo trì xem lại draft trên GitHub rồi bấm Publish
+        — upload artifact của lần chạy (giữ 7 ngày, chỉ để chuyển sang job publish)
+publish — bỏ qua nếu chạy tay với dry_run = true
+        — từ chối nếu release của tag đã tồn tại
+        — gh release create <tag> --verify-tag [--prerelease] --title "Bint <tag>" --generate-notes
 ```
 
-### Các lớp khoá hiện tại
+Tài sản của mỗi release (`<ver>` là số phiên bản không có `v`):
 
-1. **Không có trigger tự động**: chỉ `workflow_dispatch`; không có `push: tags`, `release`,
-   `schedule`.
-2. **Biến repository `BINT_CD_ENABLED` chưa đặt (hoặc khác `true`)** → job `guard` bị bỏ qua,
-   `build` và `publish` phụ thuộc vào nó nên cũng bị bỏ qua. Bấm "Run workflow" lúc này chỉ tạo
-   một lần chạy với mọi job ở trạng thái *skipped*.
-3. `dry_run` mặc định `true` → kể cả khi đã bật, mặc định chỉ build.
-4. Job `publish` dùng environment `release`; environment chưa tạo thì GitHub tự tạo khi chạy lần
-   đầu mà không có người duyệt, nên **phải tạo và cấu hình người duyệt trước khi bật** (bước 2
-   dưới đây).
-5. Release được tạo ở trạng thái **draft**, không công khai cho tới khi có người bấm Publish.
-6. Quyền: mặc định `permissions: {}`; chỉ `publish` có `contents: write`. Chỉ dùng
-   `GITHUB_TOKEN` tự cấp, không có secret.
+| Tệp | Nội dung |
+|---|---|
+| `bint_<ver>_{linux,darwin}_{amd64,arm64}.tar.gz` | thư mục `bint_<ver>_<os>_<arch>/` chứa `bint` và `README.md` |
+| `bint_<ver>_windows_{amd64,arm64}.zip` | thư mục `bint_<ver>_windows_<arch>/` chứa `bint.exe` và `README.md` |
+| `SHA256SUMS` | băm SHA-256 của các tệp trên (định dạng `sha256sum`) |
 
-### Kích hoạt CD
+### Chạy lại và sửa lỗi
 
-1. Thêm tệp `LICENSE` (repository chưa có giấy phép; không nên phát hành binary khi chưa rõ
-   giấy phép).
-2. Settings → Environments → **New environment** `release`: thêm *Required reviewers*, giới hạn
-   *Deployment branches and tags* cho nhánh `main` (lần chạy `workflow_dispatch` mang ref của
-   nhánh được chọn, không phải ref của tag) và tag `v*` (nếu sau này thêm trigger push tag).
-3. Settings → Actions → General → *Workflow permissions*: để mặc định *Read*; workflow tự xin
-   `contents: write` ở job `publish`.
-4. (Khuyến nghị) Settings → Rules → tag ruleset cho `v*`: chỉ người bảo trì được tạo/xoá tag.
-5. Settings → Secrets and variables → Actions → tab **Variables** → thêm
-   `BINT_CD_ENABLED = true`.
-6. Đổi `name:` trong `release.yml` thành `Release`, sửa comment đầu tệp.
-7. Thử: tạo tag `v0.1.0-rc.1`, chạy workflow với `dry_run = true`, tải artifact kiểm tra; sau đó
-   chạy lại với `dry_run = false`, duyệt environment, kiểm tra draft release rồi mới Publish.
-8. (Tuỳ chọn, sau khi đã ổn) thêm trigger tự động khi push tag:
+- Một bước lỗi trước `publish` (test đỏ, guard từ chối): sửa nguyên nhân rồi **Re-run failed jobs** trên lần chạy đó, hoặc
+  chạy tay Actions → Release → Run workflow (chọn nhánh `main`, nhập tag). Nếu phải sửa mã thì tag cũ đang trỏ sai commit:
+  xoá tag (`git push origin :refs/tags/vX.Y.Z`, `git tag -d vX.Y.Z`) rồi tạo lại trên commit đúng.
+- `dry_run = true` (chỉ chạy tay): test và build, không tạo release; artifact tải được từ trang lần chạy trong 7 ngày.
+- Release của tag đã tồn tại thì `publish` dừng với lỗi rõ ràng, không ghi đè: tài sản đã công khai không được đổi lặng lẽ
+  (người dùng có thể đã kiểm băm). Muốn phát hành lại cùng tag (vd `publish` hỏng giữa chừng): `gh release delete vX.Y.Z --yes`
+  (giữ nguyên tag) rồi chạy lại workflow. Đã có người cài bản đó thì nên đi tiếp bằng số phiên bản mới thay vì dùng lại tag.
 
-   ```yaml
-   on:
-     push:
-       tags: ["v*.*.*"]
-   ```
+### Trình cài
 
-   và thay `inputs.tag` bằng `github.ref_name`, `inputs.dry_run` bằng `false` cho trường hợp
-   `push`. Environment `release` vẫn giữ bước duyệt tay.
+Một dòng lệnh, tải bản dựng sẵn, kiểm SHA-256 theo `SHA256SUMS` của chính release đó rồi mới cài:
 
-Tắt lại CD: xoá biến `BINT_CD_ENABLED` (hoặc đặt khác `true`), hoặc Actions → workflow → **Disable
-workflow**.
+```sh
+# Linux, macOS
+curl -fsSL https://raw.githubusercontent.com/qxbao/bint/main/install.sh | sh
+```
 
-### Secrets và quyền cần khi triển khai thực tế
+```powershell
+# Windows (PowerShell 5.1 hoặc 7)
+irm https://raw.githubusercontent.com/qxbao/bint/main/install.ps1 | iex
+```
 
-| Mục | Hiện tại | Khi kích hoạt |
-|---|---|---|
-| `GITHUB_TOKEN` | không dùng quyền ghi | `contents: write` chỉ ở job `publish` (đã khai báo) |
-| Biến `BINT_CD_ENABLED` | chưa đặt | `true` |
-| Environment `release` | chưa tạo | có required reviewers, chỉ nhánh `main` và tag `v*` |
-| Secret khác | không có | không cần cho GitHub Release. Chỉ cần nếu mở rộng: ký/notarize macOS (chứng chỉ Apple), ký Windows, Homebrew tap (token có quyền ghi repo tap) |
+Đặt biến môi trường trước lệnh trên để đổi hành vi: `BINT_VERSION=1.0.0 curl … | sh`, hoặc trong PowerShell
+`$env:BINT_VERSION = '1.0.0'` rồi chạy `irm … | iex`. Trình cài lấy từ nhánh `main`, nên sửa trình cài là sửa ngay những người
+cài về sau; release không cần dựng lại.
+
+| Biến | `install.sh` | `install.ps1` | Mặc định / ý nghĩa |
+|---|---|---|---|
+| `BINT_VERSION` | có | có | Phiên bản cần cài, có hoặc không có `v` (`1.0.0`, `v1.0.0`, `1.1.0-rc.1`). Mặc định: release mới nhất, tra qua `https://api.github.com/repos/qxbao/bint/releases/latest` (không tính prerelease) |
+| `BINT_INSTALL_DIR` | có | có | Thư mục đích. `$HOME/.local/bin` (Unix); `%LOCALAPPDATA%\Programs\bint` (Windows) |
+| `BINT_DOWNLOAD_BASE` | có | có | Gốc URL tải: `<gốc>/v<ver>/<tệp>`. Mặc định `https://github.com/qxbao/bint/releases/download`; đổi để dùng bản sao hoặc kiểm thử |
+| `BINT_NO_VERIFY` | có | có | `1` = bỏ qua kiểm SHA-256. Mặc định luôn kiểm; `install.sh` dừng nếu máy không có `sha256sum`, `shasum` hay `openssl` thay vì cài tệp chưa kiểm |
+| `BINT_NO_MODIFY_PATH` | — | có | `1` = không thêm thư mục cài vào PATH |
+| `BINT_OS`, `BINT_ARCH` | có | `BINT_ARCH` | Ép hệ điều hành (`linux`, `darwin`) và kiến trúc (`amd64`, `arm64`) thay cho tự dò; để kiểm thử |
+| `BINT_LATEST_URL` | có | có | URL trả JSON có `tag_name` của bản mới nhất; để kiểm thử hoặc bản sao |
+| `BINT_ENV_SUBKEY` | — | có | Khoá con của `HKCU` chứa PATH người dùng (mặc định `Environment`); chỉ để kiểm thử |
+
+`install.sh`: dò OS (`linux`, `darwin`; MSYS/Cygwin/MinGW bị từ chối kèm chỉ dẫn dùng `install.ps1`) và kiến trúc
+(`x86_64`/`amd64` → `amd64`, `aarch64`/`arm64` → `arm64`); dùng `curl`, thiếu thì `wget`; giải nén trong thư mục tạm (dọn
+bằng `trap`), chép sang tên tạm rồi `mv` đè (thay nguyên tử, kể cả khi bint cũ đang chạy); in phiên bản và gợi ý `export PATH`
+nếu thư mục cài chưa nằm trong PATH. Toàn bộ mã nằm trong hàm `main` gọi ở dòng cuối, nên đường ống bị cắt giữa chừng không
+chạy nửa script.
+
+`install.ps1`: bật TLS 1.2 cho Windows PowerShell 5.1; kiến trúc từ `PROCESSOR_ARCHITECTURE` (`AMD64`, `ARM64`); dời
+`bint.exe` đang có sang `bint.exe.old` trước khi chép bản mới (Windows cho đổi tên exe đang chạy nhưng không cho ghi đè), rồi
+xoá `.old`; thêm thư mục cài vào PATH người dùng bằng cách sửa thẳng registry (giữ kiểu `REG_EXPAND_SZ` và các mục `%VAR%` sẵn
+có, khác `[Environment]::SetEnvironmentVariable` vốn bung và ghi lại thành `REG_SZ`) và vào PATH của phiên hiện tại. Không
+gọi `exit` (sẽ đóng shell của người dùng khi chạy qua `iex`), lỗi báo bằng `throw`; thông báo chỉ dùng ASCII vì console cũ làm
+hỏng tiếng Việt có dấu.
+
+Hai tệp luôn checkout với LF (`.gitattributes`). Kiểm thử cục bộ không cần release thật: dựng gói theo đúng bước `Build và
+đóng gói`, đặt dưới `<gốc>/v<ver>/`, phục vụ bằng một HTTP server tĩnh bất kỳ rồi chạy trình cài với `BINT_DOWNLOAD_BASE`,
+`BINT_VERSION`, `BINT_INSTALL_DIR` (và `BINT_NO_MODIFY_PATH=1` trên Windows để không đụng PATH thật; PowerShell 7 không tải
+được `file://`, nên dùng `http://127.0.0.1`).
+
+### Các lớp bảo vệ
+
+1. **Trigger hẹp**: chỉ `push` tag `v*` và `workflow_dispatch`. Tag không đúng dạng `vX.Y.Z[-pre]`, tag không nằm trên lịch
+   sử `main`, hoặc chạy tay từ nhánh khác `main` đều bị `guard` từ chối trước khi build.
+2. **Test trước khi phát hành**: `go test -race` toàn bộ trên đúng commit của tag; binary Linux được chạy `--version` và phải
+   in đúng tag.
+3. **Không ghi đè**: không tạo lại release đã có (xem trên); `gh release create --verify-tag` từ chối nếu tag không tồn tại.
+4. **Quyền tối thiểu**: mặc định `permissions: {}`; chỉ `publish` có `contents: write`. Chỉ dùng `GITHUB_TOKEN` tự cấp, không có
+   secret. Mọi action pin theo SHA (bảng ở trên). `concurrency: release` không cho hai lần phát hành chạy song song.
+5. **Không có cổng duyệt tay**: workflow không dùng *environment* nên không có bước người duyệt; thay vào đó quyền tạo tag
+   chính là quyền phát hành. Khuyến nghị bật Settings → Rules → Rulesets → *New tag ruleset* cho mẫu `v*`: chỉ người bảo trì
+   được tạo, và cấm xoá/cập nhật (tránh đổi tag đã công bố). Muốn thêm người duyệt: tạo environment `release` có *Required
+   reviewers* và thêm `environment: release` vào job `publish`.
+
+Tắt tạm CD: Actions → **Release** → ⋯ → **Disable workflow**.
+
+### Secrets và quyền
+
+| Mục | Hiện tại |
+|---|---|
+| `GITHUB_TOKEN` | `contents: write` chỉ ở job `publish` (đã khai báo) |
+| Secret khác | không có, không cần cho GitHub Release. Chỉ cần nếu mở rộng: ký/notarize macOS (chứng chỉ Apple), ký Windows, Homebrew tap (token có quyền ghi repo tap) |
 
 Mở rộng có thể cân nhắc sau (chưa làm để tránh over-engineering): attestation nguồn gốc build
-(`actions/attest-build-provenance`, cần `id-token: write`, `attestations: write`), Homebrew tap,
-GoReleaser nếu số kênh phát hành tăng.
+(`actions/attest-build-provenance`, cần `id-token: write`, `attestations: write`), Homebrew tap, ký binary, GoReleaser nếu
+số kênh phát hành tăng. Binary chưa ký: Windows SmartScreen có thể cảnh báo lần đầu chạy tệp tải bằng trình duyệt (trình cài
+dùng `Invoke-WebRequest` nên tệp không mang dấu Mark-of-the-Web); macOS không gắn cờ quarantine cho tệp tải bằng `curl`.

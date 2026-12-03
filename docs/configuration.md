@@ -26,9 +26,10 @@ hiệu lực; tệp `verified` bị hỏng bị bỏ qua và `bint doctor` cản
 [harness-components.md](harness-components.md).
 
 Bộ đọc YAML bật `KnownFields(true)` nên mọi khoá lạ hoặc gõ sai tên đều báo lỗi ngay khi nạp.
-`bint init` không ghi đè `.bint/config.yml` đã có; khi nâng cấp Bint, chạy `bint init --update`
-(hoặc `bint update`) để chèn các khoá mới kèm chú thích mà vẫn giữ nguyên giá trị hiện tại và sao
-lưu tệp cũ vào `<state>/backups/`. Nếu cấu hình cũ đã đặt mô hình chung nhưng chưa có bảng `models`
+`bint init` không ghi đè `.bint/config.yml` đã có; khi nâng cấp Bint (`bint update` chỉ build lại và cài
+binary), chạy `bint init --update` để chèn các khoá mới kèm chú thích mà vẫn giữ nguyên giá trị hiện tại
+và sao lưu tệp cũ vào `<state>/backups/` (xem trước diff ở thẻ Cấu hình của TUI, phím `U`). Skill `b-config`
+sửa cấu hình thay người dùng rồi kiểm lại bằng `bint doctor`. Nếu cấu hình cũ đã đặt mô hình chung nhưng chưa có bảng `models`
 theo role, `init --update` để trống các khoá mô hình theo role mới nhằm giữ nguyên hành vi chọn mô
 hình trước đó.
 
@@ -60,14 +61,14 @@ Nếu đặt `state.dir` là đường dẫn tuyệt đối (thường trong `.b
 | `roles.goal` | Viết kiểm tra mục tiêu độc lập (`b-goal`, chỉ trong `b-do`); đặt qua khoá cùng cấp như role tuỳ biến. Chưa đặt thì theo `planner`, kể cả harness/model `planner` đã chụp khi resume phiếu cũ; chỉ được kiểm (harness đã bật) khi b-goal còn chạy được ở lượt đó | theo `models.goal`, không có thì theo `planner` |
 | `roles.reviewer` | Đánh giá (`b-review`) | `opus` / `gpt-6-astra` / `gemini-4-argon-high` |
 | `roles.evolver` | Soạn đề xuất tiến hoá L1/L2 | `opus` / `gpt-6-astra` / `gemini-4-argon-high` |
-| `roles.reflector` | Rút bài học từ thất bại (kế hoạch E) | `opus` (chỉ hỗ trợ `claude`) |
+| `roles.reflector` | Rút bài học từ thất bại (kế hoạch E) | `opus` / `gpt-6-astra` (chỉ chạy trên `claude` và `codex`) |
 | `roles.<tên>` | Role tuỳ biến của flow trong `.bint/flows` (xem dưới) | theo `models.<tên>`, không có thì theo role gốc của bước |
 | `roles.skill-tester` | Agent chỉ đọc của `bint skill test` (kiểm thử skill tuỳ biến) | theo `roles.planner` / `models.planner` khi chưa đặt |
 
 - **Thứ tự chọn harness trong workflow:** `--role <role>=<harness>` → `--harness` → `roles.<role>` →
-  `harnesses.default` → `claude`. Riêng `roles.reflector` hiện chỉ chạy trên `claude` vì cần khoá
-  toàn bộ công cụ bằng `--tools ""`; khi dùng Codex hoặc Antigravity làm harness chính, giữ
-  `roles.reflector: claude` nếu muốn rút bài học từ thất bại.
+  `harnesses.default` → `claude`. `roles.reflector` cần khoá toàn bộ công cụ nên chỉ chạy trên `claude` (`--tools ""`) và `codex` (app-server cô lập,
+  không công cụ); `roles.evolver` chỉ chạy trên `claude` và `codex` (chỉ đọc). Khi dùng Antigravity hoặc omp làm harness chính, giữ
+  `roles.reflector` và `roles.evolver` ở `claude` hoặc `codex` nếu muốn tiến hoá tri thức.
 - **Role tuỳ biến (flow):** khoá cùng cấp với role cố định, ở `roles:` (harness) và `harnesses.<h>.models:` (mô hình), ví dụ
   `roles.test-writer: codex`, `harnesses.claude.models.test-writer: haiku`. Tên theo cú pháp id bước (chữ thường, số, gạch
   ngang, tối đa 40 ký tự), không trùng role cố định (`planner`, `implementer`, `reviewer`, `evolver`, `reflector`) và không phải
@@ -113,9 +114,20 @@ roles:
 
 | Khoá | Mặc định | Ý nghĩa và ràng buộc |
 |---|---|---|
-| `workflow.max_review_rounds` | `2` | Số vòng sửa sau `b-review` tối đa trong `b-do` (`0..10`). |
+| `workflow.max_review_rounds` | `2` | Số vòng sửa sau `b-review` tối đa trong `b-do` (`0..10`); review còn giảm số phát hiện nghiêm trọng thì sửa tiếp tới trần `2 ×` số này, không giảm thì dừng ([workflows.md](workflows.md)). |
 | `workflow.timeout_minutes` | `60` | Thời gian tối đa cho mỗi bước agent (`>= 1` phút). |
 | `workflow.verify_timeout_minutes` | `15` | Thời gian tối đa cho lệnh kiểm chứng tác vụ (`>= 1` phút). |
+| `workflow.idle_timeout_minutes` | `0` (bật tay) | Dừng bước agent khi harness không có đầu ra quá số phút này (treo), thay vì chờ hết `timeout_minutes`; `resume` nối tiếp được. `0` = 30 phút, `-1` = tắt (`>= -1`). |
+| `workflow.external_retry` | `["30s", "2m", "5m"]` | Lịch chờ giữa các lần Bint tự nối tiếp phiên cũ khi bước dừng vì lỗi ngoại cảnh (5xx/529 quá tải, hạn mức, mất kết nối, harness chết); số phần tử = số lần thử tối đa; `[]` = tắt. Mỗi phần tử là thời lượng dương (`30s`, `2m`). |
+| `workflow.fast_path` | `false` | `true` = Bint tự chọn đường nhanh của `b-do` cho yêu cầu ngắn, mơ hồ, rủi ro thấp (bỏ `b-req`, một phiên `b-feat`, một vòng review); `false` = `Classify` quyết như thường, đường nhanh chỉ chạy khi người dùng chọn `bint run b-do --fast` hoặc `/b-do-fast` ([workflows.md](workflows.md)). |
+| `workflow.small_plan_max_files` | `5` | Ngưỡng "kế hoạch nhỏ" sau `b-req`: số tệp và số nhóm bề mặt trong `plan.md` không quá ngưỡng (và các điều kiện khác đạt) thì `b-feat` chạy ngay, không dừng chờ người; `0` = mọi kế hoạch dừng chờ người (`>= 0`). |
+| `workflow.slice_timeout_minutes` | `30` | Kế hoạch lớn của `b-do` chạy theo lát mỏng (mỗi nhóm bề mặt một `b-feat`); thời gian agent của lát là `min(timeout_minutes, khoá này)`. Lát quá trần hoặc không giảm ô đỏ của kiểm tra mục tiêu thì được giữ cây và `blocked` chờ người (`resume --slice keep\|discard\|more`). `0` = tắt lát mỏng (`>= 0`). |
+| `workflow.slicing`, `workflow.goal_check` | `auto` | Khi nào chia lát mỏng / chạy `b-goal` (kiểm tra mục tiêu độc lập): `auto` = theo mục `## Chiến lược thực thi` của `plan.md`; `off` = không bao giờ; `always` = luôn. Chia lát còn cần `slice_timeout_minutes > 0`; `--fast` bỏ cả hai. |
+| `workflow.max_diff_lines` | `0` | Trần số dòng thêm+xoá (bỏ tệp kiểm tra mục tiêu đóng băng) của mỗi lát so với điểm xanh, hoặc của phần `b-feat` đã làm khi không chia lát; vượt thì coi như kiểm chứng không qua. `0` = tắt (`>= 0`). |
+| `workflow.variant` | `bprime` (bật tay) | Luồng `b-do` của tác vụ **mới**, chốt một lần lúc lập phiếu: `bprime` (`b-req` chỉ hỏi khi thiếu đặc tả, chỉ ghi danh sách "xong là gì" ngắn) hoặc `classic` (luồng cũ, chỉ để chọn lui). |
+| `workflow.probe_catalog`, `workflow.probe_confirm` | `""`, `false` (bật tay) | Luồng B′: `probe_catalog` là tệp danh mục loại đầu vào (đường dẫn tương đối trong repo) mà bước thăm dò phải phủ từng mục hoặc ghi lý do loại trừ; `probe_confirm: true` dừng chờ người xem danh sách loại đầu vào sau khi thăm dò đóng băng. |
+| `workflow.budget_minutes`, `workflow.review_reserve_minutes` | `0`, `0` (bật tay) | Luồng B′: trần tổng thời gian các lượt `b-feat` trong một lần chạy `b-do` (`0` = tắt); `review_reserve_minutes` là phần giữ sẵn cho review và một vòng sửa (`0` = 25 phút; phải nhỏ hơn `budget_minutes`). |
+| `workflow.perf.command`, `workflow.perf.max_slowdown` | `""`, `1.5` | Cổng hồi quy hiệu năng (tuỳ chọn): đo lệnh trước `b-feat` đầu và sau mỗi `b-feat` (nhỏ nhất của 3 lần); chậm hơn mốc quá `max_slowdown` lần (`>= 1`, và quá sàn nhiễu 0,1 giây) hoặc lệnh thoát khác 0 thì coi như kiểm chứng không qua. `command` rỗng = tắt; chỉ chạy khi lệnh kiểm chứng của phiếu đã được người xác nhận. |
 | `workflow.verify.bint_config_full` | `true` | Mọi lần chạy test của tác vụ chạy các test bị ảnh hưởng do bgraph chọn ([workflows.md](workflows.md#chọn-test-bị-ảnh-hưởng-bgraph-và-bint-test-affected)). `true` = thay đổi trong `.bint/**` là thay đổi như mọi tệp khác; `false` = bỏ `.bint/**` khỏi tập thay đổi. Sổ phiếu `.bint/tasks/**` luôn bị bỏ. |
 | `workflow.verify.affected_command` | `""` | Lệnh chạy một danh sách tệp test (có `{test_files}` hoặc `{test_dirs}`), chỉ dùng cho cổng mục tiêu khi bgraph không dựng được lệnh cho tệp đóng băng (ví dụ kiểm tra viết bằng shell); rỗng = `verify.command`. |
 | `workflow.verify.dynamic` | `auto` (không đặt) | Lớp dynamic của bgraph: bản ghi theo từng test (`bgraph record`) thu hẹp thêm các đơn vị test mà lớp tĩnh phải nới (import động, cả module JVM…), xem [docs/dynamic-layer.md của bgraph](https://github.com/qxbao/bgraph/blob/main/docs/dynamic-layer.md). `auto` = theo `[dynamic_layer] ecosystems` của `bgraph.toml`; `on` = bật cho mọi hệ sinh thái có lớp dynamic (Python, Node, JVM, .NET, Ruby, PHP); `off` = tắt kể cả khi `bgraph.toml` bật. Áp cho mọi lần chọn test của Bint (kiểm chứng, cổng mục tiêu, kiểm nền, `bint test affected`). Chưa có bản ghi dùng được thì lớp này không thu hẹp gì. |
@@ -126,7 +138,7 @@ roles:
 | `workflow.verify.scope`, `workflow.verify.done`, `workflow.verify.suggested_affected_command` | (bỏ) | Khoá của bộ chọn cũ. Cấu hình cũ vẫn nạp được, Bint không dùng; `bint init --update` nhắc xoá. |
 | `workflow.isolation` | `"auto"` | Nơi tác vụ chạy, **chọn một lần lúc lập phiếu** (`bint task new`, `bint run` khi tự lập phiếu) và ghi vào phiếu: `auto` = sửa thẳng trên cây đang làm (`shared`), nhưng tự vào worktree riêng khi cây đó đang có tác vụ khác chưa `done`/`cancelled` (kể cả tác vụ bỏ dở `failed`/`blocked`); `shared` = luôn sửa thẳng trên cây đang làm; `worktree` = luôn chạy trong worktree riêng. Cờ `--worktree` / `--shared` của từng lệnh thắng khoá này. Đổi khoá không đổi phiếu đã lập. |
 | `workflow.commit` | `"auto"` | Bint có tự commit thay đổi của tác vụ khi tác vụ `done` không, **chọn một lần lúc lập phiếu** (`bint task new`, `bint run` khi tự lập phiếu) và ghi vào phiếu (`classification.commit`): `auto` = ngay sau khi finalize đặt `done` (cả driver `process` lẫn `session`, sau verify/review/land), Bint commit **riêng các tệp của tác vụ** (tác vụ `shared`: các tệp đổi qua các lượt b-feat; tác vụ `worktree`: các tệp `land` vừa đưa về cây gốc) bằng `git commit --only`, nên không cuốn thay đổi khác của người dùng, kể cả thứ đã `git add`; hook pre-commit chạy như thường (không `--no-verify`) và danh tính git là của người dùng; thông điệp là tiêu đề phiếu kèm dòng `Bint-Task: <id>`; `off` = để chưa commit như trước. Cờ `--no-commit` của `bint task new` / `bint run` thắng khoá này. Bỏ qua cả commit (tác vụ vẫn `done`, lý do ghi vào ghi chú của lượt chạy và `state.committed.skipped`) khi tệp của tác vụ lẫn thay đổi chưa commit có sẵn của người dùng, hook pre-commit lỗi, repo đang merge/rebase/cherry-pick, hay không còn gì để commit. Sổ phiếu `.bint/tasks/<id>/` chỉ đi cùng commit nếu đã được Git theo dõi. Phiếu lập trước khi có khoá này (không có `classification.commit`) không bị commit. Đổi khoá không đổi phiếu đã lập; `bint task status <id> done` do người gõ cũng không commit. |
-| `workflow.driver` | `"process"` | Ai chạy các bước agent của tác vụ, **chọn một lần lúc lập phiếu** (`bint task new`) và ghi vào phiếu (`classification.driver`): `process` = `bint run` tự gọi harness cho từng bước (hành vi mặc định); `session` = phiên đang mở (orchestrator, ví dụ `/b-do --subagent`) chạy từng bước bằng subagent qua `bint run next` → Agent → `bint run complete`, còn Bint vẫn giữ mọi cổng kiểm tra (khoá, kiểm bước chỉ đọc, phạm vi, đường dẫn bảo vệ, kiểm chứng, finalize, số vòng review). Cờ `--driver auto\|process\|session` của `bint task new` thắng khoá này. **`bint run` tự lập phiếu bỏ qua khoá này** (bản thân nó là driver process): chỉ `bint run --driver session` mới lập phiếu session và dừng. Đổi khoá không đổi phiếu đã lập. Xem [workflows.md](workflows.md#driver-session). |
+| `workflow.driver` | `"process"` | Ai chạy các bước agent của tác vụ, **chọn một lần lúc lập phiếu** (`bint task new`) và ghi vào phiếu (`classification.driver`): `process` = `bint run` tự gọi harness cho từng bước (hành vi mặc định); `session` = phiên đang mở (orchestrator, ví dụ `/b-do --subagent`) chạy từng bước bằng subagent qua `bint run next` → Agent → `bint run complete`, còn Bint vẫn giữ mọi cổng kiểm tra (khoá, kiểm bước chỉ đọc, phạm vi, đường dẫn bảo vệ, kiểm chứng, finalize, số vòng review). Cờ `--driver auto\|process\|session` của `bint task new` thắng khoá này. **`bint run` tự lập phiếu bỏ qua khoá này** (bản thân nó là driver process): chỉ `bint run --driver session` mới lập phiếu session và dừng. Đổi khoá không đổi phiếu đã lập. Xem [workflows.md](workflows.md). |
 | `workflow.worktree.copy` | `[]` | Danh sách glob (đường dẫn tương đối với gốc repo; không tuyệt đối, không `..`) của tệp cần **chép** từ cây gốc vào worktree mới tạo, thường là tệp bị gitignore như `.env`, `config/*.local.json`; tên cụ thể là thư mục thì chép cả cây. Chỉ chép tệp chưa có ở worktree; bỏ qua liên kết tượng trưng; tối đa 20000 tệp mỗi mẫu. Bint luôn chép sẵn tệp cục bộ do chính nó quản lý (`.bint/local.yml`, hook phạm vi local: `.claude/settings.local.json`, `.codex/hooks.json`, `.agents/hooks.json`) nếu chúng không nằm trong commit. |
 | `workflow.worktree.regenerate` | _(không đặt)_ | Khoá bật tay (mẫu chỉ ghi chú thích): danh sách `{paths: [<glob>], command: "<lệnh>"}` khai báo tệp sinh tự động và lệnh sinh lại, ví dụ `[{paths: ["gen/**", "testdata/golden.json"], command: "make gen"}]`. Khi `bint task land` (hay finalize của `b-do`) gộp 3-way mà xung đột thật **chỉ** còn ở tệp khớp `paths`, Bint giữ bản ở cây gốc cho các tệp đó, đưa phần còn lại về, rồi chạy `command` bằng shell ở cây gốc (giới hạn `workflow.timeout_minutes`, nhật ký `logs/land-regenerate-<n>.log` của tác vụ) và báo kết quả; lệnh lỗi không huỷ việc đưa về mà được báo rõ và ghi vào `Landed.Note`. Khi `security.require_approval_for_commands` bật (mặc định) Bint **không** tự chạy lệnh này, chỉ nhắc đúng lệnh cần chạy ở cây gốc. Glob phải tương đối trong repository; `command` không rỗng. |
 | `workflow.worktree.setup_command` | `""` | Lệnh shell chạy trong worktree mới tạo (ví dụ `npm ci`), giới hạn thời gian bởi `workflow.timeout_minutes`, nhật ký ở `logs/worktree-setup.log` của tác vụ. Lỗi (mã khác 0, hết giờ) ⇒ tác vụ `failed` kèm đường dẫn nhật ký, phần đã tạo bị dọn, `bint run resume` tạo lại. Lệnh chạy với quyền của bạn nên **phải được người xác nhận cho từng tác vụ worktree** (giống `verify.command`, khi `security.require_approval_for_commands` bật — mặc định): lượt `bint run` đầu của tác vụ worktree chưa được xác nhận dừng ở `blocked` **trước khi tạo worktree hay chạy lệnh**, lý do nêu lệnh và các lệnh `bint task approve <id>` rồi `bint run resume <id>`. `bint task approve <id> --setup-sha <băm>` (chỉ người; trong phiên agent trả lỗi) lưu băm sha256 của lệnh vào phiếu (`state.json`: `setup_approval`) chỉ khi `<băm>` (≥ 12 ký tự đầu) khớp lệnh hiện tại: thiếu cờ thì lệnh in lệnh và băm để xem rồi chạy lại, băm không khớp (cấu hình đổi sau khi bạn xem) thì báo lỗi và không duyệt gì; hộp duyệt của TUI tự gửi băm của lệnh nó hiển thị; đổi `setup_command` (băm khác) thì phải xác nhận lại, còn lệnh rỗng hoặc tác vụ `shared` thì không cần. `bint task show` (kèm `setup_command`, `setup_confirmed` ở `--json`), hộp duyệt và thẻ Kiểm chứng của TUI, và `bint doctor` hiện lệnh cùng trạng thái xác nhận. Đặt `security.require_approval_for_commands: false` thì lệnh chạy không cần xác nhận (có ghi chú trong kết quả lượt chạy). Xác nhận là theo từng tác vụ, không theo repo: mỗi tác vụ worktree mới phải được duyệt một lần. Vẫn chỉ đặt khoá này từ nguồn tin cậy và xem diff cấu hình khi review (`.bint/config.yml` không nằm trong đường dẫn bảo vệ mặc định). Biến môi trường: `BINT_TASK_ID`, `BINT_ORIGIN_ROOT` (cây gốc). |
@@ -138,13 +150,13 @@ roles:
 | `workflow.ui_preview.browser` | `""` | Đường dẫn Chrome, Edge hoặc Chromium; rỗng = tìm ở chỗ cài quen thuộc và trong `PATH`. Bint không cài trình duyệt. |
 | `workflow.agent.model` | `null` | Mô hình chung cho Claude Code trong workflow. |
 | `workflow.agent.permission_mode` | `"acceptEdits"` | Chế độ quyền của Claude Code (`acceptEdits`, `auto`, `dontAsk`, `bypassPermissions`). |
-| `workflow.agent.allowed_tools` | `[Read, Edit, Write, Glob, Grep, Bash]` | Công cụ cho bước có quyền ghi (`b-feat`) trên Claude Code. |
-| `workflow.agent.readonly_tools` | `Read, Glob, Grep, Bash(bint:*), Bash(git diff|log|show|status:*), Bash(grep:*), Bash(git grep:*)` | Công cụ cho bước chỉ đọc (`b-req`, `b-review`) trên Claude Code. `grep` và `git grep` cho phép tìm kiếm bằng shell; `git grep -O`/`--open-files-in-pager` (chạy chương trình) bị guardrail chỉ đọc chặn. Repo đã có khoá này trong `.bint/config.yml` không tự nhận mẫu mới: thêm tay hai mẫu hoặc xoá khoá để dùng mặc định. |
+| `workflow.agent.allowed_tools` | `[Read, Edit, Write, Glob, Grep, Bash, "mcp__bint__*"]` | Công cụ cho bước có quyền ghi (`b-feat`) trên Claude Code. |
+| `workflow.agent.readonly_tools` | `Read, Glob, Grep, Bash(bint:*), Bash(git diff|log|show|status:*), Bash(grep:*), Bash(git grep:*), Bash(git ls-files:*), mcp__bint__*` | Công cụ cho bước chỉ đọc (`b-req`, `b-review`) trên Claude Code. `grep` và `git grep` cho phép tìm kiếm bằng shell; `git grep -O`/`--open-files-in-pager` (chạy chương trình) bị guardrail chỉ đọc chặn. Repo đã có khoá này trong `.bint/config.yml` không tự nhận mẫu mới: thêm tay hai mẫu hoặc xoá khoá để dùng mặc định. |
 | `workflow.agent.setting_sources` | `""` | Nguồn settings truyền cho Claude Code (`""` = mặc định của CLI). |
 | `workflow.agent.extra_args` | `[]` | Đối số dòng lệnh bổ sung cho Claude Code. |
 | `limits.per_run.max_cost_usd` | `null` | Trần chi phí USD mỗi lượt (`> 0` hoặc `null`). |
 | `limits.per_run.max_turns` | `null` | Trần số lượt gọi mô hình mỗi lượt (`>= 1` hoặc `null`). |
-| `limits.workflows.<wf>` | `{}` | Ghi đè `max_cost_usd` / `max_turns` cho `b-do`, `b-req`, `b-feat`, `b-review`, tên một flow tuỳ biến (tổng cả flow nhiều bước) hoặc id một bước của flow (giới hạn của riêng bước). Validate chỉ kiểm cú pháp tên; `bint doctor` cảnh báo khoá không trỏ tới đâu. |
+| `limits.workflows.<wf>` | `{}` | Ghi đè `max_cost_usd` / `max_turns` cho `b-do`, `b-req`, `b-feat`, `b-review`, `b-debug`, tên một flow tuỳ biến (tổng cả flow nhiều bước) hoặc id một bước của flow (giới hạn của riêng bước). Validate chỉ kiểm cú pháp tên; `bint doctor` cảnh báo khoá không trỏ tới đâu. |
 | `limits.protected_paths` | `["migrations/**", ".github/workflows/**"]` | Mẫu glob đường dẫn nhạy cảm cần người duyệt khi bị sửa. |
 
 Trong `b-do`, `max_cost_usd` và `max_turns` là **tổng ngân sách của toàn chuỗi**; mỗi bước con nhận
@@ -154,6 +166,26 @@ cờ giới hạn lượt; với Codex và Antigravity (chỉ báo token, không
 các giới hạn này chỉ mang tính chỉ dẫn. Riêng bước Codex, Bint tự quy token ra USD theo bảng giá OpenRouter (xem
 [status.md](status.md) mục giới hạn vận hành), nên `max_cost_usd` của bước được ghi lỗi khi vượt và ngân sách tổng của `b-do` tính
 cả bước Codex; vẫn không có cờ dừng Codex giữa chừng.
+
+## Phiếu tác vụ (`tasks`)
+
+| Khoá | Mặc định | Ý nghĩa và ràng buộc |
+|---|---|---|
+| `tasks.ledger` | `"git"` | Nơi lưu phiếu tác vụ: `git` = thêm bản chiếu bền của phiếu ở `.bint/tasks/<ID>/` trong cây làm việc (commit cùng mã, tự nhập sau `git pull`/merge); `local` = chỉ thư mục trạng thái cục bộ, không đọc không ghi `.bint/tasks`. Xem [workflows.md](workflows.md#phiếu-trong-git-binttasks-và-bint-task-sync). |
+
+## MCP của service ngoài (`mcp`)
+
+Khối `mcp` khai báo service MCP ngoài (danh mục nhúng trong binary: `codegraph`, `specmatic`, `deepwiki`,
+`context7`, `jira`, `chrome-devtools`) mà dự án dùng và quyền của từng role; `bint mcp serve` là cửa vào duy
+nhất tới chúng, qua daemon gateway dùng chung ([workflows.md](workflows.md#quản-lý-mcp-bint-mcp)). Mặc định cả hai bảng đều rỗng.
+
+| Khoá | Mặc định | Ý nghĩa và ràng buộc |
+|---|---|---|
+| `mcp.services.<id>` | `{}` | Service dự án dùng; `<id>` phải thuộc danh mục. `required` (mặc định `true`): tuỳ chọn (`false`) thì `bint doctor` chỉ báo mức thông tin khi máy chưa đăng ký. `options`: tuỳ chọn riêng của dự án, tên phải có trong danh mục (ví dụ `specmatic.options.specs`: glob tệp OpenAPI/AsyncAPI). |
+| `mcp.grants.<role>` | `{}` | Quyền theo role (tên tự do, không khoảng trắng): danh sách `<service>.<nhóm>` hoặc `<service>.*`. Role `interactive` (phiên ngoài `bint run`) không khai báo thì được `<service>.*` của mọi service trong `mcp.services` mà máy đã đăng ký; role khác không khai báo thì không có gì. Tool chỉ dùng được khi service có trong `mcp.services` **và** đã đăng ký trên máy; tool ghi vào cây làm việc bị loại ở bước chỉ đọc (`b-req`, `b-review`). |
+
+Xem kết quả giải quyền bằng `bint mcp grants [--role <role>]`; đăng ký trên máy bằng `bint mcp add` (chỉ người dùng),
+`bint mcp list` và `bint mcp check` kiểm trạng thái.
 
 ## Ngữ cảnh, tri thức và bộ nhớ
 
@@ -278,9 +310,12 @@ Thêm khoá mới theo đủ bốn chỗ: struct, `Default()`, `Validate()` và 
 
 ## Giao diện (`ui`)
 
+- `ui.layout` (mặc định `{}`): tỉ lệ độ rộng pane trái (20–80 phần trăm) của màn hai pane theo tên màn
+  (`knowledge`, `tasks`, `runs`, `eval`, `evolve`, `system`, `mcp`), ví dụ `{knowledge: 55}`. TUI tự ghi
+  vào `.bint/local.yml` khi đổi tỉ lệ (phím `<` `>` hoặc kéo đường chia).
 - `ui.language` (mặc định `"auto"`): ngôn ngữ giao diện TUI, `auto` | `vi` | `en`. Thứ tự ưu tiên khi
   chọn: cờ `--lang` của `bint tui` > biến `BINT_LANG` > `ui.language` > `LC_ALL`/`LANG` > `vi`. Giá trị
   `auto` bỏ qua bước cấu hình, chuyển sang `LC_ALL`/`LANG` rồi tiếng Việt. Trong TUI, phím `L` đổi
-  ngôn ngữ ngay trong phiên (không cần khởi động lại) nhưng **chưa lưu** vào cấu hình; màn Hệ thống ›
-  Ngôn ngữ để lưu `ui.language` thuộc giai đoạn 5 của kế hoạch TUI. Repository có cấu hình cũ chưa có khối `ui`
-  được thêm bằng `bint init --update`.
+  ngôn ngữ ngay trong phiên (không cần khởi động lại) nhưng **không lưu** vào cấu hình; muốn lưu thì dùng màn
+  Hệ thống › Ngôn ngữ (ghi `ui.language` vào lớp dự án hoặc `.bint/local.yml`). Repository có cấu hình cũ chưa
+  có khối `ui` được thêm bằng `bint init --update`.

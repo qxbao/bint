@@ -8,6 +8,8 @@
     <em>"Ghi nhận, đo lường và tri thức cho coding agent."</em>
     <br>
     <br>
+    <a href="https://github.com/qxbao/bint/releases">
+        <img src="https://img.shields.io/github/v/release/qxbao/bint?style=flat&labelColor=1d1d1d&color=5FB3A1&logo=GitHub&logoColor=white&label=release" alt="Bản phát hành"></a>
     <a href="https://github.com/qxbao/bint/actions/workflows/ci.yml">
         <img src="https://img.shields.io/github/actions/workflow/status/qxbao/bint/ci.yml?branch=main&style=flat&labelColor=1d1d1d&color=5FB3A1&logo=GitHub%20Actions&logoColor=white&label=CI" alt="CI"></a>
     <a href="go.mod">
@@ -16,9 +18,9 @@
         <img src="https://img.shields.io/badge/license-Apache--2.0-E5A55A?style=flat&labelColor=1d1d1d" alt="License: Apache-2.0"></a>
     <br>
     <img src="https://img.shields.io/badge/n%E1%BB%81n%20t%E1%BA%A3ng-Linux%20%7C%20macOS%20%7C%20Windows-white?style=flat&labelColor=1d1d1d" alt="Linux | macOS | Windows">
-    <img src="https://img.shields.io/badge/harness-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity-white?style=flat&labelColor=1d1d1d" alt="Claude Code | Codex | Antigravity">
+    <img src="https://img.shields.io/badge/harness-Claude%20Code%20%7C%20Codex%20%7C%20Antigravity%20%7C%20omp-white?style=flat&labelColor=1d1d1d" alt="Claude Code | Codex | Antigravity | omp">
     <a href="docs/status.md">
-        <img src="https://img.shields.io/badge/tr%E1%BA%A1ng%20th%C3%A1i-th%E1%BB%AD%20nghi%E1%BB%87m-E5A55A?style=flat&labelColor=1d1d1d" alt="Trạng thái: thử nghiệm"></a>
+        <img src="https://img.shields.io/badge/tr%E1%BA%A1ng%20th%C3%A1i-b%E1%BA%A3n%20%E1%BB%95n%20%C4%91%E1%BB%8Bnh%20%C4%91%E1%BA%A7u%20ti%C3%AAn-E5A55A?style=flat&labelColor=1d1d1d" alt="Trạng thái: bản ổn định đầu tiên"></a>
 </p>
 
 <h4 align="center">
@@ -38,16 +40,36 @@ tri thức/skill khi số đo chứng minh là có ích.
 > [!TIP]
 > Xem qua GIF bên dưới để biết `bint` làm được gì trước khi cài.
 
-Cài `bint` từ mã nguồn (Go thuần, không cần CGO):
+**Bản dựng sẵn** (Linux, macOS, Windows × amd64, arm64; script kiểm tổng SHA-256 theo `SHA256SUMS`):
+
+```sh
+# Linux/macOS
+curl -fsSL https://raw.githubusercontent.com/qxbao/bint/main/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/qxbao/bint/main/install.ps1 | iex
+```
+
+`BINT_VERSION` (ví dụ `v1.0.0`; mặc định bản phát hành mới nhất) chọn phiên bản, `BINT_INSTALL_DIR` chọn thư mục cài (mặc định
+`~/.local/bin` trên Unix, `%LOCALAPPDATA%\Programs\bint` trên Windows; script Windows thêm thư mục này vào `PATH` của người
+dùng). Tải tay `bint_<phiên bản>_<hệ điều hành>_<kiến trúc>.tar.gz` (`.zip` trên Windows) và `SHA256SUMS` ở
+[trang phát hành](https://github.com/qxbao/bint/releases). Nâng cấp bản dựng sẵn: chạy lại script.
+
+**Build từ mã nguồn** (Go thuần, không cần CGO):
 
 ```sh
 git clone https://github.com/qxbao/bint.git && cd bint
 go install ./cmd/bint
 ```
 
+Nâng cấp bản build từ mã nguồn: `bint update [--pull]` chỉ build lại và cài; sau đó chạy `bint init --update` (hoặc `bint sync`)
+trong từng repository để nhận khoá cấu hình và skill mới.
+
 > [!NOTE]
-> Cần Go >= 1.25.1, git >= 2.31 và CLI của harness muốn dùng. Các cách build khác, biên dịch chéo và
-> chi tiết `bint init`: [docs/usage.md](docs/usage.md) 📦
+> Cả hai cách cần git >= 2.31 và CLI của harness muốn dùng; build từ mã nguồn cần thêm Go >= 1.25.1. Cách đặt biến
+> môi trường cho script, tải tay, nâng cấp và chi tiết `bint init`: [docs/usage.md](docs/usage.md) 📦
 
 Khởi tạo trong repository của bạn rồi mở giao diện terminal:
 
@@ -89,10 +111,13 @@ Context Engine (FTS5) cùng MCP server cho agent.
 
 ### Workflow đa harness
 
-`bint run b-do` điều phối Classify → `b-req` (yêu cầu, kế hoạch) → `b-feat` (triển khai) → `b-review`
-(review có bằng chứng). Mỗi role chọn được harness và mô hình riêng, ví dụ Claude lập kế hoạch còn Codex
+`bint run b-do` điều phối Classify → `b-req` (yêu cầu, kế hoạch; bỏ qua được với việc nhỏ hoặc `--fast`) → `b-feat`
+(triển khai) → `b-review` (review có bằng chứng); luồng mặc định (B′) có thể thêm bước `b-goal` viết kiểm tra mục tiêu hộp đen
+mà Bint đóng băng và dùng làm cổng (`workflow.goal_check`). Mỗi role chọn được harness và mô hình riêng, ví dụ Claude lập kế hoạch còn Codex
 viết mã; tác vụ chạy trên cây chung hoặc worktree riêng, có phạm vi đường dẫn được sửa, tiêu chí chấp
-nhận và lệnh kiểm chứng.
+nhận và lệnh kiểm chứng. Khi tác vụ `done`, Bint tự commit riêng các tệp của nó (tắt bằng `--no-commit` hoặc
+`workflow.commit: off`). Kiểm chứng chỉ chạy các test bị ảnh hưởng do bgraph chọn từ đồ thị phụ thuộc (và bản ghi dynamic
+tuỳ chọn); cùng bộ chọn dùng được ngoài tác vụ và trong CI qua `bint test affected --run`.
 
 Dự án tự mở rộng quy trình: **skill tuỳ biến** (`.bint/skills/<tên>/`, tạo bằng `/b-add-skill` hoặc `bint skill new`) và
 **flow tuỳ biến** (`.bint/flows/<tên>.yml`: dãy bước plan → implement → review, mỗi bước chọn skill và role, tạo bằng
@@ -133,6 +158,15 @@ role × service để mỗi bước workflow chỉ thấy đúng công cụ nó 
 
 ➡️ [docs/workflows.md › Quản lý MCP](docs/workflows.md#quản-lý-mcp-bint-mcp)
 
+### Profile harness
+
+`bint iso` tạo profile tách biệt (HOME giả: đăng nhập, cấu hình, lịch sử phiên) cho `claude` và `codex`, để chạy nhiều tài khoản
+song song trên một máy (vd Codex cá nhân và Codex công ty), đồng bộ skill/MCP/hook từ máy thật, dọn dung lượng và nhập profile từ
+ai-isolator. Đặt `harnesses.<h>.profile` để `bint run` và `bint eval` chạy trong profile. Không phải sandbox: tiến trình con vẫn
+cùng người dùng và quyền tệp.
+
+➡️ [docs/usage.md › Profile harness](docs/usage.md#profile-harness-bint-iso)
+
 ### Giao diện terminal
 
 Tám tab cho mọi thứ ở trên, điều khiển bằng bàn phím hoặc chuột. Bảng lệnh (`:` hoặc `Ctrl+K`) tìm mờ
@@ -151,14 +185,15 @@ bint bootstrap                        # khảo sát tĩnh + xuất bản skill b
 bint knowledge review                 # duyệt mục candidate → verified
 bint bootstrap publish                # dựng khối quy tắc đã duyệt vào AGENTS.md
 bint context "Mô tả tác vụ"            # gói ngữ cảnh (FTS5 + phạm vi + bài học)
-bint run b-do "Mô tả thay đổi"         # Classify → b-req → b-feat → b-review
+bint run b-do "Mô tả thay đổi"         # Classify → b-req → b-feat → b-review (tự commit khi done)
+bint test affected --run              # chỉ chạy các test bị ảnh hưởng bởi thay đổi chưa commit
 bint eval run --arms none --budget 20 # đánh giá trên môi trường Git cô lập
 bint evolve cycle --budget 20         # đề xuất → đối chiếu validation/test → áp dụng
 ```
 
-Trong phiên của harness có hỗ trợ skill, gọi trực tiếp `/b-bootstrap`, `/b-knowledge`, `/b-req`,
-`/b-feat`, `/b-review`, `/b-do`, `/b-add-skill`, `/b-add-flow` (cùng `/<tên>` cho mỗi flow tuỳ biến). Toàn bộ lệnh, mã thoát và phím
-tắt: [docs/usage.md](docs/usage.md).
+Trong phiên của harness có hỗ trợ skill, gọi trực tiếp `/b-bootstrap`, `/b-knowledge`, `/b-knowledge-audit`, `/b-req`,
+`/b-feat`, `/b-review`, `/b-do`, `/b-do-fast`, `/b-debug`, `/b-ui`, `/b-config`, `/b-ypass`, `/b-ypass-max`, `/b-add-skill`,
+`/b-add-flow` (cùng `/<tên>` cho mỗi flow tuỳ biến). Toàn bộ lệnh, mã thoát và phím tắt: [docs/usage.md](docs/usage.md).
 
 ## Hướng dẫn sử dụng
 
@@ -177,8 +212,16 @@ Dùng hằng ngày, theo việc cần làm. Lệnh `/…` gõ trong phiên Claud
 |---|---|
 | Việc đã rõ (sửa nhỏ, thêm tính năng có mô tả cụ thể) | `/b-do <mô tả>`: agent lập kế hoạch → viết test trước rồi sửa mã → tự review |
 | Ý tưởng còn mơ hồ, việc lớn | `/grill-with-docs <ý tưởng>`: agent hỏi bạn từng vòng (mỗi câu kèm đáp án đề xuất), ghi thuật ngữ vào `GLOSSARY.md` và quyết định vào `docs/adr/`, cuối cùng đưa lệnh `bint task new …` soạn sẵn để bạn chạy hoặc chuyển sang `/b-do` |
+| Việc nhỏ, rủi ro thấp, muốn xong nhanh | `/b-do-fast <mô tả>`: đường nhanh (`bint run b-do --fast`): không lập kế hoạch, một phiên `b-feat`, kiểm chứng, một lượt review |
 | Có lỗi cần sửa | `/b-debug <mô tả lỗi>`: tái hiện bằng test hỏng trước, rồi mới sửa, sau đó tự review |
+| Làm hoặc sửa giao diện web | `/b-ui <yêu cầu>`: dựng, sửa hoặc audit giao diện theo hệ thiết kế của dự án |
+| Đổi một thiết lập của Bint (model, harness, role, giới hạn, lệnh test…) | `/b-config <yêu cầu>`: sửa `.bint/config.yml` / `.bint/local.yml` / `bgraph.toml` thay bạn rồi kiểm lại bằng `bint doctor` |
 | Muốn biết mã nên tái cấu trúc ở đâu | `/improve-arch`: đề xuất chỗ làm module "sâu" hơn, dễ test hơn |
+
+Không muốn bị dừng ở mỗi chốt chờ người (duyệt kế hoạch, câu hỏi mở, hết vòng sửa, xung đột khi đưa về…): `/b-ypass <yêu cầu>` để
+orchestrator tự gỡ chốt theo đề xuất của nó và chỉ hỏi ở vài điểm thật sự cần; `/b-ypass-max` không hỏi gì, chạy tới khi xong rồi
+báo nhật ký quyết định. Hai chế độ này chạy các thao tác vốn chỉ dành cho người (xác nhận lệnh kiểm chứng, duyệt đường dẫn bảo
+vệ…) bằng cách gỡ biến môi trường nhận diện agent, nên chỉ bật khi bạn chấp nhận giao những quyết định đó cho agent.
 
 Agent tự dùng các skill kỷ luật khi hợp ngữ cảnh, bạn không cần gọi: `tdd` (test trước), `diagnosing-bugs` (tìm nguyên nhân gốc
 trước khi sửa), `codebase-design`, `domain-modeling`, `grilling`, `principles`, `writing-for-agents`
@@ -247,18 +290,23 @@ tự: `--lang` > `BINT_LANG` > `ui.language` trong cấu hình > `LC_ALL`/`LANG`
 
 ## Trạng thái dự án
 
-> [!WARNING]
-> Bint đang trong giai đoạn thử nghiệm và chưa có bản phát hành chính thức. Các giai đoạn P0–P8 đã có
-> trong mã và đã chạy thực nghiệm trên Claude Code lẫn Codex ([docs/evals](docs/evals/README.md)), nhưng
-> cổng quyết định [1](docs/gate-1.md) và [2](docs/gate-2.md) chưa nghiệm thu chính thức và chưa có đề
-> xuất tiến hoá nào được chứng minh cải thiện có ý nghĩa thống kê. Giới hạn còn mở: [docs/status.md](docs/status.md);
-> trạng thái và kế hoạch nghiệm thu: [docs/acceptance.md](docs/acceptance.md).
+Bint v1.0.0 là bản ổn định đầu tiên. Các giai đoạn P0–P8 đã có trong mã, được CI kiểm trên Linux lẫn Windows và đã chạy thực
+nghiệm trên Claude Code lẫn Codex ([docs/evals](docs/evals/README.md)).
+
+> [!NOTE]
+> Một số phép đo và cổng nghiệm thu vẫn còn mở, nên đừng đọc "ổn định" là "đã nghiệm thu đầy đủ":
+> cổng quyết định [1](docs/gate-1.md) và [2](docs/gate-2.md) chưa nghiệm thu chính thức (mới có pilot); chưa có đề xuất tiến hoá
+> nào được chứng minh cải thiện có ý nghĩa thống kê trên tập `test` độc lập; Antigravity chưa nghiệm thu với binary thật; Windows,
+> TUI với người dùng và terminal thật, profile harness (`bint iso`) và skill/flow tuỳ biến với harness thật chưa nghiệm thu thủ
+> công; Codex và Antigravity không báo chi phí USD (với Codex Bint tự quy ra theo giá API); mạng và agent ngoài chưa bị chặn ở tầng
+> hệ điều hành (khoá `security.*` mới là khai báo). Giới hạn đã biết: [docs/status.md](docs/status.md); trạng thái và kế hoạch
+> nghiệm thu từng tiêu chí: [docs/acceptance.md](docs/acceptance.md).
 
 ## Tài liệu
 
 | Chủ đề | Tài liệu |
 |---|---|
-| Cài đặt, khởi tạo, lệnh CLI và phím tắt TUI | [docs/usage.md](docs/usage.md) |
+| Cài đặt (bản dựng sẵn hoặc từ mã nguồn), nâng cấp, khởi tạo, lệnh CLI, profile harness và phím tắt TUI | [docs/usage.md](docs/usage.md) |
 | Kiến trúc, luồng sự kiện và lưu trữ | [docs/architecture.md](docs/architecture.md) |
 | Cấu hình YAML, harness/mô hình theo role, ngân sách | [docs/configuration.md](docs/configuration.md) |
 | Tri thức, Context Engine và vòng đời | [docs/knowledge.md](docs/knowledge.md) |
@@ -266,6 +314,7 @@ tự: `--lang` > `BINT_LANG` > `ui.language` trong cấu hình > `LC_ALL`/`LANG`
 | Khung đánh giá, chống rò rỉ và biến thể ngữ cảnh | [docs/evaluation.md](docs/evaluation.md) |
 | Tiến hoá tri thức L1, skill L2, bài học và cycle | [docs/evolution.md](docs/evolution.md) |
 | Thành phần quy trình: guidance, guardrail, script, strategy | [docs/harness-components.md](docs/harness-components.md) |
+| Trạng thái triển khai, giới hạn vận hành và nghiệm thu | [docs/status.md](docs/status.md), [docs/acceptance.md](docs/acceptance.md) |
 | Mục lục đầy đủ, kế hoạch và biên bản nghiệm thu | [docs/README.md](docs/README.md) |
 
 ## Phát triển
@@ -274,6 +323,7 @@ tự: `--lang` > `BINT_LANG` > `ui.language` trong cấu hình > `LC_ALL`/`LANG`
 go test ./...                 # gồm kiểm thử đầu-cuối build tệp thực thi thật
 go test -race ./...           # cần CGO/gcc
 GOOS=windows go vet ./...     # kiểm tra biên dịch chéo Windows
+bint test affected --run      # sau khi sửa mã: chỉ chạy test bị ảnh hưởng bởi thay đổi chưa commit (CI vẫn là lần kiểm cuối)
 ```
 
 CI chạy `gofmt`, `go mod tidy -diff`, `go vet` và `staticcheck` cho Linux lẫn Windows, `go test -race`

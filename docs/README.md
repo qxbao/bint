@@ -7,17 +7,17 @@ Cài đặt và khởi tạo nhanh xem tại [README.md](../README.md).
 
 | Tài liệu | Nội dung |
 |---|---|
-| [Sử dụng CLI và TUI](usage.md) | Cài đặt, `bint init` và hiện diện trong Git, mã thoát, luồng lệnh chính, mở và điều khiển giao diện terminal |
+| [Sử dụng CLI và TUI](usage.md) | Cài đặt (bản dựng sẵn hoặc từ mã nguồn) và nâng cấp, `bint init` và hiện diện trong Git, mã thoát, luồng lệnh chính (`b-do`, tự commit khi done, `bint test affected`, skill/flow tuỳ biến), profile harness `bint iso`, mở và điều khiển giao diện terminal |
 | [Kiến trúc và dữ liệu](architecture.md) | Cây package, luồng ghi nhận qua spool, thư mục trạng thái, nguồn chuẩn và dữ liệu dẫn xuất |
 | [Cấu hình](configuration.md) | Các lớp YAML, mặc định, chọn harness/mô hình theo role, giới hạn ngân sách và khoá dự phòng |
 | [Tri thức và Context Engine](knowledge.md) | Bootstrap (P2), nhập tài liệu, vòng đời tri thức, kiểm tra xác định được, Context Engine, MCP và hook (P3) |
-| [Workflow và multi-harness](workflows.md) | `b-req`/`b-feat`/`b-review`/`b-do` (P4), hợp đồng artifact v1, độ sâu lập kế hoạch, lớp phủ skill và adapter đa harness (P5) |
+| [Workflow và multi-harness](workflows.md) | `b-req`/`b-feat`/`b-review`/`b-do`/`b-debug` (P4), luồng B′ mặc định, hợp đồng artifact v1, độ sâu lập kế hoạch, lớp phủ skill, skill và flow tuỳ biến, chọn test bị ảnh hưởng bằng bgraph, tự commit, adapter đa harness (P5) và quản lý MCP |
 | [Khung đánh giá](evaluation.md) | Khai thác tác vụ từ Git, đặc tả đề bài, môi trường cô lập, chống rò rỉ, các nhánh đánh giá và biến thể `bint@…` (P1) |
 | [Tiến hoá](evolution.md) | Tiến hoá tri thức L1 (P6), skill L2 (P7), bài học từ thất bại, Probe tuần tự, chế độ deferred và vòng `evolve cycle` (P8) |
 | [Thành phần quy trình](harness-components.md) | `.bint/harness` (chỉ dẫn, guardrail, script, chiến lược ngữ cảnh), lệnh `bint harness component`/`render`, thực thi qua hook, đo trong eval và đề xuất tiến hoá (P8, kế hoạch H) |
 | [Trạng thái và giới hạn](status.md) | Tổng hợp khả năng đã triển khai, kết quả đo đã có và giới hạn vận hành |
 | [Nghiệm thu](acceptance.md) | **Nguồn chuẩn duy nhất về nghiệm thu:** trạng thái từng giai đoạn, tiêu chí còn mở (mã `NT-…`), kế hoạch các vòng nghiệm thu đã gom và hướng dẫn chạy |
-| [Phát triển và CI/CD](ci-cd.md) | Kiểm tra cục bộ trên Linux/Windows/macOS, lưu ý chạy test từ phiên agent và quy trình phát hành |
+| [Phát triển và CI/CD](ci-cd.md) | Kiểm tra cục bộ trên Linux/Windows/macOS, chia test giữa các runner, lưu ý chạy test từ phiên agent, `bint test affected` trong CI và quy trình phát hành |
 
 ## Thiết kế và kế hoạch
 
@@ -38,6 +38,12 @@ Cài đặt và khởi tạo nhanh xem tại [README.md](../README.md).
 | [Kế hoạch custom skill/flow](custom-flow-plan.md) | Skill tuỳ biến, flow tuỳ biến, `b-add-skill`/`b-add-flow`, `bint skill test` (GĐ1–6 đã triển khai; chờ nghiệm thu thủ công `NT-CF-MANUAL`) |
 | [Kế hoạch profile harness](iso-plan.md) | `bint iso`: profile tài khoản/cấu hình tách biệt cho `claude`/`codex` (HOME giả, Codex LB, cache chia sẻ, GC, đồng bộ cấu hình, nhập từ ai-isolator); GĐ0–6 đã viết mã, chờ nghiệm thu `NT-ISO-PROF-*` |
 | [Kế hoạch vòng chạy dự đoán được](run-predictability-plan.md) | mô phỏng vòng chạy (đề xuất) và ước lượng từ lịch sử, phát hiện vòng sửa không tiến triển (đo offline và chế độ bóng trước khi dừng sớm), trần kích thước khối `AGENTS.md`, thử nghiệm effort (bản đề xuất, chưa có phiếu) |
+| [Kế hoạch skill `b-ui`](b-ui-plan.md) | Nghiên cứu 10 bộ skill giao diện, phản biện và kế hoạch đo; skill gốc `b-ui` và tiêu chí b-ui trong `b-do`/`b-do-fast`/`b-review` đã thêm, chưa đo hiệu quả |
+| [Kế hoạch nối tiếp phiên của bước](step-continuation-plan.md) | Phân loại lý do dừng của bước, nối tiếp phiên cũ thay vì chạy lại từ đầu (driver session và process); [bàn giao](step-continuation-handoff.md) ghi trạng thái từng giai đoạn (2026-11-16) |
+| [Kế hoạch giảm quỹ thời gian và token của luồng B′](bprime-budget-plan.md) | Bản nháp chờ duyệt (2026-11-21), chưa việc nào được làm thử |
+| [Benchmark Bint so với không dùng Bint](benchmark-bint-vs-plain-plan.md) | Kế hoạch các đợt đo: [lần 1](benchmark-bint-vs-plain-plan.md), [lần 2](benchmark-bint-vs-plain-v2-plan.md), [lần 3](benchmark-bint-vs-plain-v3-plan.md), [đợt 6](benchmark-bint-vs-plain-v6-plan.md); kết quả tổng hợp ở [evals/bench-bint-vs-plain-tong-hop.md](evals/bench-bint-vs-plain-tong-hop.md) |
+| [Khảo sát tương thích macOS](macos-compatibility.md) | Lỗi đường dẫn qua symlink và giả định Linux/GNU trong fixture đã sửa kèm kiểm thử hồi quy (2026-11-14) |
+| [ADR 0001: nhập kỷ luật từ mattpocock/skills và pstack](adr/0001-mattpocock-skills.md) | Quyết định kiến trúc đã chấp nhận cho kế hoạch tích hợp skill ở trên |
 
 ## Nghiệm thu và thực nghiệm
 
@@ -45,7 +51,11 @@ Trạng thái nghiệm thu hiện tại, tiêu chí còn mở và kế hoạch c
 
 Bản ghi lịch sử (bất biến): [mục lục thực nghiệm và nghiệm thu](evals/README.md) gồm các báo cáo chạy harness
 thật (Claude Code, Codex, hỗn hợp Claude↔Codex) và các biên bản nghiệm thu theo commit (`P0–P4`, `P5`, `P6`,
-tái nghiệm thu và biên bản đóng lỗi).
+tái nghiệm thu và biên bản đóng lỗi). Các đợt sau đó chưa có trong mục lục đó, xem thẳng trong `evals/`: vòng nghiệm thu
+[V0](evals/v0-p6-fixes-2026-11-13/README.md) và [V1](evals/v1-real-session-2026-11-16/README.md), benchmark Bint so với không dùng
+Bint ([tổng hợp 5 đợt](evals/bench-bint-vs-plain-tong-hop.md), [đợt 6](evals/bench-bint-vs-plain-v6-20261120/README.md),
+[đợt 7](evals/bench-abbp-v7-20261121/README.md), [đợt 8](evals/bench-l2-v8-20261121/README.md)). Nhật ký bàn giao giữa máy:
+[progress/core-improvements-20261118](progress/core-improvements-20261118/README.md).
 
 Khối `bint:begin … bint:end` trong `AGENTS.md` và `CLAUDE.md` ở gốc repository do Bint sinh từ
 `.bint/knowledge/items/`; sửa mục nguồn rồi chạy `bint bootstrap publish`, không sửa tay khối đã sinh.
