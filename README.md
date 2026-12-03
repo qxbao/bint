@@ -5,7 +5,9 @@
     </picture>
     <br>
     <br>
-    <em>"Ghi nhận, đo lường và tri thức cho coding agent."</em>
+    <strong>Meta-harness &amp; Task Manager cho coding agent</strong>
+    <br>
+    <em>"Một lớp điều phối trên Claude Code, Codex, Antigravity và omp: giao việc, kiểm chứng, ghi nhận và tiến hoá có bằng chứng."</em>
     <br>
     <br>
     <a href="https://github.com/qxbao/bint/releases">
@@ -30,10 +32,17 @@
   <a href="docs/status.md">Trạng thái</a>
 </h4>
 
-**Bint** là CLI và giao diện terminal chạy cạnh coding agent (Claude Code, Codex, Antigravity, omp): ghi nhận
-từng lượt chạy, giữ tri thức dự án **có bằng chứng** do người duyệt, điều phối workflow
-yêu cầu → triển khai → review trên nhiều harness, đánh giá trong môi trường Git cô lập và chỉ tiến hoá
-tri thức/skill khi số đo chứng minh là có ích.
+**Bint** là **meta-harness và trình quản lý tác vụ** cho coding agent. Thay vì thay thế Claude Code, Codex, Antigravity hay
+omp, Bint đứng trên chúng như một lớp điều phối chung (CLI + giao diện terminal):
+
+- **Meta-harness**: một cấu hình cho mọi harness: role nào chạy harness và mô hình nào (vd Claude lập kế hoạch, Codex viết
+  mã), skill, hook, MCP gateway và tri thức dự án được xuất bản đồng nhất cho từng harness; profile tách biệt để chạy nhiều tài
+  khoản song song.
+- **Task Manager**: mỗi việc là một tác vụ có phạm vi đường dẫn, tiêu chí chấp nhận và lệnh kiểm chứng, đi qua workflow
+  yêu cầu → triển khai → review với cổng do người kiểm soát; chạy song song trên worktree riêng, chỉ kiểm các test bị ảnh hưởng
+  và tự commit khi `done`.
+- **Có bằng chứng**: ghi nhận từng lượt chạy, giữ tri thức dự án kèm bằng chứng `tệp:dòng` do người duyệt, đánh giá trong môi
+  trường Git cô lập và chỉ tiến hoá tri thức/skill khi số đo chứng minh là có ích.
 
 ## Bắt đầu nhanh
 
@@ -55,7 +64,8 @@ irm https://raw.githubusercontent.com/qxbao/bint/main/install.ps1 | iex
 `BINT_VERSION` (ví dụ `v1.0.0`; mặc định bản phát hành mới nhất) chọn phiên bản, `BINT_INSTALL_DIR` chọn thư mục cài (mặc định
 `~/.local/bin` trên Unix, `%LOCALAPPDATA%\Programs\bint` trên Windows; script Windows thêm thư mục này vào `PATH` của người
 dùng). Tải tay `bint_<phiên bản>_<hệ điều hành>_<kiến trúc>.tar.gz` (`.zip` trên Windows) và `SHA256SUMS` ở
-[trang phát hành](https://github.com/qxbao/bint/releases). Nâng cấp bản dựng sẵn: chạy lại script.
+[trang phát hành](https://github.com/qxbao/bint/releases). Nâng cấp bản dựng sẵn: `bint update` (tải bản phát hành mới nhất,
+kiểm SHA-256 rồi thay tệp đang chạy; `--version X.Y.Z` chọn phiên bản) hoặc chạy lại script.
 
 **Build từ mã nguồn** (Go thuần, không cần CGO):
 
@@ -64,8 +74,12 @@ git clone https://github.com/qxbao/bint.git && cd bint
 go install ./cmd/bint
 ```
 
-Nâng cấp bản build từ mã nguồn: `bint update [--pull]` chỉ build lại và cài; sau đó chạy `bint init --update` (hoặc `bint sync`)
-trong từng repository để nhận khoá cấu hình và skill mới.
+Nâng cấp bản build từ mã nguồn: `bint update [--pull]` build lại và cài. Sau khi nâng cấp (cả hai cách), chạy `bint init --update`
+(hoặc `bint sync`) trong từng repository để nhận khoá cấu hình và skill mới.
+
+Chuyển từ bản build mã nguồn sang bản dựng sẵn: chạy script cài hoặc `bint update --release`. Bản dựng sẵn thay hẳn bản cũ: bint
+trong thư mục bin của Go (`GOBIN`, `GOPATH/bin`) bị gỡ để không che bản mới trong `PATH` (giữ lại bằng `BINT_KEEP_SOURCE_BUILD=1`
+cho script, `--keep-source-build` cho `bint update`).
 
 > [!NOTE]
 > Cả hai cách cần git >= 2.31 và CLI của harness muốn dùng; build từ mã nguồn cần thêm Go >= 1.25.1. Cách đặt biến
