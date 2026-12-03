@@ -39,12 +39,12 @@ skills:
     variants:
       agents: f2b29ca509e142d6
   b-do:
-    sha256: 9958767550a1c213
+    sha256: c5e27cc626802408
     published:
       - .agents/skills/b-do/SKILL.md
       - .claude/skills/b-do/SKILL.md
     variants:
-      agents: b0b33fce1d7c8984
+      agents: c080f356f1ec2abc
   b-do-fast:
     sha256: aa5735fbe65e8770
     published:

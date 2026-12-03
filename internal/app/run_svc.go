@@ -64,8 +64,8 @@ type RunWorkflowOptions struct {
 	Fast bool
 	// Variant: luồng b-do của phiếu mới (`--variant bprime|classic`, mặc định bprime theo workflow.variant, chỉ CLI; không có thẻ flag nên form TUI không đổi).
 	Variant string
-	// NoCommit: tắt tự commit cho phiếu mới (`--no-commit`, chỉ CLI; không có thẻ flag nên form TUI không đổi); mặc định theo workflow.commit.
-	NoCommit bool
+	// NoCommit: tắt tự commit cho phiếu mới (`--no-commit`; form TUI: mục nâng cao); mặc định theo workflow.commit.
+	NoCommit bool `flag:"no-commit" form:"advanced"`
 
 	GoalSet, VerifyCommandSet, AutonomySet bool
 	RunCallbacks

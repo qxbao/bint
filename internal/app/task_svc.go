@@ -164,8 +164,8 @@ type TaskNewOptions struct {
 	Fast bool
 	// Variant: luồng b-do của phiếu (`--variant classic|bprime`, chỉ CLI; không có thẻ flag nên form TUI không đổi); rỗng theo workflow.variant.
 	Variant string
-	// NoCommit: tắt tự commit cho phiếu này (`--no-commit`, chỉ CLI; không có thẻ flag nên form TUI không đổi); mặc định theo workflow.commit.
-	NoCommit bool
+	// NoCommit: tắt tự commit cho phiếu này (`--no-commit`; form TUI: mục nâng cao); mặc định theo workflow.commit.
+	NoCommit bool `flag:"no-commit" form:"advanced"`
 }
 
 // TaskNewDefaults: workflow b-do, độ sâu và driver tự chọn (như mặc định của cờ).

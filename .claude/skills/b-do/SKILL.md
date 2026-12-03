@@ -103,7 +103,7 @@ Cách dựng bốn nhánh A/A+/B/B′ để đo: `docs/workflows.md`, mục "Lu�
 
 Bint chọn **một lần lúc lập phiếu**, ghi vào phiếu: `shared` (agent sửa thẳng trên cây đang làm,
 người dùng thấy thay đổi ngay trong IDE) hay `worktree` (tác vụ chạy trong worktree Git riêng, thay đổi
-chỉ về cây này khi xong). Cả hai chế độ: khi tác vụ `done`, Bint tự commit riêng các tệp của tác vụ (Bước 1d). JSON của `bint task new` có `isolation`,
+chỉ về cây này khi xong). JSON của `bint task new` có `isolation`,
 `isolation_reason` (`concurrent_task` | `user` | `config` | `default`) và `isolation_tasks`.
 
 - Mặc định (`workflow.isolation: auto`): cây đang có tác vụ khác chưa kết thúc thì phiếu mới tự vào
@@ -146,17 +146,10 @@ Lặp lại hai lệnh cho tới khi `bint task ready --parent <cha>` rỗng. **
 `done` rồi thì phiếu kế tiếp mới xuất hiện trong `task ready`. Người dùng thấy toàn kế hoạch trong TUI: màn Tác vụ,
 phím `P` (cây) và `R` (đồ thị phụ thuộc).
 
-## Bước 1d — Commit khi xong
+## Bước 1d — Commit
 
-Mặc định (`workflow.commit: auto`) **Bint** (không phải bạn) commit thay đổi của tác vụ ngay khi nó `done`: chỉ các tệp của tác vụ,
-không cuốn thay đổi khác của người dùng, hook pre-commit chạy như thường. **Chọn một lần lúc lập phiếu**, ghi vào phiếu
-(`commit` và `commit_reason` trong JSON của `bint task new`):
-
-- Người dùng nói **đừng commit** / "để tôi tự commit" / "chưa commit" ⇒ lập phiếu với `--no-commit` (`bint task new … --no-commit`, hoặc
-  `bint run b-do --no-commit "…"`); chỉ dùng lúc lập phiếu, không đi cùng `--task`. Muốn đổi sau khi đã lập thì huỷ và lập lại.
-- Không commit được thì tác vụ **vẫn `done`**, thay đổi nằm chưa commit và lý do ở `notes` (tệp lẫn thay đổi chưa commit có sẵn của
-  người dùng, hook pre-commit lỗi, đang merge/rebase). Báo nguyên văn lý do cho người dùng; đừng tự commit thay.
-- Đã commit thì `bint run` / `complete` có `commit.sha` (và `Commit:` ở bản in): báo mã đó ở Bước 4.
+**Bint** (không phải bạn) tự commit tệp của tác vụ khi `done`. Người dùng muốn tự commit ⇒ `--no-commit` lúc lập phiếu.
+Không commit được: lý do ở `notes`, báo lại, đừng tự commit.
 
 ## Bước 2 — Giao việc cho các agent
 
@@ -317,7 +310,7 @@ không chạy được trong sandbox của phiên này thì đề nghị ngườ
 ## Bước 4 — Báo cáo
 
 Khi `task_status` là `done` (hoặc dừng hẳn), báo: task ID; các bước đã chạy hoặc bỏ qua và lý do;
-mỗi bước do agent nào (`harness/model`) chạy, chi phí; tệp đã sửa (`git status`) và mã commit Bint đã tạo (`commit.sha`) hoặc lý do không commit (Bước 1d); kết quả kiểm
+mỗi bước do agent nào (`harness/model`) chạy, chi phí; tệp đã sửa (`git status`), `commit.sha` hoặc lý do không commit; kết quả kiểm
 chứng; phát hiện review còn mở; việc người dùng cần làm (duyệt, xác nhận lệnh kiểm chứng…).
 
 Tác vụ `worktree` báo thêm: nơi chạy (`worktree`, `branch` trong `bint run status <id> --json`), **đã đưa về cây gốc chưa**

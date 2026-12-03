@@ -76,7 +76,7 @@ func TestAfterCommitPlan(t *testing.T) {
 			}
 		}
 		p, ok := afterCommitPlan(ctx, cfg("on", ""), tasksDir, repo)
-		if !ok || len(p.ecos) != 0 || p.head != head || p.stateDir != bg || filepath.Clean(p.main) != filepath.Clean(repo) {
+		if !ok || len(p.ecos) != 0 || p.head != head || p.stateDir != bg || !samePathTest(t, p.main, repo) {
 			t.Errorf("on (records=%v): plan = %+v, ok=%v", withRecords, p, ok)
 		}
 	}
@@ -110,4 +110,12 @@ func TestAfterCommitPlan(t *testing.T) {
 	if _, ok := afterCommitPlan(ctx, cfg("on", ""), tasksDir, t.TempDir()); ok {
 		t.Error("không phải repo phải bỏ")
 	}
+}
+
+// samePathTest so hai thư mục theo tệp thật (os.SameFile): trên Windows TempDir có thể ra tên ngắn 8.3 (RUNNER~1) còn git trả tên dài.
+func samePathTest(t *testing.T, a, b string) bool {
+	t.Helper()
+	fa, err1 := os.Stat(a)
+	fb, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
 }
