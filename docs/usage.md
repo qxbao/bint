@@ -61,11 +61,17 @@ biên dịch chéo được cho Linux/macOS/Windows. Khi dùng `go install`, đ�
 
 ### Nâng cấp
 
-- **Bản dựng sẵn:** chạy lại script cài (đặt `BINT_VERSION` để ghim phiên bản). `bint update` không dành cho cách này vì nó build
-  từ thư mục mã nguồn.
+- **Bản dựng sẵn:** `bint update` tải bản mới nhất từ GitHub Release, kiểm SHA-256 theo `SHA256SUMS` (lệch thì không cài) rồi
+  thay tệp đang chạy; đã đúng phiên bản thì không làm gì (`--force` để cài lại). `--version X.Y.Z` ghim phiên bản. Chạy lại script
+  cài cũng được. Biến môi trường giống script cài: `BINT_VERSION`, `BINT_DOWNLOAD_BASE`, `BINT_LATEST_URL`, `BINT_NO_VERIFY=1`.
+- **Chuyển từ bản build từ mã nguồn sang bản chính thức:** `bint update --release` (tệp đang chạy được thay bằng bản release).
+  Sau khi cài, `bint` khác trong `$GOBIN`, `$GOPATH/bin` (mặc định `~/go/bin`) hoặc đứng trước trong `PATH` bị gỡ nếu build info cho
+  thấy đó là Bint build không có `-trimpath`; tệp khác chỉ được cảnh báo. `--keep-source-build` để không gỡ.
 - **Build từ mã nguồn:** `bint update` chạy `go install ./cmd/bint` trong thư mục mã nguồn (`--source`, biến `BINT_SOURCE_DIR`, hoặc
   thư mục lúc build nếu không dùng `-trimpath`); `--pull` chạy `git pull --ff-only` trước. Mặc định chỉ build mã đang có, kể cả
   thay đổi chưa commit.
+- Chế độ được chọn theo phiên bản của bản đang chạy: có hậu tố `-dev` (mặc định khi build từ mã nguồn) là chế độ mã nguồn, ngược
+  lại là release; `--release`/`--version` ép release, `--source`/`--pull`/`BINT_SOURCE_DIR` ép mã nguồn.
 - Sau khi nâng cấp, chạy `bint init --update` (hoặc `bint sync`) trong từng repository để thêm khoá cấu hình mới và xuất bản skill
   gốc mới. Binary cũ hơn bản đã ghi trong `core.lock` thì `bint sync` từ chối ghi skill (`--allow-downgrade` để ép).
 
@@ -78,7 +84,7 @@ bint init --git local    # dùng Bint riêng trên máy: tệp của Bint không
 bint init --harness claude,codex --mcp   # chọn harness bật khi tạo cấu hình mới; đăng ký MCP server của Bint (bỏ: --no-mcp)
 bint doctor [--json]     # kiểm tra môi trường, cấu hình, hook, MCP, bản ghi dynamic của bgraph
 bint sync                # ghép skill gốc + lớp phủ + skill/flow tuỳ biến rồi xuất bản cho harness (sau khi sửa lớp phủ hoặc nâng cấp)
-bint update [--pull]     # (build từ mã nguồn) chỉ build lại + cài (go install ./cmd/bint); sau đó bạn chạy bint init --update hoặc bint sync trong từng repository
+bint update              # tải bản release, hoặc build lại từ mã nguồn (xem "Nâng cấp"); sau đó bạn chạy bint init --update hoặc bint sync trong từng repository
 bint runs list           # lượt chạy đã ghi nhận (tự nạp spool trước)
 bint runs show <id>      # chi tiết, chấp nhận tiền tố ID
 bint status

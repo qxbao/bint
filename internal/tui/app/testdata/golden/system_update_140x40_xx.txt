@@ -6,9 +6,9 @@
 │  ⟦Binary~~~⟧  /home/u/go/bin/bint                                                                                                        │
 │  ⟦Source~~~⟧  /home/u/src/bint                                                                                                           │
 │                                                                                                                                          │
-│  ⟦Rebuilds and installs Bint from the source directory with go install ./cmd/bint (u). Can git pull --ff-only first. When done it        │
-│  offers to restart.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧                                                          │
-│                                                                                                                                          │
+│  ⟦Updates Bint (u): an official release downloads the latest GitHub Release (SHA-256 verified); a source build rebuilds with go install  │
+│  ./cmd/bint and can git pull --ff-only first. When done it offers to                                                                     │
+│  restart.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧                                           │
 │                                                                                                                                          │
 │                                                                                                                                          │
 │                                                                                                                                          │

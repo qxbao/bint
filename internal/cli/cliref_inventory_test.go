@@ -119,6 +119,8 @@ var baseExclusions = []exclusion{
 }
 
 var litsrUsage = []struct{ file, contains string }{
+	{"app/update.go", "--release và --version không dùng cùng --source hay --pull"},
+	{"app/update.go", "--version %q không hợp lệ"},
 	{"app/eval_cases.go", "--from-tasks không đi cùng --rev"},
 	{"app/doctor_version.go", "cập nhật bint (`bint update --pull`)"},
 	{"app/doctor_version.go", "chạy `bint update --pull`; đừng"},

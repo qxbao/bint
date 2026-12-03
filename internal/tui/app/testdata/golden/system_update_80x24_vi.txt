@@ -6,9 +6,9 @@
 │  Tệp          /home/u/go/bin/bint                                            │
 │  Mã nguồn     /home/u/src/bint                                               │
 │                                                                              │
-│  Build lại và cài Bint từ thư mục mã nguồn bằng go install ./cmd/bint (u).   │
-│  Có thể git pull --ff-only trước. Sau khi cài xong sẽ hỏi khởi động lại.     │
-│                                                                              │
+│  Cập nhật Bint (u): bản phát hành tải bản mới nhất từ GitHub Release (kiểm   │
+│  SHA-256); bản build từ mã nguồn build lại bằng go install ./cmd/bint, có    │
+│  thể git pull --ff-only trước. Sau khi cài xong sẽ hỏi khởi động lại.        │
 │                                                                              │
 │                                                                              │
 │                                                                              │

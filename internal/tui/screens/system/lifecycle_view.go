@@ -131,7 +131,10 @@ func (m *Model) updateView(env ui.Env) string {
 	if info.Exe != "" {
 		out = append(out, kv(th, lw, m.t("sy.update.exe"), text.Path(info.Exe, max(iw-lw-4, 16))))
 	}
-	if info.SourceErr != nil {
+	if info.SourceErr != nil && app.IsReleaseVersion(info.Version) {
+		// Bản phát hành không cần mã nguồn: u tải từ GitHub Release.
+		out = append(out, kv(th, lw, m.t("sy.update.source"), m.t("sy.update.release")))
+	} else if info.SourceErr != nil {
 		out = append(out, kv(th, lw, m.t("sy.update.source"), th.S(theme.Warn, m.t("sy.update.nosource"))))
 	} else {
 		out = append(out, kv(th, lw, m.t("sy.update.source"), text.Path(info.Source, max(iw-lw-4, 16))))

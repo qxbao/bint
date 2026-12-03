@@ -85,7 +85,14 @@ func FindSource(explicit string) (string, error) {
 type UpdateOptions struct {
 	Source string `flag:"source" form:"suggest=bint_source"` // rỗng = FindSource
 	Pull   bool   `flag:"pull"`                              // git pull --ff-only trước khi build
-	Out    io.Writer
+	// Release: cài bản dựng sẵn từ GitHub Release (mặc định khi binary đang chạy là bản phát hành).
+	Release bool `flag:"release" form:"hidden"`
+	Force   bool `flag:"force" form:"hidden"` // cài lại dù đã đúng phiên bản
+	// KeepSourceBuild: không gỡ các bản build từ mã nguồn che khuất bản release.
+	KeepSourceBuild bool `flag:"keep-source-build" form:"hidden"`
+	// Version: phiên bản release cần cài (cờ --version; không có thẻ flag vì phép phủ cờ bỏ qua tên "version").
+	Version string
+	Out     io.Writer
 }
 
 // UpdateDefaults: thư mục mã nguồn tìm được (nếu có) và không pull.
@@ -99,6 +106,12 @@ func UpdateDefaults() UpdateOptions {
 
 // Validate kiểm thư mục mã nguồn chỉ định rõ (không rỗng) đúng là mã nguồn Bint; lỗi là UsageError (mã thoát 2).
 func (o UpdateOptions) Validate() error {
+	if (o.Release || o.Version != "") && (o.Source != "" || o.Pull) {
+		return UsageError{Err: errors.New("--release và --version không dùng cùng --source hay --pull")}
+	}
+	if o.Version != "" && !releaseVersionRe.MatchString(strings.TrimPrefix(o.Version, "v")) {
+		return UsageError{Err: fmt.Errorf("--version %q không hợp lệ (cần X.Y.Z hoặc X.Y.Z-rc.N)", o.Version)}
+	}
 	if o.Source == "" {
 		return nil
 	}
@@ -118,14 +131,24 @@ type UpdateResult struct {
 	Pulled    string // đầu ra git pull (nếu có)
 	Mismatch  bool   // Target khác Current: lệnh `bint` trong PATH có thể không phải bản mới
 	OldBackup string // Windows: bản cũ được đổi tên để ghi được bản mới
+
+	// Chế độ release (OldRev/NewRev là số phiên bản).
+	Release  bool
+	UpToDate bool     // đã đúng phiên bản, không làm gì
+	Removed  []string // bản build từ mã nguồn đã gỡ
+	Warnings []string // bint khác được giữ lại
 }
 
-// UpdateSelf build lại và cài Bint từ thư mục mã nguồn bằng `go install ./cmd/bint`.
+// UpdateSelf cập nhật Bint: tải bản release (xem update_release.go) hoặc build lại từ thư mục mã nguồn bằng
+// `go install ./cmd/bint`.
 func UpdateSelf(ctx context.Context, opts UpdateOptions) (UpdateResult, error) {
 	var res UpdateResult
 	out := opts.Out
 	if out == nil {
 		out = io.Discard
+	}
+	if opts.useRelease() {
+		return updateRelease(ctx, opts, out)
 	}
 	src, err := FindSource(opts.Source)
 	if err != nil {

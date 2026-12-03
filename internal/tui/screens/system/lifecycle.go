@@ -411,6 +411,12 @@ func (m *Model) onUpdateDone(msg actions.ResultMsg) tea.Cmd {
 	if r.OldBackup != "" {
 		body = append(body, "", m.t("sy.update.backup", i18n.A{"path": text.TildeIn(r.OldBackup)}))
 	}
+	for _, p := range r.Removed {
+		body = append(body, "- "+text.TildeIn(p))
+	}
+	for _, w := range r.Warnings {
+		body = append(body, m.th.S(theme.Warn, "! "+w))
+	}
 	if !m.o.CanRestart {
 		m.infoBox(m.t("sy.update.reopen.title"), append(body, "", m.t("sy.update.reopen.body")))
 		return nil

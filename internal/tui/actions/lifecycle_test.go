@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -117,7 +118,7 @@ func TestSystemUpdateJobStreamsLogAndResult(t *testing.T) {
 	if !ok || a.Job == nil || a.CLIPath != "update" || !a.Writes || a.JobInfo == nil {
 		t.Fatalf("system.update phải là việc nền ghi có CLIPath update: %+v", a)
 	}
-	if fl := a.Flags(); len(fl) != 2 || fl[0] != "pull" || fl[1] != "source" {
+	if fl := a.Flags(); strings.Join(fl, " ") != "force keep-source-build pull release source" {
 		t.Fatalf("cờ của system.update: %v", fl)
 	}
 	run := func(fn func(context.Context, app.UpdateOptions) (app.UpdateResult, error), opts app.UpdateOptions) (actions.UpdateOutcome, []string, error) {
@@ -140,7 +141,7 @@ func TestSystemUpdateJobStreamsLogAndResult(t *testing.T) {
 		o.Out.Write([]byte("go: downloading x\nbuilding\r\nlast"))
 		return res, nil
 	}, app.UpdateOptions{Pull: true})
-	if err != nil || oc.Result != res || !seen.Pull || seen.Out == nil {
+	if err != nil || !reflect.DeepEqual(oc.Result, res) || !seen.Pull || seen.Out == nil {
 		t.Fatalf("kết quả: %+v %v %+v", oc, err, seen)
 	}
 	want := []string{"go: downloading x", "building", "last"}
