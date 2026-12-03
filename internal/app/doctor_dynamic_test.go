@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"bint/internal/testutil"
 )
@@ -13,6 +14,10 @@ import (
 // phải báo thiếu, vì lớp dynamic đang bật mà không thu hẹp được gì. Không có [dynamic_layer] và chưa ghi thì không có dòng nào.
 func TestDoctorDynamicAutoFollowsDynamicLayer(t *testing.T) {
 	testutil.Isolate(t)
+	// Mở chỉ mục bgraph trên Windows CI có lúc vượt 20 s; hết giờ thì doctor bỏ dòng dynamic lặng lẽ và test đỏ nhầm.
+	old := dynamicStatusTimeout
+	dynamicStatusTimeout = 3 * time.Minute
+	t.Cleanup(func() { dynamicStatusTimeout = old })
 	files := map[string]string{
 		"go.mod":         "module demo\n\ngo 1.21\n",
 		"a/a.go":         "package a\n\nfunc F() int { return 1 }\n",

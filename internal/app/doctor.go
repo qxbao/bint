@@ -645,7 +645,7 @@ func goFlagsCheck(ctx context.Context, r *DoctorReport, root, tc string, runnerA
 }
 
 // dynamicStatusTimeout chặn lần mở chỉ mục bgraph của dynamicChecks: doctor chạy ở nền của TUI nên không được treo lâu.
-const dynamicStatusTimeout = 20 * time.Second
+var dynamicStatusTimeout = 20 * time.Second // biến để kiểm thử nới trên máy CI chậm
 
 // dynamicChecks cảnh báo bản ghi lớp dynamic của bgraph cũ hoặc thiếu. workflow.verify.dynamic có thể bật mà bản ghi không dùng được thì lớp này không thu
 // hẹp gì (kiểm hẹp và cổng mục tiêu chạy cả gói) và không có tín hiệu nào khác báo điều đó. Chỉ xét khi đã có lệnh kiểm thử xác nhận (khi đó Bint mới
