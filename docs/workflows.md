@@ -950,10 +950,22 @@ bint test record --if-stale            # chỉ ghi hệ sinh thái thiếu hoặ
 Khoá `workflow.verify.dynamic` (`auto` theo `[dynamic_layer]` của `bgraph.toml` | `on` | `off`) bật lớp này cho mọi lần chọn test của Bint; khoá
 `workflow.verify.dynamic_record` (`auto` | `off`) cho phép Bint **tự làm mới** bản ghi: khi dynamic bật và cây làm việc chính sạch, lần chọn test kế tiếp tách một tiến
 trình nền chạy `bint test record --if-stale` (sau mỗi lần HEAD đổi, ngay sau commit của Bint thì không chờ; nhật ký `<state>/bgraph/dynamic-refresh.log`,
-`BINT_DYNAMIC_RECORD_OFF=1` để tắt tạm). Mọi lượt ghi (cả ghi tay) chỉ lưu bản ghi khi lúc xong HEAD và cây làm việc vẫn như lúc bắt đầu: task khác
-land hay tệp bị sửa giữa chừng thì bản ghi của hệ sinh thái đang chạy bị bỏ (`--allow-dirty`: so danh sách thay đổi với lúc đầu), lượt nền làm lại khi cây
-sạch. Không bắt được: tệp bị sửa rồi trả lại như cũ trong lúc test chạy, và với `--allow-dirty` là sửa tiếp một tệp vốn đã bẩn. Repo nhận commit dày hơn
-thời gian một lượt ghi thì có thể không lượt nào được lưu. Bản ghi chỉ dùng được khi tham số/môi trường khớp lúc ghi: `workflow.verify.runner_args` và `runner_env`
+`BINT_DYNAMIC_RECORD_OFF=1` để tắt tạm).
+
+Mọi lượt ghi (cả ghi tay) chỉ lưu trọn bản ghi khi lúc xong HEAD, reflog và cây làm việc vẫn như lúc bắt đầu, và không tệp theo dõi hay chưa
+theo dõi không bị ignore nào đổi (mtime, kích thước) — nên sửa rồi trả lại giữa chừng cũng bị phát hiện (`--allow-dirty`: so danh sách thay đổi
+với lúc đầu). Đã đổi thì chỉ giữ bản ghi Go/Python/Node đầy đủ, đã qua mà không chạm tệp đổi (phụ thuộc không đổi, không có tệp thêm/xoá trong
+thư mục của phụ thuộc, Go: không đổi gì trong thư mục build closure); đổi manifest/cấu hình (`go.mod`, lockfile, `conftest.py`, tệp `.*`…) thì bỏ
+hết. Nhờ đó repo nhận commit dày vẫn tích được bản ghi; với Go vòng sau chỉ chạy phần còn thiếu.
+
+Lượt nền gặp checkout đổi hoặc bẩn thì chờ cây sạch và đứng yên (xem mỗi 30 giây, tổng tối đa 30 phút, hai lần xem liền nhau giống nhau) rồi ghi
+lại, tối đa 5 vòng; hết hạn thì lần kích hoạt sau làm tiếp. Trong lúc chờ nó không giữ khoá ghi, nên `bint test record` tay chạy được. Nhật ký
+được nối thêm, quá 1 MiB thì xoay sang `.log.1`.
+
+Còn sót: tệp chưa theo dõi được tạo rồi xoá trong lượt; tệp bị ignore và nội dung submodule; công cụ giữ nguyên mtime và kích thước khi sửa;
+jvm/.NET/Ruby/PHP bỏ cả bản ghi của lượt khi checkout đổi; Python/Node: mô-đun mới che mô-đun cũ từ thư mục không chứa phụ thuộc nào; Python/Node
+không ghi tiếp được nên vòng sau chạy lại cả bộ.
+Bản ghi chỉ dùng được khi tham số/môi trường khớp lúc ghi: `workflow.verify.runner_args` và `runner_env`
 (theo runner, hoặc `<runner>@<thư mục project>` cho monorepo) được chuyển cho bgraph, đổi chúng thì bản ghi thành cũ. `bint doctor` báo trạng thái bản ghi và cảnh báo
 cờ `go test` không đọc được từ lệnh kiểm chứng. Chi tiết từng khoá: [configuration.md](configuration.md).
 

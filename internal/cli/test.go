@@ -30,6 +30,7 @@ func newTestRecordCmd(stdio IO) *cobra.Command {
 		timeout    time.Duration
 		allowDirty bool
 		ifStale    bool
+		waitQuiet  bool
 		quiet      bool
 		stateDir   string
 		status     bool
@@ -52,7 +53,8 @@ của các hàm đã xong vẫn được lưu, chạy lại lệnh chỉ chạy 
 (workflow.verify.dynamic_record: auto): khi dynamic bật (dynamic: on, hoặc bgraph.toml bật và chưa có bản ghi, hoặc hệ sinh thái đã có
 bản ghi), lần chọn test kế tiếp tách một tiến trình nền chạy lệnh này khi cây làm việc chính sạch: sau mỗi lần HEAD đổi (cách nhau ít nhất
 10 phút; ngay sau commit của Bint thì không chờ) hoặc vài giờ một lần, nhật ký ở <state>/bgraph/dynamic-refresh.log. Ghi xong mà HEAD đã
-đổi (commit đến lúc đang ghi) và cây sạch thì lượt nền ghi thêm một vòng cho HEAD mới, tối đa 5 vòng.`,
+đổi (commit đến lúc đang ghi) và cây sạch thì lượt nền ghi thêm một vòng cho HEAD mới, tối đa 5 vòng; cây đổi hoặc bẩn giữa chừng thì
+lượt nền chờ cây đứng yên (tối đa 30 phút) rồi ghi lại.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, err := cwd()
@@ -77,7 +79,7 @@ bản ghi), lần chọn test kế tiếp tách một tiến trình nền chạy
 				fmt.Fprint(stdio.Out, app.FormatRecordStatus(sts))
 				return nil
 			}
-			o := app.TestRecordOptions{Units: units, Jobs: jobs, Timeout: timeout, AllowDirty: allowDirty, IfStale: ifStale, StateDir: stateDir}
+			o := app.TestRecordOptions{Units: units, Jobs: jobs, Timeout: timeout, AllowDirty: allowDirty, IfStale: ifStale, WaitQuiet: waitQuiet, StateDir: stateDir}
 			for _, e := range ecos {
 				for _, p := range strings.Split(e, ",") {
 					if p = strings.TrimSpace(p); p != "" {
@@ -111,6 +113,8 @@ bản ghi), lần chọn test kế tiếp tách một tiến trình nền chạy
 	f.DurationVar(&timeout, "timeout", 0, "giới hạn thời gian mỗi đơn vị (mặc định theo bgraph: 10 phút)")
 	f.BoolVar(&allowDirty, "allow-dirty", false, "ghi cả khi cây làm việc khác HEAD")
 	f.BoolVar(&ifStale, "if-stale", false, "chỉ ghi hệ sinh thái có bản ghi thiếu hoặc cũ")
+	f.BoolVar(&waitQuiet, "wait-quiet", false, "với --if-stale: cây đổi hoặc bẩn thì chờ đứng yên rồi ghi lại")
+	_ = f.MarkHidden("wait-quiet")
 	f.BoolVar(&quiet, "quiet", false, "không in tiến độ và tóm tắt")
 	f.BoolVar(&status, "status", false, "chỉ báo trạng thái bản ghi từng hệ sinh thái (mới/cũ/thiếu, bgraph dynamic status) rồi thoát, không ghi gì")
 	f.BoolVar(&asJSON, "json", false, "với --status: xuất JSON")

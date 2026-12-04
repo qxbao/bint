@@ -187,7 +187,7 @@ func spawnLockPath(stateDir string) string {
 func logPath(stateDir string) string { return filepath.Join(stateDir, "dynamic-refresh.log") }
 
 // Record ghi bản ghi của lớp dynamic vào <StateDir>/dynamic/<eco>.jsonl. Giữ khoá độc quyền suốt lượt; có lượt khác đang chạy thì ErrBusy.
-// HEAD hoặc cây làm việc đổi trong lúc ghi thì ErrMoved, bản ghi của hệ sinh thái đang chạy không được lưu (hệ đã lưu trước đó vẫn giữ).
+// HEAD hoặc cây làm việc đổi trong lúc ghi thì ErrMoved, hệ sinh thái đang chạy chỉ lưu bản ghi không chạm tệp đổi (hệ đã lưu trước đó vẫn giữ).
 func Record(ctx context.Context, o Options) (res Result, err error) {
 	if o.StateDir == "" {
 		return res, errors.New("không xác định được thư mục state của bgraph (dự án chưa `bint init`?)")
@@ -326,8 +326,9 @@ func RecordedEcos(stateDir string) []string {
 // RecordFollowing chạy record tối đa maxRounds vòng. Sau mỗi vòng xong không lỗi, đọc lại HEAD (cur): đổi so với vòng vừa ghi và cây sạch (clean)
 // thì ghi thêm một vòng cho HEAD mới, để commit đến lúc lượt đang chạy (khoá bận nên lượt kích hoạt bị bỏ) không bị sót. HEAD được đọc sau khi
 // record đã nhả khoá: lượt kích hoạt đến trước lúc nhả (bị bỏ) có commit nằm trước lần đọc, lượt đến sau thì giành được khoá. Trả kết quả gộp
-// các vòng và HEAD của vòng cuối; lỗi của một vòng dừng vòng lặp (HEAD trả về là của vòng lỗi). Riêng ErrMoved (vòng bị bỏ vì checkout đổi) thì
-// chạy lại khi cây sạch, kể cả khi HEAD đã quay về như cũ; hết vòng hoặc cây còn bẩn thì trả ErrMoved.
+// các vòng và HEAD của vòng cuối; lỗi của một vòng dừng vòng lặp (HEAD trả về là của vòng lỗi). Riêng ErrMoved (checkout đổi) và ErrDirty thì
+// chạy lại khi cây sạch, kể cả khi HEAD đã quay về như cũ; hết vòng hoặc cây còn bẩn thì trả lỗi đó. clean được gọi khi không giữ khoá và có
+// thể chặn để chờ (QuietWaiter).
 func RecordFollowing(ctx context.Context, head string, maxRounds int, record func(context.Context) (Result, error), cur func(context.Context) string,
 	clean func(context.Context) bool) (res Result, last string, err error) {
 	last = head
@@ -335,7 +336,7 @@ func RecordFollowing(ctx context.Context, head string, maxRounds int, record fun
 	for i := 0; i < rounds; i++ {
 		r, rerr := record(ctx)
 		res = mergeResult(res, r)
-		moved := errors.Is(rerr, ErrMoved)
+		moved := errors.Is(rerr, ErrMoved) || errors.Is(rerr, ErrDirty)
 		if rerr != nil && !moved {
 			return res, last, rerr
 		}

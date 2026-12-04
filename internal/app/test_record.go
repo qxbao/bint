@@ -31,6 +31,8 @@ type TestRecordOptions struct {
 	AllowDirty bool
 	// IfStale chỉ ghi các hệ sinh thái có bản ghi thiếu/cũ; mọi thứ còn dùng được thì không làm gì.
 	IfStale bool
+	// WaitQuiet (lượt nền, cùng IfStale): checkout đổi hoặc bẩn giữa chừng thì chờ cây đứng yên rồi ghi lại (dynrec.QuietWaiter).
+	WaitQuiet bool
 	// StateDir ghi đè thư mục state của bgraph (rỗng: <state>/bgraph của dự án).
 	StateDir string
 	// Out nhận tiến độ từng đơn vị (nil: không in).
@@ -80,12 +82,16 @@ func TestRecord(ctx context.Context, dir string, o TestRecordOptions) (dynrec.Re
 		rounds = dynrec.MaxFollowRounds
 	}
 	head = strings.TrimSpace(head)
+	clean := func(ctx context.Context) bool { return dynrec.TreeClean(ctx, toplevel) }
+	if o.IfStale && o.WaitQuiet {
+		clean = dynrec.QuietWaiter(toplevel)
+	}
 	res, last, err := dynrec.RecordFollowing(ctx, head, rounds, record,
 		func(ctx context.Context) string {
 			h, _ := gitrepo.Run(ctx, toplevel, "rev-parse", "HEAD")
 			return strings.TrimSpace(h)
 		},
-		func(ctx context.Context) bool { return dynrec.TreeClean(ctx, toplevel) })
+		clean)
 	dynrec.Finish(stateDir, last, res, err)
 	return res, err
 }

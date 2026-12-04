@@ -2,7 +2,12 @@ package dynrec
 
 // bgraph đọc HEAD và chụp cây ở ĐẦU lượt ghi, chạy test hàng phút tới hàng giờ rồi lưu bản ghi theo blob OID của ảnh chụp đó mà không kiểm
 // lại. Cây chính đổi giữa chừng (task khác land, người sửa tệp) thì test đã chạy trên mã khác mã bản ghi khai. Vì vậy bgraph ghi vào tệp tạm
-// (RecordOptions.Out), và bản ghi chỉ được nhập vào kho khi bản checkout còn nguyên như lúc bắt đầu.
+// (RecordOptions.Out), và bản ghi chỉ được nhập vào kho khi bản checkout còn nguyên như lúc bắt đầu; đã đổi thì chỉ nhập phần không chạm tệp
+// đổi (salvage.go).
+//
+// Sửa rồi trả lại giữa chừng không hiện ở HEAD hay status, nên còn so (mtime, kích thước) của mọi tệp theo dõi và chưa theo dõi không bị
+// ignore giữa hai đầu lượt. So hai ảnh thay vì "mtime >= lúc bắt đầu" để không lệ thuộc đồng hồ (mtime của hệ tệp thô hơn và có thể chậm hơn
+// time.Now); chỉ stat, không đọc nội dung, nên vài nghìn tệp vẫn rẻ.
 
 import (
 	"context"
@@ -11,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/qxbao/bgraph"
 
@@ -18,7 +24,7 @@ import (
 )
 
 // ErrMoved: HEAD hoặc cây làm việc đổi trong lúc ghi, bản ghi của vòng đó bị bỏ.
-var ErrMoved = errors.New("HEAD hoặc cây làm việc đổi trong lúc ghi nên bản ghi vừa chạy bị bỏ (ghi lại khi cây sạch và đứng yên)")
+var ErrMoved = errors.New("HEAD hoặc cây làm việc đổi trong lúc ghi nên bản ghi chạm tệp đã đổi bị bỏ (ghi lại khi cây sạch và đứng yên)")
 
 type recordFunc func(context.Context, *bgraph.Index, bgraph.RecordOptions) (bgraph.RecordSummary, error)
 
@@ -32,9 +38,66 @@ type checkout struct {
 	// reflog: kích thước logs/HEAD; commit, merge, reset, checkout đều nối thêm, nên bắt được cả HEAD đi rồi quay lại.
 	reflog int64
 	status string
+	files  map[string]stamp
+}
+
+type stamp struct {
+	mtime time.Time
+	size  int64
 }
 
 func readCheckout(ctx context.Context, root string) (c checkout, err error) {
+	if c, err = readHead(ctx, root); err != nil {
+		return c, err
+	}
+	c.files, err = readStamps(ctx, root)
+	return c, err
+}
+
+// readStamps stat mọi tệp theo dõi và chưa theo dõi không bị ignore (khoá: đường dẫn tính từ gốc repo). Tệp đã xoá không có mặt; submodule
+// (thư mục) bỏ qua.
+func readStamps(ctx context.Context, root string) (map[string]stamp, error) {
+	top, err := gitrepo.Run(ctx, root, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return nil, err
+	}
+	top = filepath.FromSlash(strings.TrimSpace(top))
+	out, err := gitrepo.Run(ctx, top, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]stamp{}
+	for _, p := range strings.Split(out, "\x00") {
+		if p == "" {
+			continue
+		}
+		if fi, err := os.Lstat(filepath.Join(top, filepath.FromSlash(p))); err == nil && !fi.IsDir() {
+			files[p] = stamp{fi.ModTime(), fi.Size()}
+		}
+	}
+	return files, nil
+}
+
+// changedFiles là các tệp đổi giữa hai ảnh; true: được thêm hoặc xoá.
+func changedFiles(a, b map[string]stamp) map[string]bool {
+	out := map[string]bool{}
+	for p, s := range a {
+		if t, ok := b[p]; !ok {
+			out[p] = true
+		} else if !s.mtime.Equal(t.mtime) || s.size != t.size {
+			out[p] = false
+		}
+	}
+	for p := range b {
+		if _, ok := a[p]; !ok {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+// readHead là phần chỉ dùng git của readCheckout (không stat từng tệp).
+func readHead(ctx context.Context, root string) (c checkout, err error) {
 	if c.head, err = gitrepo.Run(ctx, root, "rev-parse", "HEAD"); err != nil {
 		return c, err
 	}
@@ -53,17 +116,19 @@ func readCheckout(ctx context.Context, root string) (c checkout, err error) {
 	return c, err
 }
 
-// unchanged báo bản checkout còn như before: cùng HEAD, không có hoạt động HEAD, và cây sạch (allowDirty: cùng danh sách thay đổi như lúc đầu).
-// Không đọc được thì coi là đã đổi.
-func unchanged(ctx context.Context, root string, before checkout, allowDirty bool) bool {
+// unchanged báo bản checkout còn như before: cùng HEAD, không có hoạt động HEAD, không tệp nào bị ghi, và cây sạch (allowDirty: cùng danh
+// sách thay đổi như lúc đầu). changed là các tệp đã đổi. Không đọc được thì coi là đã đổi và known=false.
+func unchanged(ctx context.Context, root string, before checkout, allowDirty bool) (ok bool, changed map[string]bool, known bool) {
 	now, err := readCheckout(ctx, root)
-	if err != nil || now.head != before.head || now.reflog != before.reflog {
-		return false
+	if err != nil {
+		return false, nil, false
 	}
+	changed = changedFiles(before.files, now.files)
+	clean := !dirtyStatus(now.status)
 	if allowDirty {
-		return now.status == before.status
+		clean = now.status == before.status
 	}
-	return !dirtyStatus(now.status)
+	return clean && len(changed) == 0 && now.head == before.head && now.reflog == before.reflog, changed, true
 }
 
 func storePath(stateDir, eco string) string { return filepath.Join(stateDir, "dynamic", eco+".jsonl") }
@@ -97,14 +162,18 @@ func seedStaging(stateDir, eco, staging string) error {
 	return os.WriteFile(staging, all, 0o644)
 }
 
-// recordGuarded chạy một lượt ghi của một hệ sinh thái vào tệp tạm rồi chỉ nhập vào kho khi bản checkout còn nguyên như before; đổi thì
-// ErrMoved và kho không bị đụng tới. Người gọi giữ khoá của lượt ghi nên chỉ có một người dùng tệp tạm.
+// recordGuarded chạy một lượt ghi của một hệ sinh thái vào tệp tạm rồi nhập cả vào kho khi bản checkout còn nguyên như before; đổi thì chỉ
+// nhập bản ghi không chạm tệp đổi và trả ErrMoved. Người gọi giữ khoá của lượt ghi nên chỉ có một người dùng tệp tạm.
 func recordGuarded(ctx context.Context, ix *bgraph.Index, o Options, before checkout, opt bgraph.RecordOptions) (bgraph.RecordSummary, error) {
 	staging := filepath.Join(o.StateDir, "dynamic-staging.jsonl")
 	if err := seedStaging(o.StateDir, opt.Eco, staging); err != nil {
 		return bgraph.RecordSummary{}, err
 	}
 	defer os.Remove(staging)
+	seed, err := os.ReadFile(staging)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return bgraph.RecordSummary{}, err
+	}
 	opt.Out = staging
 	record := o.record
 	if record == nil {
@@ -115,8 +184,19 @@ func recordGuarded(ctx context.Context, ix *bgraph.Index, o Options, before chec
 		return sum, ErrDirty
 	}
 	// ctx bị huỷ vẫn phải kiểm: bgraph đã lưu phần xong được, và phần đó chỉ dùng được khi checkout không đổi.
-	if !unchanged(context.WithoutCancel(ctx), o.Root, before, o.AllowDirty) {
-		return bgraph.RecordSummary{}, ErrMoved
+	if ok, changed, known := unchanged(context.WithoutCancel(ctx), o.Root, before, o.AllowDirty); !ok {
+		if !known {
+			return bgraph.RecordSummary{}, ErrMoved
+		}
+		kept, serr := salvage(ix, staging, seed, changed)
+		if kept.Recorded > 0 {
+			var paths []string
+			for _, e := range kept.Ecos {
+				paths = append(paths, storePath(o.StateDir, e))
+			}
+			kept.Store = strings.Join(paths, ", ")
+		}
+		return kept, errors.Join(ErrMoved, serr)
 	}
 	if sum.Recorded == 0 {
 		sum.Store = ""

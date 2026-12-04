@@ -185,7 +185,7 @@ func TestRefreshSkipsDirtyTreeWithoutMarker(t *testing.T) {
 	if len(sp.calls) != 1 {
 		t.Fatalf("calls = %v", sp.calls)
 	}
-	if got := strings.Join(sp.calls[0], " "); got != "test record --if-stale --quiet --state-dir "+state+" --eco go,node" {
+	if got := strings.Join(sp.calls[0], " "); got != "test record --if-stale --wait-quiet --quiet --state-dir "+state+" --eco go,node" {
 		t.Errorf("args = %q", got)
 	}
 	if m := readMarker(state); m.Result != "started" || m.Head != "H2" {
@@ -309,9 +309,9 @@ func TestRecordFollowing(t *testing.T) {
 			t.Fatalf("res=%+v last=%s err=%v calls=%d", res, last, err, calls)
 		}
 	})
-	t.Run("lỗi vòng đầu (ErrDirty) không đọc HEAD", func(t *testing.T) {
-		_, last, calls, reads, err := run(t, "A", 5, []string{"B"}, true, map[int]error{1: ErrDirty})
-		if !errors.Is(err, ErrDirty) || calls != 1 || reads != 0 || last != "A" {
+	t.Run("lỗi vòng đầu không đọc HEAD", func(t *testing.T) {
+		_, last, calls, reads, err := run(t, "A", 5, []string{"B"}, true, map[int]error{1: ErrBusy})
+		if !errors.Is(err, ErrBusy) || calls != 1 || reads != 0 || last != "A" {
 			t.Fatalf("last=%s err=%v calls=%d reads=%d", last, err, calls, reads)
 		}
 	})

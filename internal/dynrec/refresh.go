@@ -70,7 +70,7 @@ func refresh(ctx context.Context, root, stateDir string, ecos []string, head str
 	if !TreeClean(ctx, root) {
 		return false
 	}
-	args := []string{"test", "record", "--if-stale", "--quiet", "--state-dir", stateDir}
+	args := []string{"test", "record", "--if-stale", "--wait-quiet", "--quiet", "--state-dir", stateDir}
 	if len(ecos) > 0 {
 		args = append(args, "--eco", strings.Join(ecos, ","))
 	}
@@ -115,7 +115,7 @@ func spawnRecord(root, stateDir string, args []string) bool {
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = root
-	if lf, err := os.Create(logPath(stateDir)); err == nil {
+	if lf, err := openLog(stateDir); err == nil {
 		cmd.Stdout, cmd.Stderr = lf, lf
 		defer lf.Close()
 	}
@@ -125,6 +125,19 @@ func spawnRecord(root, stateDir string, args []string) bool {
 	}
 	_ = cmd.Process.Release()
 	return true
+}
+
+// maxLog: nhật ký lớn hơn thì xoay sang .1 ở lần tách kế tiếp.
+const maxLog = 1 << 20
+
+// openLog mở nhật ký để nối thêm: lượt tách sau (cho HEAD khác, sẽ thua khoá) không được cắt nhật ký của lượt đang chạy. Xoay lỗi (Windows:
+// tiến trình khác đang mở tệp) thì cứ nối tiếp.
+func openLog(stateDir string) (*os.File, error) {
+	p := logPath(stateDir)
+	if fi, err := os.Stat(p); err == nil && fi.Size() >= maxLog {
+		_ = os.Rename(p, p+".1")
+	}
+	return os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 }
 
 // TreeClean báo cây làm việc ở root không khác HEAD theo đúng tiêu chí bgraph dùng để từ chối ghi (Index.Record: "differs from HEAD"): tệp đã
