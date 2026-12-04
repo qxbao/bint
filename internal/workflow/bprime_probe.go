@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"bint/internal/eval"
 	"bint/internal/flow"
 	"bint/internal/gitrepo"
+	"bint/internal/harness/claude"
 	"bint/internal/harness/hookcore"
 	"bint/internal/spool"
 	"bint/internal/task"
@@ -39,6 +41,9 @@ const noProbeNote = "luồng B′: thăm dò không để lại tệp có dòng 
 // probeFileMax là cỡ tối đa (byte) của một tệp thăm dò được gộp; lớn hơn thì bỏ qua kèm ghi chú.
 const probeFileMax = 1 << 20
 
+// probeCancelled là lý do kết thúc của thăm dò bị huỷ.
+const probeCancelled = "bị huỷ"
+
 // bprimeProbe là thăm dò nền đang chạy (hoặc đã xong) của một lượt Run.
 type bprimeProbe struct {
 	cancel  context.CancelFunc
@@ -50,6 +55,11 @@ type bprimeProbe struct {
 	res   eval.AgentResult
 	files map[string][]byte
 	err   string
+	// sr, sessionID: bước và UUID phiên Bint cấp, giữ để quy chi phí khi đóng thăm dò (closeProbe). nil ở bản lưu dùng lại.
+	sr        *stepRun
+	sessionID string
+	// closed: chi phí và workflow.finished đã ghi.
+	closed bool
 	// reused: tệp lấy từ bản đã lưu của một lần thăm dò trước (tiến trình chết trước khi gộp), không chạy agent.
 	reused bool
 }
@@ -115,6 +125,46 @@ func (p *bprimeProbe) stop() {
 	}
 	p.cancel()
 	<-p.done
+}
+
+// closeProbe ghi nhận lượt chạy của thăm dò đã xong (chi phí, token, bước, workflow.finished), đúng một lần, kể cả khi tệp thăm
+// dò bị bỏ. Gọi ở luồng chính sau <-p.done (quy chi phí ghi vào rs).
+func (r *Runner) closeProbe(rs *runState, p *bprimeProbe) {
+	// Bản lưu dùng lại: lượt thăm dò gốc đã chạy (và tính chi phí) ở lần chạy trước; không ghi thêm bước hay chi phí.
+	if p.reused || p.closed {
+		return
+	}
+	p.closed = true
+	handle := cmp.Or(p.res.SessionID, p.sessionID)
+	r.settleProcessUsage(rs, p.sr, &p.res, handle, false)
+	status := "completed"
+	switch {
+	case p.err == probeCancelled:
+		status = "interrupted"
+	case p.err != "":
+		status = "failed"
+	}
+	rs.res.Steps = append(rs.res.Steps, StepResult{Step: StepGoal, RunID: p.child, Harness: p.harness, Model: cmp.Or(p.res.Model, p.sr.reqModel),
+		CostUSD: p.res.CostUSD, Duration: time.Since(p.started).Round(time.Second).String(), Error: p.err, Status: status,
+		Profile: p.sr.profileID(), SessionID: handle})
+	payload := map[string]any{"status": status, "end_reason": p.err, "model": p.res.Model, "task_id": rs.t.State.ID,
+		"result_summary": truncate(strings.TrimSpace(p.res.Text), 500)}
+	if handle != "" {
+		payload["session_id"] = handle
+	}
+	r.chargeStep(rs, p.res, payload)
+	r.emitRun(p.child, spool.WorkflowFinished, payload)
+}
+
+// dropProbe bỏ thăm dò nền đang giữ trong rs (huỷ nếu còn chạy) nhưng vẫn tính chi phí đã tiêu.
+func (r *Runner) dropProbe(rs *runState) {
+	p := rs.probe
+	if p == nil {
+		return
+	}
+	rs.probe = nil
+	p.stop()
+	r.closeProbe(rs, p)
 }
 
 // bprimeSplit: tác vụ B′ này tách lõi / thăm dò / mở rộng. Không tách khi goal_check tắt, thiếu lệnh kiểm chứng, người đã gỡ thước đo hoặc đường nhanh.
@@ -207,7 +257,7 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 	}
 	log := rs.t.LogPath(StepGoal + "-" + child + ".log")
 	pctx, cancel := context.WithCancel(ctx)
-	p := &bprimeProbe{cancel: cancel, done: make(chan struct{}), child: child, harness: sr.harness, started: time.Now()}
+	p := &bprimeProbe{cancel: cancel, done: make(chan struct{}), child: child, harness: sr.harness, started: time.Now(), sr: sr, sessionID: sessionID}
 	timeout := r.probeTimeout()
 	r.logf("▶ b-goal [%s] chạy nền song song với b-feat lõi (lượt %s)…", sr.harness, child)
 	go func() {
@@ -218,9 +268,12 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 		res := agent.Run(pctx, eval.AgentRequest{Dir: wt, Prompt: prompt, SessionID: sessionID, Profile: sr.prof, Timeout: timeout, IdleTimeout: r.Cfg.Workflow.IdleTimeout(),
 			LogPath: log, Env: env, WritableDirs: r.stateDirs(), MCPConfig: mcpPath, ExclusiveMCP: mcpPath != "", MCPTools: mcpTools, Settings: denySettings})
 		p.res = res
+		if sr.harness == "claude" { // tìm khi worktree tạm còn đó: thư mục dự án của Claude suy từ cwd
+			sr.transcript = claude.SessionTranscriptPath(stepConfigDir("claude", sr.prof), wt, cmp.Or(res.SessionID, sessionID))
+		}
 		switch {
 		case pctx.Err() != nil:
-			p.err = "bị huỷ"
+			p.err = probeCancelled
 		case res.TimedOut:
 			p.err = "quá trần thời gian của thăm dò"
 		case res.Error != "" || res.ExitCode != 0:
@@ -267,29 +320,10 @@ func (r *Runner) mergeProbe(ctx context.Context, rs *runState, p *bprimeProbe) [
 	case <-p.done:
 	case <-ctx.Done():
 		p.stop()
+		r.closeProbe(rs, p)
 		return nil
 	}
-	// Bản lưu dùng lại: lượt thăm dò gốc đã chạy (và tính chi phí) ở lần chạy trước; không ghi thêm bước hay chi phí.
-	if !p.reused {
-		if p.res.CostUSD != nil {
-			rs.spent += *p.res.CostUSD
-			rs.costKnown = true
-		} else {
-			rs.costMissing = true
-		}
-		status := "completed"
-		if p.err != "" {
-			status = "failed"
-		}
-		rs.res.Steps = append(rs.res.Steps, StepResult{Step: StepGoal, RunID: p.child, Harness: p.harness, Model: p.res.Model, CostUSD: p.res.CostUSD,
-			Duration: time.Since(p.started).Round(time.Second).String(), Error: p.err, Status: status})
-		payload := map[string]any{"status": status, "end_reason": p.err, "model": p.res.Model, "task_id": rs.t.State.ID,
-			"result_summary": truncate(strings.TrimSpace(p.res.Text), 500)}
-		if p.res.CostUSD != nil {
-			payload["cost_usd"] = *p.res.CostUSD
-		}
-		r.emitRun(p.child, spool.WorkflowFinished, payload)
-	}
+	r.closeProbe(rs, p)
 	defer removeAllForce(filepath.Join(rs.t.Dir, probeSaveDir)) // đã gộp (hoặc bỏ): bản lưu hết tác dụng
 	if p.err != "" {
 		rs.res.Notes = append(rs.res.Notes, "luồng B′: thăm dò nền kết thúc không có thước đo ("+p.err+"); b-feat chạy tiếp không có thước đo đóng băng")
@@ -349,8 +383,7 @@ func (r *Runner) bprimeAfterCore(ctx context.Context, rs *runState) (cont, handl
 		return false, false
 	}
 	done := func() (bool, bool) {
-		rs.probe.stop()
-		rs.probe = nil
+		r.dropProbe(rs)
 		r.setBPrime(rs, func(s *task.State) { s.BPrimePhase = bprimePhaseDone })
 		if !r.wideAfterGate(ctx, rs) { // không có lượt mở rộng: kiểm rộng một lần trước review (cổng theo pha, check.go)
 			return false, true

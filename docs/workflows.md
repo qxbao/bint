@@ -1487,6 +1487,9 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
     `last_step.usage` lúc dừng: Claude cộng `message.usage` của transcript rồi quy USD theo bảng giá (cùng cách với subagent; `--resume`
     ghi sang transcript khác tệp mốc thì `unknown` kèm note vì chưa rõ tệp mới có chép lại lịch sử cũ); Codex lấy
     `total_token_usage` của rollout (không có USD). Không đọc được tệp phiên ⇒ chi phí `unknown` kèm note, `max_cost_usd` chỉ là chỉ dẫn.
+    **Mọi bước driver process**, kể cả thăm dò b-goal chạy nền của luồng B′ (kể cả khi bị bỏ giữa chừng) và bước của flow tuỳ biến,
+    đi cùng đường quy chi phí: Codex quy USD từ rollout theo bảng giá OpenRouter; token và chi phí ghi vào `workflow.finished` và cộng
+    vào `limits` của lượt. Harness không trả kết quả (bị huỷ, bị giết) thì token lấy từ tệp phiên, Claude quy cả chi phí từ transcript.
     Lưu ý: `--max-budget-usd` của Claude có thể tính trên chi phí cộng dồn cả phiên nên bước nối tiếp có thể dừng sớm vì trần (xem mục nghiệm
     thu resume ở `docs/acceptance.md`).
   - **Câu hỏi mở của b-req ở driver process.** b-do dừng vì câu hỏi mở (hoặc `bint run b-req --task`, tác vụ giữ `planned`) ghi
@@ -1608,7 +1611,8 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
       `max_cost_usd` chỉ là chỉ dẫn. Vượt `limits.workflows.<bước>.max_cost_usd` của bước ⇒ `task.error` + ghi chú (bước không
       failed: subagent không dừng được giữa chừng). Chi phí và số lượt cộng dồn vào `State.session_spend` theo lượt cha, nên
       ngân sách `limits.workflows.b-do` (chi phí, lượt) được kiểm qua nhiều lệnh: vượt ⇒ `next` trả `blocked`; lượt cha mới (sau
-      `--resume`) bắt đầu từ 0.
+      `--resume`) bắt đầu từ 0. Bước chạy bằng tiến trình trong lượt cha đó (action `process`, role gán harness khác Claude) cũng cộng
+      vào `State.session_spend`.
     - **Skill `/b-do` (mục 6.7)** có nhánh driver session: "dùng subagent" / `--subagent` ⇒ `bint task new … --driver session`, vòng
       `next → Agent → complete --agent-id`, `process` chạy nền, `blocked` kèm lệnh `complete` thì chạy đúng lệnh đó, không có công
       cụ Agent ⇒ driver process.

@@ -344,7 +344,6 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 		rs.flow = flow.Def{Name: o.Workflow}
 	}
 	rs.res.RunID = rs.runID
-	defer func() { rs.probe.stop() }() // thăm dò nền B′ còn chạy khi lượt kết thúc: huỷ và dọn worktree tạm
 
 	// Classify: lập phiếu hoặc nạp tác vụ có sẵn.
 	var assess task.Assessment
@@ -547,6 +546,8 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 		"bint_version": r.Version, "git_head": gitrepo.HeadCommit(ctx, r.Root), "git_branch": gitrepo.Branch(ctx, r.Root),
 		"task_id": rs.t.State.ID})
 	defer r.finish(rs)
+	// Thăm dò nền B′ còn chạy khi lượt kết thúc: huỷ, dọn worktree tạm và tính chi phí. Đăng ký sau finish nên chạy TRƯỚC nó.
+	defer r.dropProbe(rs)
 
 	// Paused → tiếp tục từ trạng thái trước đó.
 	if task.Paused(rs.t.State.Status) {
@@ -1112,6 +1113,8 @@ type stepRun struct {
 	fullPrompt string
 	// noSession: xem endedStep.noSession (driver process, harness claude/codex).
 	noSession string
+	// transcript: transcript Claude đã tìm sẵn cho bước chạy ngoài r.Root (thăm dò B′ trong worktree tạm, đã xoá lúc quy chi phí).
+	transcript string
 	// isoLeak: lý do hậu kiểm cô lập thấy subagent đã chạy lời gọi ngoài worktree (auditIsolation); khác rỗng ⇒ bước blocked.
 	isoLeak string
 }
@@ -1575,15 +1578,6 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	}
 	srr := StepResult{Step: step, RunID: child, Harness: sr.harness, Model: model, CostUSD: res.CostUSD, Duration: res.Duration.Round(time.Second).String(), Error: res.Error, HumanWrites: humanWrites,
 		Profile: sr.profileID()}
-	if res.CostUSD != nil {
-		rs.spent += *res.CostUSD
-		rs.costKnown = true
-	} else {
-		rs.costMissing = true
-	}
-	if res.NumTurns != nil {
-		rs.turns += *res.NumTurns
-	}
 	status, endReason := "completed", ""
 	switch {
 	case ctx.Err() != nil:
@@ -1683,15 +1677,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	if handle != "" {
 		payload["session_id"] = handle
 	}
-	if res.CostUSD != nil {
-		payload["cost_usd"] = *res.CostUSD
-	}
-	if res.InputTokens != nil {
-		payload["input_tokens"] = *res.InputTokens
-	}
-	if res.OutputTokens != nil {
-		payload["output_tokens"] = *res.OutputTokens
-	}
+	r.chargeStep(rs, res, payload)
 	r.emitRun(child, spool.WorkflowFinished, payload)
 	r.emitRun(rs.runID, spool.StepFinished, map[string]any{"step_id": sr.stepID, "name": step, "status": status})
 	rs.res.Steps = append(rs.res.Steps, srr)

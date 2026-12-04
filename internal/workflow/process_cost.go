@@ -29,7 +29,12 @@ import (
 //   - Codex: bộ đếm total_token_usage của thread (codex.ReadRollout) trừ mốc. Codex không báo USD: Bint quy từng lượt gọi API sau
 //     mốc ra USD theo bảng giá OpenRouter (internal/pricing, bậc theo độ dài prompt), cả ở bước thường; thiếu giá ⇒ unknown.
 //
-// Token của bước thường (không nối tiếp) giữ nguyên số harness báo. Không đọc được tệp phiên ⇒ unknown (nil) kèm ghi chú, không đoán.
+// Token của bước thường (không nối tiếp) giữ nguyên số harness báo; harness không báo (tiến trình bị huỷ hay chết trước khi in kết
+// quả) thì lấy từ tệp phiên, Claude khi đó quy cả chi phí từ transcript. Không đọc được tệp phiên ⇒ unknown (nil), không đoán.
+//
+// Mọi lần chạy agent của một bước đi đúng hai cửa: settleProcessUsage (quy chi phí/token từ tệp phiên; driver session dùng
+// fillSubagentUsage) rồi chargeStep (cộng vào limits, ghi vào workflow.finished). TestAgentRunPathsAreAccounted canh danh sách
+// hàm được gọi harness.
 
 // settleProcessUsage chụp mốc usage cộng dồn của phiên (sr.usage, dùng cho lần nối tiếp sau), ghi nhận phiên có tồn tại trên đĩa
 // (sr.noSession khác rỗng ⇒ bước không nối tiếp được) và, nếu bước này là bước nối tiếp (resumed), thay chi phí/token/lượt của
@@ -41,6 +46,56 @@ func (r *Runner) settleProcessUsage(rs *runState, sr *stepRun, res *eval.AgentRe
 	case "codex":
 		r.settleCodexUsage(rs, sr, res, handle, resumed)
 	}
+}
+
+// chargeStep là cửa duy nhất tính một bước đã đóng vào ngân sách: cộng chi phí/số lượt vào lượt điều phối (limits) và ghi chi
+// phí/token vào payload workflow.finished của bước. Bước chạy kiểu tiến trình của tác vụ đang có lượt cha driver session (role gán
+// harness khác Claude: `bint run … --task`) còn được cộng vào ngân sách của lượt cha đó, để `bint run next` sau thấy.
+func (r *Runner) chargeStep(rs *runState, res eval.AgentResult, payload map[string]any) {
+	if res.CostUSD != nil {
+		rs.spent += *res.CostUSD
+		rs.costKnown = true
+		payload["cost_usd"] = *res.CostUSD
+	} else {
+		rs.costMissing = true
+	}
+	if res.NumTurns != nil {
+		rs.turns += *res.NumTurns
+	}
+	if res.InputTokens != nil {
+		payload["input_tokens"] = *res.InputTokens
+	}
+	if res.OutputTokens != nil {
+		payload["output_tokens"] = *res.OutputTokens
+	}
+	if rs.session || rs.t.State.SessionRun == "" {
+		return // driver session tự lưu bằng saveSessionSpend
+	}
+	t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
+		run := t.State.SessionRun
+		if run == "" {
+			return nil
+		}
+		sp := task.SessionSpend{RunID: run}
+		if old := t.State.SessionSpend; old != nil && old.RunID == run {
+			sp = *old
+		}
+		if res.CostUSD != nil {
+			sp.Cost += *res.CostUSD
+		} else {
+			sp.CostUnknown = true
+		}
+		if res.NumTurns != nil {
+			sp.Turns += *res.NumTurns
+		}
+		t.State.SessionSpend = &sp
+		return nil
+	})
+	if err != nil {
+		rs.res.Notes = append(rs.res.Notes, "không cộng được chi phí của bước vào ngân sách lượt session: "+err.Error())
+		return
+	}
+	rs.t = t
 }
 
 // unknownUsage đặt chi phí/token/lượt của bước nối tiếp thành unknown (không đo được phần mới) kèm ghi chú.
@@ -68,7 +123,10 @@ func stepConfigDir(harness string, prof *iso.Profile) string {
 }
 
 func (r *Runner) settleClaudeUsage(rs *runState, sr *stepRun, res *eval.AgentResult, handle string, resumed bool) {
-	path := claude.SessionTranscriptPath(stepConfigDir("claude", sr.prof), r.Root, handle)
+	path := sr.transcript
+	if path == "" {
+		path = claude.SessionTranscriptPath(stepConfigDir("claude", sr.prof), r.Root, handle)
+	}
 	if path == "" {
 		sr.noSession = fmt.Sprintf("phiên %s chưa được Claude ghi vào thư mục dự án của %s (tiến trình dừng trước khi ghi phiên)", shortID(handle), r.Root)
 		if resumed {
@@ -87,6 +145,10 @@ func (r *Runner) settleClaudeUsage(rs *runState, sr *stepRun, res *eval.AgentRes
 	}
 	sr.usage = usageMark(u, path)
 	if !resumed {
+		// Tiến trình bị huỷ/chết trước khi in kết quả: cả transcript là của lần chạy này.
+		if res.CostUSD == nil && res.InputTokens == nil && res.OutputTokens == nil && (res.NoResult || res.TimedOut || res.ExitCode != 0) {
+			r.claudeUsageCost(rs, sr, res, u)
+		}
 		return
 	}
 	base := sr.usageBase
@@ -98,7 +160,11 @@ func (r *Runner) settleClaudeUsage(rs *runState, sr *stepRun, res *eval.AgentRes
 		unknownUsage(rs, res, sr.step, "lần nối tiếp ghi sang transcript khác ("+path+"), chưa rõ tệp mới có chép lại phần đã tính hay không")
 		return
 	}
-	delta := usageSince(u, base)
+	r.claudeUsageCost(rs, sr, res, usageSince(u, base))
+}
+
+// claudeUsageCost điền token/lượt/model/chi phí của kết quả từ phần usage delta của transcript.
+func (r *Runner) claudeUsageCost(rs *runState, sr *stepRun, res *eval.AgentResult, delta *claude.Usage) {
 	in, out := delta.Totals()
 	turns := int64(delta.Turns)
 	res.InputTokens, res.OutputTokens, res.NumTurns = &in, &out, &turns
@@ -106,7 +172,7 @@ func (r *Runner) settleClaudeUsage(rs *runState, sr *stepRun, res *eval.AgentRes
 		res.Model = m
 	}
 	if len(delta.Models) == 0 {
-		zero := 0.0 // lần nối tiếp không phát sinh lượt gọi API nào sau mốc
+		zero := 0.0 // không phát sinh lượt gọi API nào (lần nối tiếp: sau mốc)
 		res.CostUSD = &zero
 		return
 	}
@@ -150,6 +216,9 @@ func (r *Runner) settleCodexUsage(rs *runState, sr *stepRun, res *eval.AgentResu
 		// Bộ đếm là của cả thread (kể cả khi Codex ghi sang rollout mới): trừ mốc bất kể tệp, sàn 0.
 		in, out := max(tu.Input-since.Input, 0), max(tu.Output-since.Output, 0)
 		res.InputTokens, res.OutputTokens, res.NumTurns = &in, &out, nil
+	} else if res.InputTokens == nil && res.OutputTokens == nil {
+		in, out := tu.Input, tu.Output // không có turn.completed (bị huỷ/quá giờ): rollout vẫn có bộ đếm của thread
+		res.InputTokens, res.OutputTokens = &in, &out
 	}
 	res.CostUSD = codexCost(rs, sr.step, ro.Requests, cmp.Or(ro.Model, res.Model, sr.reqModel))
 }
