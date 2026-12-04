@@ -90,10 +90,50 @@ func Run(ctx context.Context, dir string, args ...string) (string, error) {
 	return runWithEnv(ctx, dir, nil, args...)
 }
 
+// ReadTimeout là hạn mặc định của lệnh git chỉ đọc khi ctx không có hạn riêng. Lệnh đọc không giữ khoá nào
+// (CommandContext thêm --no-optional-locks; diff, lệnh vẫn ghi index, nằm trong writeSubcommands) nên giết khi hết hạn không để lại gì.
+var ReadTimeout = 30 * time.Second
+
+// WriteTimeout là hạn mặc định của lệnh git có thể giữ khoá (writeSubcommands) khi ctx không có hạn riêng. Git bị giết
+// giữa chừng trên Windows (TerminateProcess, không có tín hiệu mềm) không kịp dọn index.lock, <ref>.lock hay khoá
+// "initializing" của worktree add, nên hạn này chỉ để chặn treo, không để cắt lệnh chậm: trên Windows worktree add của
+// repo cỡ 11k tệp mất ~19 s lúc máy rảnh, add/commit vượt 30 s khi có agent, go test và Defender chạy cùng.
+var WriteTimeout = 10 * time.Minute
+
+// writeSubcommands là lệnh git con có thể giữ khoá (index.lock, <ref>.lock, khoá worktree) trong lúc chạy. diff có mặt
+// vì `git diff` so với cây làm việc làm mới rồi ghi lại index (refresh_index_quietly) cả khi có --no-optional-locks.
+var writeSubcommands = map[string]bool{
+	"add": true, "am": true, "apply": true, "branch": true, "checkout": true, "cherry-pick": true, "commit": true, "diff": true,
+	"merge": true, "mv": true, "pull": true, "read-tree": true, "rebase": true, "reset": true, "restore": true,
+	"revert": true, "rm": true, "stash": true, "switch": true, "update-index": true, "update-ref": true, "worktree": true,
+}
+
+// defaultTimeout trả hạn mặc định của lệnh git args khi ctx không có hạn riêng.
+func defaultTimeout(args []string) time.Duration {
+	if writeSubcommands[subcommand(args)] {
+		return WriteTimeout
+	}
+	return ReadTimeout
+}
+
+// subcommand trả lệnh git con của args: đối số đầu tiên không phải tuỳ chọn chung (-C và -c ăn thêm một đối số).
+func subcommand(args []string) string {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "-C" || a == "-c":
+			i++
+		case strings.HasPrefix(a, "-"):
+		default:
+			return a
+		}
+	}
+	return ""
+}
+
 func runWithEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		ctx, cancel = context.WithTimeout(ctx, defaultTimeout(args))
 		defer cancel()
 	}
 	cmd := CommandContext(ctx, append([]string{"-C", dir}, args...)...)
@@ -210,6 +250,21 @@ func WorktreeList(ctx context.Context, dir string) ([]Worktree, error) {
 // WorktreeAdd tạo worktree mới ở path trên nhánh mới branch, bắt đầu từ commit.
 func WorktreeAdd(ctx context.Context, dir, path, branch, commit string) error {
 	_, err := Run(ctx, dir, "worktree", "add", "-q", "-b", branch, path, commit)
+	return err
+}
+
+// WorktreeAddDetached tạo worktree path tách rời (detached HEAD) ở commit. Lỗi không tự dọn: lần add dở có thể đã
+// đăng ký worktree, người gọi gỡ bằng WorktreeForget.
+func WorktreeAddDetached(ctx context.Context, dir, path, commit string) error {
+	_, err := Run(ctx, dir, "worktree", "add", "-q", "--detach", path, commit)
+	return err
+}
+
+// WorktreeForget gỡ worktree path cả khi bị khoá (--force hai lần; khoá "initializing" của lần add bị giết giữa chừng)
+// hay còn thay đổi: xoá thư mục và mục quản trị .git/worktrees/<tên>. Thư mục đã mất thì chỉ gỡ mục quản trị. Git từ chối
+// khi thư mục còn mà thiếu tệp .git (add dừng trước khi ghi): người gọi xoá thư mục rồi gọi lại.
+func WorktreeForget(ctx context.Context, dir, path string) error {
+	_, err := Run(ctx, dir, "-c", "core.longpaths=true", "worktree", "remove", "--force", "--force", path)
 	return err
 }
 

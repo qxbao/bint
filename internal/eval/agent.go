@@ -446,7 +446,7 @@ func (a *CommandAgent) Run(ctx context.Context, req AgentRequest) AgentResult {
 	if req.MCPConfig != "" {
 		extra = append(extra, "BINT_EVAL_MCP_CONFIG="+req.MCPConfig)
 	}
-	env := cleanEnv(append(extra, req.Env...)...)
+	env := cleanEnv(append(append(slices.Clone(agentGitEnv), extra...), req.Env...)...)
 	prog, args := shellCommand(a.Command)
 	var stdout bytes.Buffer
 	r := runProcess(ctx, req.Dir, prog, args, req.Timeout, req.LogPath, env, strings.NewReader(req.Prompt), &stdout)

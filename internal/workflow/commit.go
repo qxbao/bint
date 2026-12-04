@@ -143,6 +143,10 @@ func (r *Runner) commitTask(ctx context.Context, t *task.Task) task.CommitRecord
 			return skip("repository đang %s dở (%s)", m.what, m.name)
 		}
 	}
+	// Git khác đang ghi index (phiếu chạy song song, agent, IDE): chờ nó xong thay vì để git add/commit hỏng giữa chừng.
+	if err := waitIndexUnlocked(cctx, repo.GitDir); err != nil {
+		return skip("%v", err)
+	}
 	if mixed := r.mixedFiles(cctx, root, t, files); len(mixed) > 0 {
 		return skip("tệp của tác vụ lẫn thay đổi chưa commit có sẵn (của người dùng hay tác vụ khác), không tách được nên không commit một phần: %s", names(mixed))
 	}
@@ -166,12 +170,16 @@ func (r *Runner) commitTask(ctx context.Context, t *task.Task) task.CommitRecord
 	rollback := func() {
 		if len(toAdd) > 0 {
 			for _, b := range PathBatches(toAdd, commitArgBatch) {
-				gitrepo.Run(cctx, root, append([]string{"--literal-pathspecs", "rm", "--cached", "-q", "--ignore-unmatch", "--"}, b...)...)
+				retryOnIndexLock(cctx, repo.GitDir, func() (string, error) {
+					return gitrepo.Run(cctx, root, append([]string{"--literal-pathspecs", "rm", "--cached", "-q", "--ignore-unmatch", "--"}, b...)...)
+				})
 			}
 		}
 	}
 	for _, b := range PathBatches(toAdd, commitArgBatch) {
-		if _, err := gitrepo.Run(cctx, root, append([]string{"--literal-pathspecs", "add", "--"}, b...)...); err != nil {
+		if _, err := retryOnIndexLock(cctx, repo.GitDir, func() (string, error) {
+			return gitrepo.Run(cctx, root, append([]string{"--literal-pathspecs", "add", "--"}, b...)...)
+		}); err != nil {
 			rollback()
 			return skip("git add: %s", summarize(err.Error()))
 		}
@@ -198,7 +206,7 @@ func (r *Runner) commitTask(ctx context.Context, t *task.Task) task.CommitRecord
 		note = append(note, "HEAD tách rời: commit không thuộc nhánh nào")
 	}
 
-	out, err := runCommit(cctx, root, commitMessage(t), commitFiles)
+	out, err := retryOnIndexLock(cctx, repo.GitDir, func() (string, error) { return runCommit(cctx, root, commitMessage(t), commitFiles) })
 	if err != nil {
 		rollback()
 		return skip("git commit không thành (hook pre-commit hay lỗi khác): %s", summarize(out+" "+err.Error()))

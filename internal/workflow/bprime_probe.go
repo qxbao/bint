@@ -175,16 +175,8 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 	if err != nil {
 		return fallback(err.Error())
 	}
-	tmpBase := verifyTempBase(r.Tasks.Dir)
-	if err := os.MkdirAll(tmpBase, 0o700); err != nil {
-		return fallback(err.Error())
-	}
-	wt, err := os.MkdirTemp(tmpBase, "bp")
+	wt, cleanupWT, err := addTempWorktree(ctx, r.Root, r.Tasks.Dir, "bp", base)
 	if err != nil {
-		return fallback(err.Error())
-	}
-	if _, err := gitrepo.Run(ctx, r.Root, "worktree", "add", "-q", "--detach", wt, base); err != nil {
-		removeAllForce(wt)
 		return fallback("git worktree add: " + err.Error())
 	}
 	child := ulid.New()
@@ -217,16 +209,12 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 	pctx, cancel := context.WithCancel(ctx)
 	p := &bprimeProbe{cancel: cancel, done: make(chan struct{}), child: child, harness: sr.harness, started: time.Now()}
 	timeout := r.probeTimeout()
-	root := r.Root
 	r.logf("▶ b-goal [%s] chạy nền song song với b-feat lõi (lượt %s)…", sr.harness, child)
 	go func() {
 		defer close(p.done)
 		defer cleanMCP()
 		defer cleanDeny()
-		defer func() {
-			gitrepo.Run(context.WithoutCancel(ctx), root, "worktree", "remove", "--force", wt)
-			removeAllForce(wt)
-		}()
+		defer cleanupWT()
 		res := agent.Run(pctx, eval.AgentRequest{Dir: wt, Prompt: prompt, SessionID: sessionID, Profile: sr.prof, Timeout: timeout, IdleTimeout: r.Cfg.Workflow.IdleTimeout(),
 			LogPath: log, Env: env, WritableDirs: r.stateDirs(), MCPConfig: mcpPath, ExclusiveMCP: mcpPath != "", MCPTools: mcpTools, Settings: denySettings})
 		p.res = res

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"bint/internal/eval"
-	"bint/internal/gitrepo"
 	"bint/internal/task"
 	"bint/internal/testreport"
 )
@@ -321,19 +320,11 @@ func (r *Runner) redAtBase(ctx context.Context, rs *runState, root string, ts []
 	if len(ts) == 0 {
 		return false
 	}
-	base := verifyTempBase(r.Tasks.Dir)
-	if os.MkdirAll(base, 0o700) != nil {
-		return false
-	}
-	wt, err := os.MkdirTemp(base, "rb")
+	wt, cleanupWT, err := addTempWorktree(ctx, root, r.Tasks.Dir, "rb", rs.t.State.Base)
 	if err != nil {
 		return false
 	}
-	defer removeAllForce(wt)
-	if _, err := gitrepo.Run(ctx, root, "worktree", "add", "-q", "--detach", wt, rs.t.State.Base); err != nil {
-		return false
-	}
-	defer gitrepo.Run(context.WithoutCancel(ctx), root, "worktree", "remove", "--force", wt)
+	defer cleanupWT()
 	res, rep, ran := run(wt, ts, "base")
 	if !ran || res.OK() || !rep.Measured {
 		return false

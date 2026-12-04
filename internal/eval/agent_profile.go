@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"bint/internal/iso"
@@ -48,6 +49,11 @@ type stepEnv struct {
 	End func()
 }
 
+// agentGitEnv đứng trước req.Env trong env của harness: git status mà agent chạy không khoá index để làm mới thông tin
+// stat. Harness giết lệnh shell quá hạn; trên Windows git bị giết giữa lúc làm mới để lại .git/index.lock trên cây làm
+// việc của người dùng, chặn mọi lệnh git ghi index sau đó (kể cả bước tự commit của Bint).
+var agentGitEnv = []string{"GIT_OPTIONAL_LOCKS=0"}
+
 // agentEnv dựng env của harness cho req. base = cleanEnv + req.Env. profile = req.Profile, không thì def. Có profile:
 // iso.Begin (lỗi Begin hoặc LB không sẵn sàng thì trả lỗi; LB không sẵn sàng bọc iso.ErrLBUnavailable). Không có profile
 // mà env gốc đang trong profile: iso.RealEnv cho phần của tiến trình rồi mới nối req.Env (bước không lan profile của phiên chủ).
@@ -57,13 +63,13 @@ func agentEnv(ctx context.Context, req AgentRequest, def *iso.Profile) (stepEnv,
 		prof = def
 	}
 	if prof == nil {
-		base := cleanEnv()
+		base := cleanEnv(agentGitEnv...)
 		if iso.InProfile(base) {
 			base = iso.RealEnv(base)
 		}
 		return stepEnv{Env: append(base, req.Env...), End: func() {}}, nil
 	}
-	base := cleanEnv(req.Env...)
+	base := cleanEnv(append(slices.Clone(agentGitEnv), req.Env...)...)
 	lb, err := iso.HarnessArgs(ctx, *prof, base)
 	if err != nil {
 		return stepEnv{}, fmt.Errorf("profile %s: %w", prof.ID(), err)

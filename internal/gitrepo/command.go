@@ -5,7 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sync"
+	"syscall"
+	"time"
 )
 
 // pathCache nhớ kết quả exec.LookPath theo (tên, PATH, PATHEXT). Mỗi
@@ -54,14 +57,33 @@ func Command(args ...string) *exec.Cmd {
 	return CommandContext(context.Background(), args...)
 }
 
-// CommandContext tương đương exec.CommandContext(ctx, "git", args...).
+// cancelGrace là thời gian git được để tự dọn khoá sau tín hiệu huỷ mềm (Unix) trước khi bị giết hẳn.
+const cancelGrace = 5 * time.Second
+
+// CommandContext tương đương exec.CommandContext(ctx, "git", args...), với hai khác biệt để git bị huỷ không bỏ lại
+// index.lock trên cây làm việc của người dùng:
+//   - luôn chạy với --no-optional-locks: git status không khoá index để ghi lại thông tin stat, nên giết
+//     nó khi hết hạn không để lại khoá và nó không tranh khoá với git khác (agent, IDE, phiếu chạy song song);
+//   - ctx bị huỷ thì trên Unix gửi SIGTERM trước (git dọn tệp khoá trong bộ xử lý tín hiệu), quá cancelGrace mới giết.
+//     Windows không có tín hiệu mềm cho tiến trình con: git bị TerminateProcess, nên lệnh ghi cần hạn dài (WriteTimeout).
 func CommandContext(ctx context.Context, args ...string) *exec.Cmd {
+	args = append([]string{"--no-optional-locks"}, args...)
 	exe, err := lookGit()
 	if err != nil {
 		// Để exec báo lỗi y như trước (Cmd.Err do LookPath đặt).
-		return exec.CommandContext(ctx, "git", args...)
+		exe = "git"
 	}
-	return exec.CommandContext(ctx, exe, args...)
+	cmd := exec.CommandContext(ctx, exe, args...)
+	if runtime.GOOS != "windows" {
+		cmd.Cancel = func() error {
+			if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				return cmd.Process.Kill()
+			}
+			return nil
+		}
+		cmd.WaitDelay = cancelGrace
+	}
+	return cmd
 }
 
 // lookupCount trả số lần dò thật (dùng cho kiểm thử).

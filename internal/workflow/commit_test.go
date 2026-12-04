@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -451,5 +452,88 @@ func TestDirtyFiles(t *testing.T) {
 	h.write("c.txt", "mới\n")
 	if got, want := dirtyFiles(ctx, h.root, []string{"a.txt", "b.txt", "c.txt"}), []string{"a.txt", "c.txt"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// index.lock của git khác (phiếu song song, agent, IDE) nhả trong lúc chờ: bước tự commit đợi rồi commit như thường.
+func TestAutoCommitWaitsForIndexLock(t *testing.T) {
+	h := commitHarness(t)
+	h.behave = featWrites(h, nil)
+	r := h.runner()
+	tk := h.newDo(r, NewTaskOptions{})
+	old := indexLockWait
+	indexLockWait = time.Minute
+	t.Cleanup(func() { indexLockWait = old })
+	lock := filepath.Join(h.root, ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan struct{})
+	go func() {
+		defer close(released)
+		time.Sleep(500 * time.Millisecond)
+		os.Remove(lock)
+	}()
+	base := h.head()
+	res := h.runDone(r, tk.State.ID)
+	<-released
+	if h.head() == base || res.Commit == nil || res.Commit.SHA != h.head() {
+		t.Fatalf("phải commit sau khi index.lock nhả: %+v notes=%v", res.Commit, res.Notes)
+	}
+}
+
+// index.lock không nhả (git bị giết giữa chừng bỏ lại): bỏ commit, ghi rõ đường dẫn khoá và cách gỡ; không tự xoá khoá.
+func TestAutoCommitSkipsOnStaleIndexLock(t *testing.T) {
+	h := commitHarness(t)
+	h.behave = featWrites(h, nil)
+	r := h.runner()
+	tk := h.newDo(r, NewTaskOptions{})
+	old := indexLockWait
+	indexLockWait = 300 * time.Millisecond
+	t.Cleanup(func() { indexLockWait = old })
+	lock := filepath.Join(h.root, ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := h.head()
+	res := h.runDone(r, tk.State.ID)
+	if h.head() != base || res.Commit == nil || res.Commit.SHA != "" ||
+		!strings.Contains(res.Commit.Skipped, "index.lock") || !strings.Contains(res.Commit.Skipped, "xoá tệp đó") {
+		t.Fatalf("phải bỏ commit và nêu index.lock: %+v", res.Commit)
+	}
+	if _, err := os.Stat(lock); err != nil {
+		t.Fatalf("Bint không được tự xoá index.lock: %v", err)
+	}
+}
+
+// Lệnh git hỏng vì index.lock đang bị giữ được chạy lại một lần sau khi khoá nhả.
+func TestRetryOnIndexLock(t *testing.T) {
+	gitDir := t.TempDir()
+	lock := filepath.Join(gitDir, "index.lock")
+	old := indexLockWait
+	indexLockWait = time.Minute
+	t.Cleanup(func() { indexLockWait = old })
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	out, err := retryOnIndexLock(context.Background(), gitDir, func() (string, error) {
+		calls++
+		if calls == 1 {
+			go func() { time.Sleep(200 * time.Millisecond); os.Remove(lock) }()
+			return "", errors.New("fatal: Unable to create '" + lock + "': File exists.")
+		}
+		return "ok", nil
+	})
+	if err != nil || out != "ok" || calls != 2 {
+		t.Fatalf("out=%q err=%v calls=%d", out, err, calls)
+	}
+	// Lỗi khác không chạy lại.
+	calls = 0
+	if _, err := retryOnIndexLock(context.Background(), gitDir, func() (string, error) {
+		calls++
+		return "", errors.New("hook pre-commit lỗi")
+	}); err == nil || calls != 1 {
+		t.Fatalf("lỗi khác bị chạy lại: calls=%d err=%v", calls, err)
 	}
 }

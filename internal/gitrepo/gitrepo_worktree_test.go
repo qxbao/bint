@@ -166,3 +166,35 @@ func TestWorktreeRemoveLongPaths(t *testing.T) {
 		t.Fatal("thư mục worktree còn sót")
 	}
 }
+
+// WorktreeForget gỡ được đăng ký còn khoá "initializing" (lần add bị giết giữa chừng), cả khi thư mục đã mất.
+func TestWorktreeForgetLockedInitializing(t *testing.T) {
+	repo := newRepo(t)
+	ctx := context.Background()
+	for _, keepDir := range []bool{true, false} {
+		wt := filepath.Join(t.TempDir(), "wt")
+		if err := WorktreeAddDetached(ctx, repo, wt, "HEAD"); err != nil {
+			t.Fatal(err)
+		}
+		admin := filepath.Join(repo, ".git", "worktrees", "wt")
+		if err := os.WriteFile(filepath.Join(admin, "locked"), []byte("initializing\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if !keepDir {
+			os.RemoveAll(wt)
+		}
+		gitIn(t, repo, "worktree", "prune")
+		if _, err := os.Stat(admin); err != nil {
+			t.Fatalf("prune không được dọn mục bị khoá (tiền đề của test): %v", err)
+		}
+		if err := WorktreeForget(ctx, repo, wt); err != nil {
+			t.Fatalf("keepDir=%v: %v", keepDir, err)
+		}
+		if _, err := os.Stat(admin); !os.IsNotExist(err) {
+			t.Errorf("keepDir=%v: còn mục quản trị %s", keepDir, admin)
+		}
+		if _, err := os.Stat(wt); !os.IsNotExist(err) {
+			t.Errorf("keepDir=%v: còn thư mục %s", keepDir, wt)
+		}
+	}
+}
