@@ -11,18 +11,18 @@ scope:
 evidence:
   - path: internal/uishot/uishot.go
     lines: "179"
-    fingerprint: lines:72167751934a420f
+    fingerprint: lines:5aa61e4585842ac4
 origin:
   kind: agent
   session: 0afab1da-ace4-4032-887d-f148fed17603
   commit: 9b45e1d561bc329a2c2ee5e8b915a60021e4a705
 author: Dương Quân Bảo <dquanbao@gmail.com>
 reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
-reviewed_at: "2026-12-04T02:27:48Z"
+reviewed_at: "2026-12-04T04:05:48Z"
 version: 1
 created_at: "2026-12-03T07:11:32Z"
 updated_at: "2026-12-04T02:27:48Z"
-verified_at: "2026-12-04T02:27:48Z"
+verified_at: "2026-12-04T04:05:48Z"
 status_reason: người duyệt chấp nhận
 ---
 
