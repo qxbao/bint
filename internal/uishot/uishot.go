@@ -17,7 +17,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -131,70 +130,8 @@ func Capture(ctx context.Context, req Request) ([]Shot, error) {
 	return out, nil
 }
 
-type browserProc struct {
-	cmd     *exec.Cmd
-	profile string
-	ws      *wsConn
-	id      int
-}
-
-func launch(ctx context.Context, path string) (*browserProc, error) {
-	profile, err := os.MkdirTemp("", "bint-uishot-")
-	if err != nil {
-		return nil, err
-	}
-	args := []string{"--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-		"--disable-extensions", "--mute-audio", "--remote-debugging-port=0", "--user-data-dir=" + profile, "about:blank"}
-	if runtime.GOOS == "linux" && os.Geteuid() == 0 {
-		args = append([]string{"--no-sandbox"}, args...) // Chrome từ chối chạy sandbox dưới root (container CI)
-	}
-	cmd := exec.Command(path, args...)
-	cmd.Env = browserEnv()
-	if err := cmd.Start(); err != nil {
-		os.RemoveAll(profile)
-		return nil, fmt.Errorf("mở trình duyệt %s: %w", path, err)
-	}
-	b := &browserProc{cmd: cmd, profile: profile}
-	port, err := waitPort(ctx, profile)
-	if err != nil {
-		b.close()
-		return nil, err
-	}
-	wsURL, err := pageWS(ctx, port)
-	if err != nil {
-		b.close()
-		return nil, err
-	}
-	dctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if b.ws, err = dialWS(dctx, wsURL); err != nil {
-		b.close()
-		return nil, err
-	}
-	return b, nil
-}
-
-// waitPort đọc cổng DevTools mà trình duyệt ghi vào DevToolsActivePort của profile (cổng 0 = hệ điều hành chọn, không đụng cổng khác).
-func waitPort(ctx context.Context, profile string) (int, error) {
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		if b, err := os.ReadFile(filepath.Join(profile, "DevToolsActivePort")); err == nil {
-			line, _, _ := strings.Cut(string(b), "\n")
-			if p, err := strconv.Atoi(strings.TrimSpace(line)); err == nil && p > 0 {
-				return p, nil
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return 0, ctx.Err()
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-	return 0, errors.New("trình duyệt không mở cổng DevTools sau 20 giây")
-}
-
 func pageWS(ctx context.Context, port int) (string, error) {
-	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(rctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/json/list", port), nil)
 	resp, err := http.DefaultClient.Do(req)
@@ -221,10 +158,8 @@ func (b *browserProc) close() {
 	if b.ws != nil {
 		b.ws.Close()
 	}
-	if b.cmd.Process != nil {
-		b.cmd.Process.Kill()
-		b.cmd.Wait()
-	}
+	b.cmd.Process.Kill()
+	<-b.exited
 	// Windows: tiến trình con của trình duyệt có thể còn giữ tệp profile một lúc sau khi tiến trình chính thoát.
 	for i := 0; i < 20; i++ {
 		if os.RemoveAll(b.profile) == nil {
