@@ -247,9 +247,21 @@ func TestBPrimeBudgetSpentSkipsCoreFix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	steps := roStepNames(res)
-	if !strings.HasPrefix(steps, "b-req,b-feat,b-review") {
-		t.Errorf("hết ngân sách sau lõi phải vào thẳng review (không sửa lõi, không mở rộng): %s; notes %v", steps, res.Notes)
+	// Thăm dò nền bị bỏ (dropProbe) vẫn ghi một bước b-goal để quy chi phí; thứ tự lõi → review xét trên các bước còn lại.
+	var main []string
+	probes := 0
+	for _, s := range res.Steps {
+		if s.Step == StepGoal {
+			probes++
+			continue
+		}
+		main = append(main, s.Step)
+	}
+	if steps := strings.Join(main, ","); !strings.HasPrefix(steps, "b-req,b-feat,b-review") {
+		t.Errorf("hết ngân sách sau lõi phải vào thẳng review (không sửa lõi, không mở rộng): %s; notes %v", roStepNames(res), res.Notes)
+	}
+	if probes != 1 {
+		t.Errorf("thăm dò bị bỏ phải được ghi đúng một bước b-goal (quy chi phí): %s", roStepNames(res))
 	}
 	if !hasNote(res.Notes, "hết workflow.budget_minutes trước review") {
 		t.Errorf("thiếu ghi chú hết ngân sách: %v", res.Notes)
