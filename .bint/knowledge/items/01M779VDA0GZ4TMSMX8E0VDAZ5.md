@@ -9,18 +9,18 @@ scope:
     - internal/workflow/run.go
 evidence:
   - path: internal/workflow/run.go
-    lines: "755"
+    lines: "765"
     fingerprint: lines:d439d21b32589415
 origin:
   kind: agent
   commit: e9ce282ba1671a476b195eb9b5d2a490fb77acac
 author: Leekiri1234 <hongducluong0603@gmail.com>
 reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
-reviewed_at: "2026-12-02T03:05:22Z"
+reviewed_at: "2026-12-04T02:28:00Z"
 version: 1
 created_at: "2026-11-12T07:16:44Z"
 updated_at: "2026-11-13T07:57:39Z"
-verified_at: "2026-12-02T03:05:22Z"
+verified_at: "2026-12-04T02:28:00Z"
 status_reason: người duyệt chấp nhận
 ---
 
