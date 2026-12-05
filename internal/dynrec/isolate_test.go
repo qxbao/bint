@@ -69,9 +69,12 @@ func TestRecordIsolatedOnDirtyTree(t *testing.T) {
 	state := t.TempDir()
 	wt := newTempWT(t, repo)
 	var sawRoot, sawA, sawRules string
+	var inWT bool
 	res, err := Record(context.Background(), Options{Root: repo, StateDir: state, Eco: []string{"go"}, Worktree: wt.add,
 		record: func(_ context.Context, ix *bgraph.Index, o bgraph.RecordOptions) (bgraph.RecordSummary, error) {
 			sawRoot = ix.Root()
+			// So khi thư mục còn tồn tại: sau khi gỡ, EvalSymlinks không chuẩn hoá được tên ngắn 8.3 (RUNNER~1) của Windows.
+			inWT = sameDir(t, sawRoot, wt.lastDir)
 			b, _ := os.ReadFile(filepath.Join(ix.Root(), "a.txt"))
 			sawA = string(b)
 			b, _ = os.ReadFile(filepath.Join(ix.Root(), "bgraph.toml"))
@@ -88,7 +91,7 @@ func TestRecordIsolatedOnDirtyTree(t *testing.T) {
 	if _, serr := os.Stat(wt.lastDir); !os.IsNotExist(serr) {
 		t.Errorf("thư mục worktree tạm còn đó (err=%v)", serr)
 	}
-	if !sameDir(t, sawRoot, wt.lastDir) {
+	if !inWT {
 		t.Errorf("ghi ở %q, muốn worktree tạm %q", sawRoot, wt.lastDir)
 	}
 	if sawA != "a\n" {
