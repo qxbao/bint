@@ -3,6 +3,7 @@ package tasks_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,9 @@ import (
 
 // pendingStepID (rỗng = không): tác vụ trong data() có bước đang chạy bằng subagent.
 var pendingStepID string
+
+// tweakTask (nil = không): test chỉnh trạng thái của tác vụ mẫu trong data() trước khi trả về.
+var tweakTask func(*task.Task)
 
 func mk(id, status, goal, updated string) *task.Task {
 	return &task.Task{Dir: "/state/tasks/" + id,
@@ -60,6 +64,11 @@ func data(root string) tasks.Data {
 			if t.State.ID == pendingStepID {
 				t.State.PendingStep = &task.PendingStep{RunID: "01RUNPEND", Step: "b-feat", LeaseUntil: "2099-01-01T00:00:00Z"}
 			}
+		}
+	}
+	if tweakTask != nil {
+		for _, t := range []*task.Task{blocked, failed, wt} {
+			tweakTask(t)
 		}
 	}
 	return tasks.Data{Root: root, Files: []string{"a.go"}, Tasks: []*task.Task{
@@ -837,5 +846,307 @@ func TestAbortCommandOpensFormOnlyWithPendingStep(t *testing.T) {
 	r.feed(r.m.Update(actions.ResultMsg{ID: "tasks.abort"}))
 	if out := r.view(140, 34); !strings.Contains(out, "Đã bỏ bước đang dở") {
 		t.Fatalf("thông báo kết quả:\n%s", out)
+	}
+}
+
+// Thao tác chỉ người trên phiếu dừng: `findings set` mở form từ bảng lệnh (không phím); bị chặn thì không mở.
+func TestFindingsSetCommandOpensForm(t *testing.T) {
+	r := newRig(t, tasks.Options{})
+	r.feed(r.m.Command("tasks.findings_set"))
+	if !r.m.Capturing() {
+		t.Fatal("phải mở form đặt kết cục")
+	}
+	out := r.view(140, 34)
+	for _, want := range []string{"bint findings set", "Kết cục", "Commit đã sửa", "Lý do"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("form thiếu %q:\n%s", want, out)
+		}
+	}
+	r.press("esc")
+
+	r = newRig(t, tasks.Options{})
+	r.gate = func(id string) actions.Availability {
+		if id == "tasks.findings_set" {
+			return actions.Locked
+		}
+		return actions.Available
+	}
+	r.feed(r.m.Command("tasks.findings_set"))
+	if r.m.Capturing() || len(r.reqs) != 0 {
+		t.Fatal("bị khoá (phiên agent) phải không mở form")
+	}
+	r.gate = nil
+	r.feed(r.m.Update(actions.ResultMsg{ID: "tasks.findings_set", Value: []task.OutcomeRecord{{Finding: "01TASK1.1", Outcome: "rejected"}, {Finding: "01TASK1.2", Outcome: "rejected"}}}))
+	if out := r.view(140, 34); !strings.Contains(out, "Đã đặt kết cục cho 2 phát hiện") {
+		t.Fatalf("thông báo kết quả:\n%s", out)
+	}
+}
+
+// selectTask đưa con trỏ danh sách tới tác vụ id (hỏng test nếu không tới được).
+func (r *rig) selectTask(id string) {
+	r.t.Helper()
+	for i := 0; i < 12 && (r.m.Cursor() == nil || r.m.Cursor().State.ID != id); i++ {
+		r.press("j")
+	}
+	if r.m.Cursor() == nil || r.m.Cursor().State.ID != id {
+		r.t.Fatalf("không tới được tác vụ %s", id)
+	}
+}
+
+// asHumanEnv đóng vai người: Validate của --accept/--slice gọi RequireHuman ([k:01M746PHJXDZN6QMA3BEVEDNPP]).
+func asHumanEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range app.AgentEnvVars() {
+		t.Setenv(k, "")
+	}
+}
+
+// `task restore-green`: chỉ tác vụ đang dừng (chọn đích danh tác vụ đang làm để thử chặn); không bật ô ghi đè thì chỉ xem trước (gửi thẳng).
+func TestRestoreGreenCommandPreview(t *testing.T) {
+	r := newRig(t, tasks.Options{})
+	r.selectTask("01TASK4") // in_progress
+	r.feed(r.m.Command("tasks.restore_green"))
+	if r.m.Capturing() {
+		t.Fatal("tác vụ chưa dừng: không mở form")
+	}
+	if out := r.view(140, 34); !strings.Contains(out, "chỉ đưa về điểm xanh được tác vụ đang dừng") {
+		t.Fatalf("thiếu thông báo:\n%s", out)
+	}
+
+	r = newRig(t, tasks.Options{}) // con trỏ ở 01TASK1 (blocked)
+	r.feed(r.m.Command("tasks.restore_green"))
+	if !r.m.Capturing() {
+		t.Fatal("tác vụ blocked: phải mở form")
+	}
+	if out := r.view(140, 34); !strings.Contains(out, "bint task restore-green 01TASK1") {
+		t.Fatalf("dòng lệnh tương đương:\n%s", out)
+	}
+	r.press("ctrl+s")
+	if req := r.lastReq(); req.ID != "tasks.restore_green" || req.Opts.(app.TaskRestoreGreenOptions).Ref != "01TASK1" || req.Opts.(app.TaskRestoreGreenOptions).Apply {
+		t.Fatalf("xem trước: %+v", req)
+	}
+	r.feed(r.m.Update(actions.ResultMsg{ID: "tasks.restore_green", Value: &workflow.RestoreResult{TaskID: "01TASK1", Restore: []string{"db.go"}, Skipped: []string{"other.go"}}}))
+	out := r.view(140, 34)
+	for _, want := range []string{"db.go", "other.go", "Xem trước: 1 tệp"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("xem trước thiếu %q:\n%s", want, out)
+		}
+	}
+}
+
+// Bật ô ghi đè: luôn gửi xem trước (Apply=false) trước, hộp xác nhận đỏ hiện ID rút gọn và danh sách (cắt gọn nếu dài); đồng ý mới gửi Apply=true,
+// huỷ thì không gửi gì thêm. Không có tệp nào để khôi phục thì chỉ báo "không có gì để khôi phục", không mở hộp và không gợi ý bật ô ghi đè.
+func TestRestoreGreenApplyGoesThroughPreviewAndConfirm(t *testing.T) {
+	r := newRig(t, tasks.Options{})
+	r.feed(r.m.Command("tasks.restore_green"))
+	r.press("tab", "x", "ctrl+s")
+	if len(r.reqs) != 1 || r.lastReq().Opts.(app.TaskRestoreGreenOptions).Apply {
+		t.Fatalf("ghi đè phải gửi xem trước (Apply=false) trước: %+v", r.reqs)
+	}
+	var many []string
+	for i := 0; i < 20; i++ {
+		many = append(many, fmt.Sprintf("pkg/file%02d.go", i))
+	}
+	plan := &workflow.RestoreResult{TaskID: "01TASK1", Restore: many, Skipped: []string{"other.go"}}
+	r.feed(r.m.Update(actions.ResultMsg{ID: "tasks.restore_green", Value: plan}))
+	if len(r.reqs) != 1 {
+		t.Fatalf("chưa xác nhận thì không được gửi thêm yêu cầu: %+v", r.reqs)
+	}
+	out := r.view(140, 60)
+	for _, want := range []string{"Ghi đè tệp về điểm xanh · 01TASK1", "pkg/file00.go", "pkg/file11.go", "và 8 tệp nữa", "other.go"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("hộp xác nhận thiếu %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "pkg/file12.go") {
+		t.Errorf("danh sách dài phải bị cắt:\n%s", out)
+	}
+	// Huỷ: không gửi gì thêm, form còn đó.
+	r.press("esc")
+	if len(r.reqs) != 1 || !r.m.Capturing() {
+		t.Fatalf("huỷ hộp xác nhận: reqs=%d capturing=%v", len(r.reqs), r.m.Capturing())
+	}
+	// Gửi lại rồi đồng ý.
+	r.press("ctrl+s")
+	r.feed(r.m.Update(actions.ResultMsg{ID: "tasks.restore_green", Value: plan}))
+	r.press("enter")
+	if req := r.lastReq(); len(r.reqs) != 3 || !req.Opts.(app.TaskRestoreGreenOptions).Apply || req.Opts.(app.TaskRestoreGreenOptions).Ref != "01TASK1" {
+		t.Fatalf("sau xác nhận phải gửi Apply=true: %+v", r.reqs)
+	}
+	r.feed(r.m.Update(actions.ResultMsg{ID: "tasks.restore_green", Value: &workflow.RestoreResult{TaskID: "01TASK1", Applied: true, Restore: many, Backup: "refs/bint/x"}}))
+	if out := r.view(140, 60); !strings.Contains(out, "refs/bint/x") || !strings.Contains(out, "Đã đưa 20 tệp về điểm xanh") {
+		t.Fatalf("kết quả:\n%s", out)
+	}
+
+	// Không có tệp nào: toast, không hộp xác nhận.
+	r = newRig(t, tasks.Options{})
+	r.feed(r.m.Command("tasks.restore_green"))
+	r.press("tab", "x", "ctrl+s")
+	r.feed(r.m.Update(actions.ResultMsg{ID: "tasks.restore_green", Value: &workflow.RestoreResult{TaskID: "01TASK1", Restore: []string{}, Skipped: []string{}}}))
+	out = r.view(140, 34)
+	if !strings.Contains(out, "Không có gì để khôi phục") || strings.Contains(out, "Xem trước") || strings.Contains(out, "Ghi đè tệp về điểm xanh") || len(r.reqs) != 1 {
+		t.Fatalf("không có tệp: reqs=%d\n%s", len(r.reqs), out)
+	}
+}
+
+// restore_green bị khoá (phiên agent) hoặc ẩn (chỉ đọc): không mở form, không gửi yêu cầu.
+func TestRestoreGreenBlockedByGate(t *testing.T) {
+	for _, av := range []actions.Availability{actions.Locked, actions.Hidden} {
+		r := newRig(t, tasks.Options{})
+		r.gate = func(id string) actions.Availability {
+			if id == "tasks.restore_green" {
+				return av
+			}
+			return actions.Available
+		}
+		r.feed(r.m.Command("tasks.restore_green"))
+		if r.m.Capturing() || len(r.reqs) != 0 {
+			t.Fatalf("availability %v: không được mở form", av)
+		}
+	}
+}
+
+// Thẻ Review: findings set điền sẵn phát hiện đang chọn (thứ tự sau sắp xếp: critical đứng đầu), đổi theo con trỏ phát hiện.
+func TestFindingsSetPrefillsSelectedFinding(t *testing.T) {
+	r := newRig(t, tasks.Options{})
+	for _, k := range []string{".", ".", ".", ".", "tab"} { // Review, khung chi tiết
+		r.press(k)
+	}
+	r.press("esc")
+	r.feed(r.m.Command("tasks.findings_set"))
+	if !r.m.Capturing() {
+		t.Fatal("phải mở form")
+	}
+	if out := r.view(140, 34); !strings.Contains(out, "01TASK1.2") || strings.Contains(out, "01TASK1.3") {
+		t.Fatalf("phát hiện critical (.2) phải được điền sẵn:\n%s", out)
+	}
+	r.press("esc")
+	r.press("tab", "j") // khung chi tiết, sang phát hiện thứ hai: medium (.3)
+	r.feed(r.m.Command("tasks.findings_set"))
+	if out := r.view(140, 34); !strings.Contains(out, "01TASK1.3") || strings.Contains(out, "01TASK1.2") {
+		t.Fatalf("sau khi dời con trỏ phải điền .3:\n%s", out)
+	}
+	r.press("esc")
+	// Ngoài thẻ Review: không điền sẵn.
+	r = newRig(t, tasks.Options{})
+	r.feed(r.m.Command("tasks.findings_set"))
+	if out := r.view(140, 34); strings.Contains(out, "01TASK1.2") {
+		t.Fatalf("ngoài thẻ Review không điền sẵn:\n%s", out)
+	}
+}
+
+// Form tiếp tục trỏ tiêu điểm tới quyết định đang chờ nhưng không bật sẵn ô nào: người tự bật. Thứ tự ưu tiên: lát đang giữ > hết vòng sửa review
+// > đang chờ trả lời.
+func TestResumeFormFocusesPendingDecision(t *testing.T) {
+	asHumanEnv(t)
+	t.Cleanup(func() { tweakTask = nil })
+	held := func(tk *task.Task) {
+		tk.State.Slices = []task.Slice{{N: 1, Text: "lát 1", Status: task.SliceActive, Held: true}}
+	}
+	exhausted := func(tk *task.Task) { tk.State.ReviewExhausted = true }
+	awaiting := func(tk *task.Task) { tk.State.AwaitingAnswer = true }
+	cases := []struct {
+		name   string
+		tweaks []func(*task.Task)
+		keys   []string
+		check  func(*testing.T, app.RunResumeOptions)
+	}{
+		{"hết vòng sửa review → ô chấp nhận", []func(*task.Task){exhausted}, []string{"x"},
+			func(t *testing.T, o app.RunResumeOptions) {
+				if !o.Accept || o.FixRound || o.Slice != "" || o.Answer != "" {
+					t.Errorf("%+v", o)
+				}
+			}},
+		{"lát đang giữ → ô lát", []func(*task.Task){held}, []string{"k", "e", "e", "p"},
+			func(t *testing.T, o app.RunResumeOptions) {
+				if o.Slice != "keep" || o.Accept || o.Answer != "" {
+					t.Errorf("%+v", o)
+				}
+			}},
+		{"đang chờ trả lời → ô trả lời", []func(*task.Task){awaiting}, []string{"c", "o"},
+			func(t *testing.T, o app.RunResumeOptions) {
+				if o.Answer != "co" || o.Accept || o.Slice != "" {
+					t.Errorf("%+v", o)
+				}
+			}},
+		{"ưu tiên: lát giữ hơn cả hết vòng sửa và chờ trả lời", []func(*task.Task){exhausted, awaiting, held}, []string{"k", "e", "e", "p"},
+			func(t *testing.T, o app.RunResumeOptions) {
+				if o.Slice != "keep" || o.Accept || o.Answer != "" {
+					t.Errorf("%+v", o)
+				}
+			}},
+		{"ưu tiên: hết vòng sửa hơn chờ trả lời", []func(*task.Task){awaiting, exhausted}, []string{"x"},
+			func(t *testing.T, o app.RunResumeOptions) {
+				if !o.Accept || o.Answer != "" {
+					t.Errorf("%+v", o)
+				}
+			}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tweakTask = func(tk *task.Task) {
+				if tk.State.ID == "01TASK1" {
+					for _, f := range c.tweaks {
+						f(tk)
+					}
+				}
+			}
+			r := newRig(t, tasks.Options{}) // con trỏ ở 01TASK1 (blocked)
+			// Không bật gì: gửi nguyên bản mặc định, không ô quyết định nào được bật sẵn.
+			r.press("c", "ctrl+s")
+			if o := r.lastReq().Opts.(app.RunResumeOptions); o.Accept || o.FixRound || o.DropGoal || o.RefreezeGoal || o.Slice != "" || o.Answer != "" {
+				t.Fatalf("không được điền sẵn quyết định của người: %+v", o)
+			}
+			r = newRig(t, tasks.Options{})
+			r.press("c")
+			r.press(c.keys...)
+			r.press("ctrl+s")
+			req := r.lastReq()
+			if req.ID != "tasks.resume" {
+				t.Fatalf("resume: %+v", req)
+			}
+			c.check(t, req.Opts.(app.RunResumeOptions))
+		})
+	}
+}
+
+// Form đưa về trỏ tiêu điểm tới ô trộn 3 phía khi tác vụ dừng vì xung đột khi đưa về (cờ AwaitingLand, hoặc chỉ đầu lý do ở phiếu cũ); không bật sẵn.
+func TestLandFormFocusesThreeWayOnConflict(t *testing.T) {
+	t.Cleanup(func() { tweakTask = nil })
+	for name, tweak := range map[string]func(*task.Task){
+		"cờ AwaitingLand": func(tk *task.Task) { tk.State.Status, tk.State.AwaitingLand = task.StatusBlocked, true },
+		"đầu lý do": func(tk *task.Task) {
+			tk.State.Status, tk.State.Reason = task.StatusBlocked, workflow.LandConflictPrefix+": a.go"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tweakTask = func(tk *task.Task) {
+				if tk.State.ID == "01TASK4" {
+					tweak(tk)
+				}
+			}
+			r := newRig(t, tasks.Options{})
+			r.selectTask("01TASK4")
+			r.press("o")
+			if !r.m.Capturing() {
+				t.Fatal("o phải mở form đưa về")
+			}
+			r.press("ctrl+s")
+			if o := r.lastReq().Opts.(app.TaskLandOptions); o.ThreeWay {
+				t.Fatalf("không được bật sẵn --3way: %+v", o)
+			}
+			r.press("esc", "o", "x", "ctrl+s")
+			if o := r.lastReq().Opts.(app.TaskLandOptions); !o.ThreeWay || o.Force || o.Keep {
+				t.Fatalf("x ở ô được trỏ tới phải bật --3way: %+v", o)
+			}
+		})
+	}
+	// Phiếu đang làm (không dừng vì xung đột): tiêu điểm ở ô đầu, x không bật 3way.
+	tweakTask = nil
+	r := newRig(t, tasks.Options{})
+	r.selectTask("01TASK4")
+	r.press("o", "x", "ctrl+s")
+	if o := r.lastReq().Opts.(app.TaskLandOptions); o.ThreeWay {
+		t.Fatalf("phiếu không xung đột không trỏ tới 3way: %+v", o)
 	}
 }

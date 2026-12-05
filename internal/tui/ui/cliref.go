@@ -97,7 +97,10 @@ var (
 	flagRE = regexp.MustCompile("--[a-z][a-z-]*")
 	// Mã có tiền tố ("ep_01M7…", "eb_123"): phần sau gạch dưới phải có ít nhất một chữ số (ULID, số thứ tự), để từ thường có gạch dưới
 	// ("task_id", "key_name") đứng sau lệnh không bị nuốt vào tham chiếu.
-	posRE = regexp.MustCompile(`^(<[^>]*>|%[sdqv]|-|\d+|[0-9A-Z]{20,}|b-[a-z]+|[a-z]{1,4}_[0-9A-Za-z]*[0-9][0-9A-Za-z]*)$`)
+	// Mã phát hiện review có đuôi ".<n>" ("<task-id>.<n>", "01M7….2").
+	posRE = regexp.MustCompile(`^(<[^>]*>(\.(<[^>]*>|\d+))?|%[sdqv]|-|\d+|[0-9A-Z]{20,}(\.\d+)?|b-[a-z]+|[a-z]{1,4}_[0-9A-Za-z]*[0-9][0-9A-Za-z]*)$`)
+	// Kết cục của `bint findings set <kết-cục> <id>...`: từ cố định, chỉ nhận làm đối số vị trí của đúng lệnh đó (không nuốt chữ thường của lệnh khác).
+	outcomeRE = regexp.MustCompile(`^(open|fixed|rejected|deferred)$`)
 )
 
 // rewritePhrases thay các cụm dùng "bint run" như danh từ (chỉ tiến trình điều phối) và các cụm cờ rời bằng cụm không nhắc lệnh.
@@ -228,7 +231,7 @@ func parseCLI(s string, at int) (cliCmd, bool) {
 			}
 			continue
 		}
-		if !posRE.MatchString(tok) && tok[0] != '\'' && tok[0] != '"' {
+		if !posRE.MatchString(tok) && !(c.paths[0] == "findings set" && outcomeRE.MatchString(tok)) && tok[0] != '\'' && tok[0] != '"' {
 			break
 		}
 		e = te

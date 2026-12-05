@@ -58,6 +58,10 @@ type LandResult struct {
 	Notes   []string
 }
 
+// LandConflictPrefix là đầu lý do của tác vụ blocked khi đưa về cây gốc bị xung đột (LandConflictError); TUI dựa vào đó để trỏ tiêu điểm
+// form đưa về tới ô trộn 3 phía.
+const LandConflictPrefix = "xung đột khi đưa về"
+
 // LandConflictError: bản vá không áp sạch lên cây gốc và gộp 3-way với Base vẫn còn xung đột thật (hoặc tệp không
 // trộn được). Cây gốc không bị đụng.
 type LandConflictError struct {
@@ -74,7 +78,7 @@ func (e *LandConflictError) Error() string {
 	}
 	// Cây gốc thường có commit khác chạm cùng tệp (tác vụ song song) nên không thể "sửa cây gốc cho khớp" worktree;
 	// cách gỡ làm được: đưa hai phía về cùng một nội dung (tệp giống hệt ở cây gốc được bỏ qua khi đưa về).
-	return "xung đột khi đưa về: " + strings.Join(e.Files, ", ") +
+	return LandConflictPrefix + ": " + strings.Join(e.Files, ", ") +
 		" (gộp 3-way với mốc của tác vụ vẫn xung đột: cây gốc và tác vụ cùng sửa một chỗ, hoặc tệp bị xoá/nhị phân; cây gốc không bị đụng). " +
 		"Gỡ: chép bản ở cây gốc của các tệp đó vào " + wt + ", thêm lại thay đổi của tác vụ, kiểm chứng lại, rồi chép chúng đè lên cây gốc và chạy `bint task land " +
 		e.TaskID + "` (tệp đã giống hệt ở cây gốc được bỏ qua); hoặc người chạy `bint task land " + e.TaskID +

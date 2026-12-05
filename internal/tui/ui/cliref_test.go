@@ -44,6 +44,15 @@ func TestRewriteTable(t *testing.T) {
 		{"thẻ phụ, mục bảng lệnh", "chưa xuất bản (bint sync)", "chưa xuất bản (phím s ở Hệ thống › Skill)", ""},
 		{"run kèm workflow và cờ giá trị", "hoặc lập kế hoạch lại bằng `bint run b-req --task X --depth deep` trên tác vụ planned", "hoặc lập kế hoạch lại bằng phím r ở Tác vụ [ô Tác vụ, Độ sâu b-req] trên tác vụ planned", ""},
 		{"chạy tiếp bằng", "chạy tiếp bằng `bint eval run --resume eb_1 --budget <mới>`", "tiếp tục bằng phím R ở Đánh giá [ô Ngân sách ($)]", ""},
+		{"thao tác chỉ người: --drop-goal", "(`bint run resume 01M769D0Y45T2Y178ZC5GHD5QW --drop-goal`)", "(phím c ở Tác vụ [ô Gỡ thước đo đóng băng])", ""},
+		{"thao tác chỉ người: --refreeze-goal", "(`bint run resume 01M769D0Y45T2Y178ZC5GHD5QW --refreeze-goal`)", "(phím c ở Tác vụ [ô Đóng băng lại test mục tiêu đã sửa])", ""},
+		{"thao tác chỉ người: --accept", "(`bint run resume 01M769D0Y45T2Y178ZC5GHD5QW --accept`)", "(phím c ở Tác vụ [ô Chấp nhận kết quả])", ""},
+		{"thao tác chỉ người: --fix-round", "(`bint run resume 01M769D0Y45T2Y178ZC5GHD5QW --fix-round`)", "(phím c ở Tác vụ [ô Sửa thêm một vòng])", ""},
+		{"thao tác chỉ người: land --3way", "(`bint task land 01M769D0Y45T2Y178ZC5GHD5QW --3way`)", "(phím o ở Tác vụ [ô Trộn 3 phía])", ""},
+		{"thao tác chỉ người: findings set", "bint findings set fixed 01M769D0Y45T2Y178ZC5GHD5QW.1 --commit abc123", "bảng lệnh (:) › Đổi kết cục phát hiện review (chỉ người dùng) [ô Commit đã sửa]", ""},
+		{"thao tác chỉ người: restore-green", "(bint task restore-green 01M769D0Y45T2Y178ZC5GHD5QW --apply)", "(bảng lệnh (:) › Đưa tệp của tác vụ dừng về điểm xanh (chỉ người dùng) [ô Ghi đè tệp])", ""},
+		{"ca âm: từ kết cục không bị nuốt ở lệnh khác", "(bint sync fixed)", "(phím s ở Hệ thống › Skill fixed)", ""},
+		{"ca âm: từ kết cục không bị nuốt ở task approve", "bint task approve rejected 01M769D0Y45T2Y178ZC5GHD5QW", "phím a ở Tác vụ rejected 01M769D0Y45T2Y178ZC5GHD5QW", ""},
 		{"thẻ doctor", "chạy `bint doctor`", "mở thẻ Hệ thống › Doctor", "open the System › Doctor tab"},
 	}
 	for _, c := range cases {

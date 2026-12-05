@@ -115,6 +115,9 @@ type Model struct {
 	// focusID: tác vụ cần chọn khi dữ liệu nạp xong (từ hộp thư).
 	focusID string
 
+	// restoreWant: form restore-green đã bật ô ghi đè và đang chờ kế hoạch xem trước (xem submitForm, onResult).
+	restoreWant *app.TaskRestoreGreenOptions
+
 	sub    int
 	doc    int // tài liệu đang xem ở thẻ Tài liệu
 	detail viewer.Model
@@ -889,6 +892,15 @@ func (m *Model) submitForm(v any) tea.Cmd {
 			m.confirmForce(o)
 			return nil
 		}
+	case app.TaskRestoreGreenOptions:
+		if o.Apply {
+			// Ghi đè luôn đi sau một lần xem trước: gửi Apply=false, kế hoạch trả về mới mở hộp xác nhận (xem onResult).
+			want := o
+			m.restoreWant = &want
+			o.Apply = false
+			m.frmBusy = true
+			return request(id, o)
+		}
 	}
 	m.frmBusy = true
 	return request(id, v)
@@ -954,7 +966,11 @@ func (m *Model) cmdResume() tea.Cmd {
 	}
 	o := app.RunResumeDefaults(config.Default())
 	o.Ref = t.State.ID
-	m.openForm("tasks.resume", "run resume", o, nil)
+	m.openForm("tasks.resume", "run resume", o, func(f *form.Model) {
+		if name := resumeFocusField(t); name != "" {
+			f.FocusField(name)
+		}
+	})
 	return nil
 }
 

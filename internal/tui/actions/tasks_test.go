@@ -2,10 +2,14 @@ package actions_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"bint/internal/app"
 	"bint/internal/config"
@@ -214,5 +218,92 @@ func TestTaskAbortAction(t *testing.T) {
 	}
 	if sa, ok := r.Value.(*workflow.SessionAction); !ok || sa.TaskID != taskID || sa.Status != task.StatusInterrupted {
 		t.Fatalf("abort: %+v", r.Value)
+	}
+}
+
+// Thao tác chỉ dành cho người trên phiếu dừng (`findings set`, `task restore-green`) có hành động trong TUI: không phím (mở từ bảng lệnh),
+// HumanOnly (khoá trong phiên agent), Writes; lệnh CLI tra được để Rewriter đổi lời nhắc thành tham chiếu TUI.
+func TestHumanOnlyTaskActionsInRegistry(t *testing.T) {
+	reg := actions.Default()
+	for id, want := range map[string]struct {
+		path  string
+		flags []string
+	}{
+		"tasks.findings_set":  {"findings set", []string{"commit", "reason"}},
+		"tasks.restore_green": {"task restore-green", []string{"apply"}},
+	} {
+		a, ok := reg.ByID(id)
+		if !ok || !a.Writes || !a.HumanOnly || a.Do == nil || a.CLIPath != want.path || a.Key != "" {
+			t.Fatalf("%s: %+v", id, a)
+		}
+		for _, f := range want.flags {
+			if tg, ok := actions.LookupCLI(reg, want.path, []string{f}); !ok || tg.Action.ID != id || len(tg.Fields) != 1 || tg.Fields[0] != f {
+				t.Errorf("tra lệnh %q --%s: %+v %v", want.path, f, tg, ok)
+			}
+		}
+	}
+	for _, p := range []string{"findings set", "task restore-green"} {
+		if _, ok := actions.Data.Excluded[p]; ok {
+			t.Errorf("%q đã có hành động, không được nằm trong Excluded", p)
+		}
+	}
+}
+
+// findings set ghi kết cục qua dịch vụ app (người); thiếu lý do là lỗi cách dùng và không ghi gì. restore-green: tác vụ chưa dừng bị lõi từ chối,
+// tác vụ dừng mà chưa có điểm xanh trả đúng ErrNoGreen, có điểm xanh thì xem trước (Apply=false) liệt kê tệp mà không ghi đè.
+func TestFindingsSetAndRestoreGreenActions(t *testing.T) {
+	env, taskID, fid := taskWithReview(t)
+	asHuman(t)
+	if r := do(t, "tasks.findings_set", env, app.FindingsSetOptions{Outcome: "rejected", IDs: []string{fid}}); r.Err == nil || !strings.Contains(r.Err.Error(), "--reason") {
+		t.Fatalf("rejected thiếu lý do: %v", r.Err)
+	}
+	r := do(t, "tasks.findings_set", env, app.FindingsSetOptions{Outcome: "rejected", IDs: []string{fid}, Reason: "không phải lỗi"})
+	recs, ok := r.Value.([]task.OutcomeRecord)
+	if r.Err != nil || !ok || len(recs) != 1 || recs[0].Finding != fid || recs[0].Outcome != "rejected" {
+		t.Fatalf("findings set: %v %+v", r.Err, r.Value)
+	}
+
+	// Chưa dừng: lõi từ chối (không phải ErrNoGreen).
+	if r := do(t, "tasks.restore_green", env, app.TaskRestoreGreenOptions{Ref: taskID}); r.Err == nil || errors.Is(r.Err, workflow.ErrNoGreen) {
+		t.Fatalf("tác vụ chưa dừng phải bị từ chối bằng lỗi khác ErrNoGreen: %v", r.Err)
+	}
+	// Dừng (blocked) nhưng chưa có điểm xanh: đúng ErrNoGreen, cả khi xem trước lẫn ghi đè.
+	if r := do(t, "tasks.status", env, app.TaskStatusOptions{Ref: taskID, To: task.StatusBlocked, Reason: "thử điểm xanh"}); r.Err != nil {
+		t.Fatal(r.Err)
+	}
+	for _, apply := range []bool{false, true} {
+		if r := do(t, "tasks.restore_green", env, app.TaskRestoreGreenOptions{Ref: taskID, Apply: apply}); !errors.Is(r.Err, workflow.ErrNoGreen) {
+			t.Fatalf("chưa có điểm xanh (apply=%v): %v", apply, r.Err)
+		}
+	}
+
+	// Có điểm xanh (ảnh chụp cây hiện tại), rồi sửa src/a.go: xem trước liệt kê tệp, không ghi đè.
+	ctx := context.Background()
+	tree, err := workflow.WorktreeSnapshot(ctx, env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := app.OpenTasks(ctx, env.Dir, env.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ws.Tasks.Update(taskID, time.Now(), func(tk *task.Task) error {
+		tk.State.BaseTree, tk.State.Touched = tree, []string{"src/a.go"}
+		tk.State.Verifications = append(tk.State.Verifications, task.Verification{At: "2026-11-11T09:00:00Z", Command: "go test ./...", Scope: "package", Passed: true, Tree: tree, By: "human"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	edited := []byte("package src\n\nfunc A() { _ = 1 }\n")
+	if err := os.WriteFile(filepath.Join(env.Dir, "src", "a.go"), edited, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = do(t, "tasks.restore_green", env, app.TaskRestoreGreenOptions{Ref: taskID})
+	rr, ok := r.Value.(*workflow.RestoreResult)
+	if r.Err != nil || !ok || rr.Applied || rr.Tree != tree || !slices.Contains(rr.Restore, "src/a.go") {
+		t.Fatalf("xem trước: %v %+v", r.Err, r.Value)
+	}
+	if got, _ := os.ReadFile(filepath.Join(env.Dir, "src", "a.go")); string(got) != string(edited) {
+		t.Fatalf("xem trước không được ghi đè tệp: %q", got)
 	}
 }

@@ -114,6 +114,8 @@ func TestHumanOnlyActionsRefuseAtServiceLayer(t *testing.T) {
 		"knowledge.import_preview":   app.ImportOptions{From: "claude-memory"},
 		"knowledge.import":           app.ImportOptions{From: "claude-memory"},
 		"tasks.approve":              app.TaskApproveOptions{Ref: "khong-co"},
+		"tasks.findings_set":         app.FindingsSetOptions{Outcome: "rejected", IDs: []string{"khong-co.1"}, Reason: "x"},
+		"tasks.restore_green":        app.TaskRestoreGreenOptions{Ref: "khong-co"},
 		"runs.rate":                  app.RunsRateOptions{Ref: "khong-co", Rating: "good"},
 		"evolve.propose":             evolvesvc.ProposeOptions{NoAgent: true},
 		"evolve.apply":               evolvesvc.ApplyOptions{Ref: "ep_khong_co", Unverified: true, ConfirmRisk: true},

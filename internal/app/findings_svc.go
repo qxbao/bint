@@ -74,7 +74,7 @@ func CollectFindings(ts []*task.Task, open bool) FindingsList {
 // FindingsSetOptions: `bint findings set <kết-cục> <id-phát-hiện>...`.
 type FindingsSetOptions struct {
 	Outcome string   `arg:"outcome" form:"required,choices=open|fixed|rejected|deferred"`
-	IDs     []string `arg:"finding-id"`
+	IDs     []string `arg:"finding-id" form:"suggest=findings"`
 	Commit  string   `flag:"commit"`
 	Reason  string   `flag:"reason"`
 }

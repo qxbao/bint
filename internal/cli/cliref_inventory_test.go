@@ -48,7 +48,6 @@ const (
 )
 
 var baseExclusions = []exclusion{
-	{"workflow/ops_findings.go", "bint findings set fixed", "ghi chú của lượt chạy gợi ý lệnh chỉ dành cho người (findings set nằm trong Excluded của bảng phủ TUI: không có hành động để chỉ tới), nên giữ tên lệnh CLI"},
 	{"app/findings_svc.go", "bint findings set", rAgentGate + ": cổng chỉ-dành-cho-người của findings set"},
 	{"app/hook.go", "bint hook: ", rCLI + ": lỗi của lệnh bint hook (ghi vào hook-errors.log)"},
 	{"app/init.go", "bint mcp serve", "lệnh không có hành động trong sổ (máy chủ MCP qua stdio, không có giao diện)"},

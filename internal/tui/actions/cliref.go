@@ -82,6 +82,8 @@ var cliRefs = []cliRef{
 	{path: "task cancel", id: "tasks.cancel"},
 	{path: "run abort", id: "tasks.abort"},
 	{path: "task sync", id: "tasks.sync"},
+	{path: "task restore-green", id: "tasks.restore_green"},
+	{path: "findings set", id: "tasks.findings_set"},
 	{path: "task transitions", id: "tasks.transitions"},
 	{path: "task list", id: "tasks.list"},
 	{path: "task show", id: "tasks.show"},

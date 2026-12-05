@@ -15,6 +15,7 @@ import (
 	"bint/internal/task"
 	"bint/internal/tui/actions"
 	"bint/internal/tui/components/confirm"
+	"bint/internal/tui/components/form"
 	"bint/internal/tui/components/text"
 	"bint/internal/tui/theme"
 	"bint/internal/tui/ui"
@@ -61,7 +62,14 @@ func (m *Model) cmdLand() tea.Cmd {
 	}
 	o := app.TaskLandDefaults(config.Default())
 	o.Ref = t.State.ID
-	m.openForm("tasks.land", "task land", o, nil)
+	// Tác vụ dừng vì xung đột khi đưa về: trỏ tiêu điểm tới ô trộn 3 phía (chỉ người; người vẫn tự bật, không điền sẵn).
+	// Điều kiện chính là cờ có cấu trúc (landStep đặt AwaitingLand khi xung đột); đầu lý do chỉ bổ sung cho trạng thái cũ chưa có cờ.
+	conflict := t.State.Status == task.StatusBlocked && (t.State.AwaitingLand || strings.HasPrefix(t.State.Reason, workflow.LandConflictPrefix))
+	m.openForm("tasks.land", "task land", o, func(f *form.Model) {
+		if conflict {
+			f.FocusField("3way")
+		}
+	})
 	return nil
 }
 
@@ -374,6 +382,40 @@ func (m *Model) onResult(r actions.ResultMsg) tea.Cmd {
 		m.setToast(m.t("tk.abort.done"), false)
 		m.invalidate()
 		return tea.Batch(m.Load(), m.wantDetail())
+	case "tasks.findings_set":
+		m.frm = nil
+		recs, _ := r.Value.([]task.OutcomeRecord)
+		m.setToast(m.t("tk.findings_set.done", i18n.A{"count": len(recs)}), false)
+		m.invalidate()
+		return tea.Batch(m.Load(), m.wantDetail())
+	case "tasks.restore_green":
+		rr, ok := r.Value.(*workflow.RestoreResult)
+		if !ok || rr == nil {
+			return nil
+		}
+		want := m.restoreWant
+		m.restoreWant = nil
+		if want != nil && !rr.Applied && m.frm != nil && m.frmID == r.ID && len(rr.Restore) > 0 {
+			// Người đã bật ô ghi đè: kế hoạch vừa xem trước phải qua hộp xác nhận đỏ rồi mới gửi yêu cầu ghi thật; form giữ nguyên bên dưới.
+			m.confirmRestoreGreen(*want, rr)
+			return nil
+		}
+		m.frm = nil
+		switch {
+		case len(rr.Restore) == 0:
+			m.setToast(m.t("tk.restore_green.nothing"), false)
+			if len(rr.Skipped) > 0 {
+				m.showRestoreGreen(rr)
+			}
+		case rr.Applied:
+			m.setToast(m.t("tk.restore_green.done", i18n.A{"count": len(rr.Restore)}), false)
+			m.showRestoreGreen(rr)
+		default:
+			m.setToast(m.t("tk.restore_green.preview", i18n.A{"count": len(rr.Restore)}), false)
+			m.showRestoreGreen(rr)
+		}
+		m.invalidate()
+		return tea.Batch(m.Load(), m.wantDetail())
 	case "tasks.lint":
 		if lr, ok := r.Value.(app.TaskLinted); ok {
 			m.showLint(lr)
@@ -447,6 +489,9 @@ var doneKey = map[string]string{"tasks.set": "tk.set.done", "tasks.write": "tk.w
 
 // onError hiện lỗi của hành động: ở form đang mở nếu form đó gửi nó, nếu không thì thông báo.
 func (m *Model) onError(r actions.ResultMsg) tea.Cmd {
+	if r.ID == "tasks.restore_green" {
+		m.restoreWant = nil
+	}
 	if m.frm != nil && m.frmID == r.ID {
 		m.frmBusy = false
 		m.frm.Err = ui.ErrText(m.rw, r.Err)
@@ -625,6 +670,10 @@ func (m *Model) Command(id string) tea.Cmd {
 		return tea.Batch(m.wantDetail(), m.cmdKnowledge())
 	case "tasks.abort":
 		return m.cmdAbort()
+	case "tasks.findings_set":
+		return m.cmdFindingsSet()
+	case "tasks.restore_green":
+		return m.cmdRestoreGreen()
 	}
 	if k, ok := keyOf[id]; ok {
 		cmd, _ := m.listKey(keyMsgOf(k))
@@ -643,4 +692,103 @@ func keyMsgOf(s string) tea.KeyPressMsg {
 	}
 	r := []rune(s)
 	return tea.KeyPressMsg{Code: r[0], Text: s}
+}
+
+// ---- thao tác chỉ dành cho người trên phiếu dừng ----
+
+// resumeFocusField là ô của form tiếp tục nên được trỏ tới theo lý do tác vụ đang dừng ("" = giữ tiêu điểm mặc định): hết vòng sửa review
+// thì quyết định là chấp nhận / sửa thêm một vòng, lát đang giữ thì chọn lát, đang chờ trả lời thì ô trả lời. Chỉ đặt tiêu điểm, không điền
+// giá trị: quyết định chấp nhận rủi ro vẫn do người bật.
+func resumeFocusField(t *task.Task) string {
+	switch st := &t.State; {
+	case st.HeldSlice() != nil:
+		return "slice"
+	case st.ReviewExhausted:
+		return "accept"
+	case st.AwaitingAnswer:
+		return "answer"
+	}
+	return ""
+}
+
+// cmdFindingsSet mở form đặt kết cục phát hiện review (chỉ người). Ở thẻ Review, phát hiện đang chọn được điền sẵn.
+func (m *Model) cmdFindingsSet() tea.Cmd {
+	if !m.allowed("tasks.findings_set") {
+		return nil
+	}
+	o := app.FindingsSetDefaults(config.Default())
+	if m.sub == subReview {
+		if f := m.currentFinding(); f != nil {
+			o.IDs = []string{f.ID}
+		}
+	}
+	m.openForm("tasks.findings_set", "findings set", o, nil)
+	return nil
+}
+
+// cmdRestoreGreen mở form đưa tệp của tác vụ dừng về điểm verify xanh cuối (chỉ người; không bật ô ghi đè chỉ xem trước).
+func (m *Model) cmdRestoreGreen() tea.Cmd {
+	t := m.Cursor()
+	if t == nil || !m.allowed("tasks.restore_green") {
+		return nil
+	}
+	if !task.Paused(t.State.Status) {
+		m.setToast(m.t("tk.restore_green.not_paused", i18n.A{"status": t.State.Status}), true)
+		return nil
+	}
+	o := app.TaskRestoreGreenDefaults(config.Default())
+	o.Ref = t.State.ID
+	m.openForm("tasks.restore_green", "task restore-green", o, nil)
+	return nil
+}
+
+// restoreListMax là số tệp tối đa hiện trong mỗi danh sách của hộp xác nhận ghi đè (dài hơn thì cắt, ghi số còn lại).
+const restoreListMax = 12
+
+// restoreBody dựng phần thân hộp: danh sách tệp sẽ về điểm xanh và tệp giữ nguyên, mỗi danh sách cắt ở limit tệp (limit <= 0: không cắt).
+func (m *Model) restoreBody(rr *workflow.RestoreResult, limit int) []string {
+	var body []string
+	list := func(titleKey string, files []string) {
+		if len(files) == 0 {
+			return
+		}
+		body = append(body, m.th.S(theme.Accent, m.t(titleKey)))
+		shown := files
+		if limit > 0 && len(files) > limit {
+			shown = files[:limit]
+		}
+		for _, f := range shown {
+			body = append(body, "  "+f)
+		}
+		if len(shown) < len(files) {
+			body = append(body, m.th.S(theme.Muted, "  "+m.t("tk.restore_green.more", i18n.A{"count": len(files) - len(shown)})))
+		}
+		body = append(body, "")
+	}
+	list("tk.restore_green.restore", rr.Restore)
+	list("tk.restore_green.skipped", rr.Skipped)
+	return body
+}
+
+// confirmRestoreGreen mở hộp đỏ xác nhận ghi đè, hiện đúng kế hoạch vừa xem trước (ID rút gọn, tệp sẽ về điểm xanh, tệp giữ nguyên).
+// Đồng ý mới gửi yêu cầu ghi đè thật (o.Apply = true).
+func (m *Model) confirmRestoreGreen(o app.TaskRestoreGreenOptions, plan *workflow.RestoreResult) {
+	body := append([]string{m.th.S(theme.Err, m.t("tk.restore_green.confirm.body")), ""}, m.restoreBody(plan, restoreListMax)...)
+	c := confirm.Model{Title: m.t("tk.restore_green.confirm.title", i18n.A{"id": short(plan.TaskID)}), Body: body, Danger: true,
+		YesLabel: m.t("tk.restore_green.confirm.yes"), NoLabel: m.t("tk.dialog.cancel")}
+	m.dlg = &dialog{c: c, onYes: func(string) tea.Cmd {
+		m.frmBusy = true
+		o.Apply = true
+		return request("tasks.restore_green", o)
+	}}
+}
+
+// showRestoreGreen hiện kế hoạch (xem trước) hoặc kết quả (đã ghi đè) của việc đưa về điểm xanh.
+func (m *Model) showRestoreGreen(rr *workflow.RestoreResult) {
+	var body []string
+	if rr.Backup != "" { // đường lui đứng đầu: danh sách tệp dài không được đẩy nó khỏi hộp
+		body = append(body, m.th.S(theme.Muted, m.t("tk.restore_green.backup", i18n.A{"ref": rr.Backup})), "")
+	}
+	body = append(body, m.restoreBody(rr, 0)...)
+	m.openInfo(m.t("tk.restore_green.title", i18n.A{"id": short(rr.TaskID)}), body)
 }

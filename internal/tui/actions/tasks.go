@@ -154,6 +154,17 @@ func taskActions() []Action {
 			withT("tasks.abort", func(ctx context.Context, ws *app.TaskWS, o any) (any, error) {
 				return app.RunAbort(ctx, ws, o.(app.RunAbortOptions))
 			})),
+		// Thao tác chỉ dành cho người trên phiếu dừng (dịch vụ chặn bằng RequireHuman, hành động cũng khoá trong phiên agent): đổi kết cục
+		// phát hiện review (findings set) và đưa tệp của tác vụ về điểm verify xanh cuối (task restore-green; không --apply chỉ xem trước).
+		// Không phím: mở từ bảng lệnh.
+		mk("tasks.findings_set", "findings_set", "", false, 0, "findings set", app.FindingsSetOptions{}, true, true,
+			withT("tasks.findings_set", func(ctx context.Context, ws *app.TaskWS, o any) (any, error) {
+				return app.SetFindings(ctx, ws, o.(app.FindingsSetOptions))
+			})),
+		mk("tasks.restore_green", "restore_green", "", false, 0, "task restore-green", app.TaskRestoreGreenOptions{}, true, true,
+			withT("tasks.restore_green", func(ctx context.Context, ws *app.TaskWS, o any) (any, error) {
+				return app.RestoreGreenTask(ctx, ws, o.(app.TaskRestoreGreenOptions))
+			})),
 		// Đồng bộ phiếu với .bint/tasks (ghi bù, nhập bản mới sau git pull, hợp findings); phiên agent chỉ xuất. Không phím: mở từ bảng lệnh.
 		mk("tasks.sync", "sync", "", false, 0, "task sync", app.TaskSyncOptions{}, true, false,
 			withT("tasks.sync", func(ctx context.Context, ws *app.TaskWS, o any) (any, error) {
