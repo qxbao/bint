@@ -523,6 +523,9 @@ func TestCoreSkillsGoalMatrixScopeAndMergedConfig(t *testing.T) {
 		// Đợt cestlavie phase 3: không ràng buộc chi tiết cài đặt (mục 7); chạy cả typecheck/lint của verify.command (mục 4).
 		"**Chỉ đi qua lối vào công khai hoặc seam mà yêu cầu nêu tên**", "**Không ràng buộc điều yêu cầu không nêu**", "đừng đếm tệp theo mẫu tên",
 		"đừng đoán rồi thử lần lượt nhiều tên", "định dạng chuỗi, khoá, ID nội bộ", "**rồi chạy cả các bước typecheck/lint**",
+		// Ràng buộc của phiếu và ngưỡng số có nguồn (hai đợt chạy thật: test đặt trần thời gian không có trong yêu cầu, test trái constraints).
+		"**Không trái `constraints` của phiếu**", "ràng buộc nói khác đặc tả thì theo ràng buộc", "**Ngưỡng số có nguồn**",
+		"không phải ngưỡng", "kèm chú thích nguồn ngay cạnh hằng số", "không đặt trần hay sàn cứng", "tiêu chí chấp nhận và `constraints` của phiếu",
 	} {
 		if !strings.Contains(goal, want) {
 			t.Errorf("b-goal thiếu %q", want)

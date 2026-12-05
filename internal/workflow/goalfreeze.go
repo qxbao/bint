@@ -601,7 +601,8 @@ func goalPromptBlock(t *task.Task) string {
 	var b strings.Builder
 	b.WriteString("\nBước b-goal: viết kiểm tra mục tiêu hộp đen CHỈ từ requirement.md dưới đây. Bạn không được đọc plan.md/tasks.md (không có trong đề bài này) " +
 		"và không sửa mã sản phẩm; chỉ tạo/sửa tệp test. Bint sẽ đóng băng mọi tệp bạn đổi và chạy chúng làm cổng riêng sau b-feat.\n" +
-		"Test chỉ khẳng định hành vi quan sát được qua lối vào công khai hoặc seam mà requirement.md nêu. " + probeNoImplRule + "\n" + probeRunRule + "\n")
+		"Test chỉ khẳng định hành vi quan sát được qua lối vào công khai hoặc seam mà requirement.md nêu. " + probeNoImplRule + "\n" + probeThresholdRule(false) + "\n" + probeRunRule + "\n")
+	b.WriteString(goalTicketBlock(t))
 	data, err := os.ReadFile(t.ArtifactPath("requirement"))
 	if err != nil {
 		return b.String()

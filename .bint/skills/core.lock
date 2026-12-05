@@ -67,12 +67,12 @@ skills:
     variants:
       agents: 6f193fa6fe56c873
   b-goal:
-    sha256: 226aeb62b077df73
+    sha256: 4ee1182f9f80c1d3
     published:
       - .agents/skills/b-goal/SKILL.md
       - .claude/skills/b-goal/SKILL.md
     variants:
-      agents: be60af703a983d9f
+      agents: a63a3ba0b3480693
   b-knowledge:
     sha256: 89fc6603e02e1ff8
     published:

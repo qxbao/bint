@@ -558,6 +558,9 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 		}
 		r.applyResume(rs, o.Answer, o.FixRound, note, rs.reviewFixStep(rs.currentReview()))
 		rs.goalResume = true
+		if n := goalAnswerNote(rs.t, o.Answer, o.DropGoal, o.RefreezeGoal); n != "" {
+			rs.res.Notes = append(rs.res.Notes, n)
+		}
 		if o.DropGoal {
 			r.dropGoal(rs)
 		}
@@ -3280,7 +3283,7 @@ func (r *Runner) prompt(ctx context.Context, rs *runState, step, child string, s
 		}
 	case flow.KindGoal:
 		if task.IsBPrime(t) {
-			b.WriteString(bprimeGoalBlock())
+			b.WriteString(bprimeGoalBlock(t))
 			b.WriteString(r.probeCatalogBlock())
 		} else {
 			b.WriteString(goalPromptBlock(t))
