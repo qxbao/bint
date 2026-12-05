@@ -20,7 +20,7 @@ func TestBlockFinalizeFPOnlyWhenUnconfirmedVerifyIsTheOnlyReason(t *testing.T) {
 	}
 	block := func() string {
 		rs := &runState{t: h.load(id), res: &Result{Steps: []StepResult{}}, ran: map[string]int{}}
-		r.blockFinalize(ctx, rs, "thử")
+		r.blockFinalize(ctx, rs, task.CodeOther, "thử")
 		return h.load(id).State.FinalizeFP
 	}
 	if fp := block(); fp == "" {

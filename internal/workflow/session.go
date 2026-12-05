@@ -87,10 +87,12 @@ type SessionAction struct {
 	RetryAttempt int    `json:"retry_attempt,omitempty"`
 	RetryMax     int    `json:"retry_max,omitempty"`
 	// Command của action "process" (hoặc lệnh kế tiếp ở `complete` khi tác vụ còn tiếp tục).
-	Command   string   `json:"command,omitempty"`
-	Reason    string   `json:"reason,omitempty"`
-	Questions []string `json:"questions,omitempty"`
-	Notes     []string `json:"notes,omitempty"`
+	Command string `json:"command,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	// ReasonCode: như Result.ReasonCode (mã ổn định của Reason; rỗng khi tác vụ không dừng).
+	ReasonCode string   `json:"reason_code,omitempty"`
+	Questions  []string `json:"questions,omitempty"`
+	Notes      []string `json:"notes,omitempty"`
 	// Choices: lựa chọn bằng lệnh cho người khi tác vụ blocked chờ quyết định (orchestrator chuyển nguyên văn cho người dùng).
 	Choices []Choice `json:"choices,omitempty"`
 	// TUIHints: như Result (tầng CLI điền).
@@ -235,12 +237,13 @@ func (r *Runner) sessionChoice(t *task.Task, spec StepSpec) (string, string, err
 // stopAction dựng hành động dừng (done | blocked | failed) từ trạng thái tác vụ hiện tại.
 func (r *Runner) stopAction(rs *runState) *SessionAction {
 	st := rs.t.State
-	a := &SessionAction{TaskID: st.ID, Status: st.Status, Reason: st.Reason, Questions: rs.res.Questions,
+	a := &SessionAction{TaskID: st.ID, Status: st.Status, Reason: st.Reason, ReasonCode: st.ReasonCode, Questions: rs.res.Questions,
 		Notes: rs.res.Notes, PlanningIssues: rs.res.PlanningIssues, Choices: choicesFor(rs.t)}
 	if pr := rs.retry; pr != nil && rs.session && !task.Paused(st.Status) {
 		// Bước dừng vì lỗi ngoại cảnh, Bint tự nối tiếp: không failed/blocked, driver chờ tới RetryAt.
 		a.Action, a.RetryAt, a.RetryAttempt, a.RetryMax = ActionWait, pr.retryAt, pr.dec.Attempt, pr.dec.Max
 		a.Reason = fmt.Sprintf("bước %s dừng vì lỗi ngoại cảnh (%s): tự thử lại lần %d/%d lúc %s", pr.step, pr.reason, pr.dec.Attempt, pr.dec.Max, pr.retryAt)
+		a.ReasonCode = pr.code
 		return a
 	}
 	switch st.Status {
@@ -253,6 +256,9 @@ func (r *Runner) stopAction(rs *runState) *SessionAction {
 		a.Action = ActionBlocked
 		if a.Reason == "" {
 			a.Reason = rs.res.Reason
+		}
+		if a.ReasonCode == "" {
+			a.ReasonCode = rs.res.ReasonCode
 		}
 	}
 	if st.Status == task.StatusBlocked || st.Status == task.StatusFailed {
@@ -340,6 +346,7 @@ func pendingAction(t *task.Task) *SessionAction {
 	}
 	id := t.State.ID
 	return &SessionAction{Action: ActionBlocked, TaskID: id, Status: t.State.Status, Step: ps.Step, RunID: ps.RunID,
+		ReasonCode: task.CodeStepPending,
 		LeaseUntil: ps.LeaseUntil, Command: "bint run complete " + id + " --run " + ps.RunID + " --json",
 		Reason: fmt.Sprintf("tác vụ %s đang %s (%s) nhưng bước %s (lượt %s) vẫn còn hạn tới %s: KHÔNG chạy lại subagent; "+
 			"gọi `bint run complete %s --run %s` để đóng bước, hoặc `bint run abort %s` để bỏ nó",
@@ -443,7 +450,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	}
 	if task.Paused(t.State.Status) {
 		rs := r.sessionState(t, "", false, o.NoWait) // chỉ để dựng hành động dừng
-		rs.res.Reason = t.State.Reason
+		rs.res.Reason, rs.res.ReasonCode = t.State.Reason, t.State.ReasonCode
 		switch {
 		case !o.Resume:
 			a := r.stopAction(rs)
@@ -453,7 +460,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 			return a, nil
 		case len(t.State.PendingPaths) > 0:
 			a := r.stopAction(rs)
-			a.Action = ActionBlocked
+			a.Action, a.ReasonCode = ActionBlocked, task.CodeProtectedPaths
 			a.Reason = fmt.Sprintf("tác vụ %s có thay đổi chờ người duyệt: %s (bint task approve %s)", id, strings.Join(t.State.PendingPaths, ", "), id)
 			return a, nil
 		}
@@ -560,7 +567,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	}
 	if rs.flowBlock != "" {
 		// Flow tuỳ biến đã đổi từ lúc lập phiếu (hoặc không còn dùng được): không mở bước nào.
-		r.block(rs, rs.flowBlock)
+		r.block(rs, task.CodeFlowChanged, rs.flowBlock)
 		return stop()
 	}
 	taskRoot, rootErr := r.RootFor(rs.t)
@@ -568,7 +575,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 		r.Env.Root = taskRoot
 	}
 	if rootErr != nil {
-		r.fail(rs, "", "thư mục làm việc của tác vụ không còn: "+rootErr.Error())
+		r.fail(rs, "", task.CodeWorktreeFailed, "thư mục làm việc của tác vụ không còn: "+rootErr.Error())
 		return stop()
 	}
 	if !r.ensureWorktree(ctx, rs) {
@@ -588,7 +595,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	}
 	for guard := 0; guard < rs.loopGuard(r.fixCeiling(rs)); guard++ {
 		if ctx.Err() != nil {
-			r.interrupt(rs, "người dùng huỷ")
+			r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ")
 			return stop()
 		}
 		if rs.t.State.HeldStep != nil {
@@ -629,7 +636,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 		spec := rs.spec(step)
 		h, _, err := r.sessionChoice(rs.t, spec)
 		if err != nil {
-			r.fail(rs, step, err.Error())
+			r.fail(rs, step, task.CodeInternalError, err.Error())
 			return stop()
 		}
 		if h != "claude" {
@@ -655,7 +662,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 			contNotes = append(contNotes, "không nối tiếp phiên cũ: "+dec.Why)
 		}
 		if err := r.grantPending(rs, sr, ps); err != nil {
-			r.fail(rs, step, "ghi bước dở và hợp đồng thuê khoá: "+err.Error())
+			r.fail(rs, step, task.CodeInternalError, "ghi bước dở và hợp đồng thuê khoá: "+err.Error())
 			return stop()
 		}
 		sr.release() // trả flock: từ đây hợp đồng thuê giữ chỗ
@@ -666,7 +673,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 		}
 		return act, nil
 	}
-	r.fail(rs, "", "vòng điều phối không dừng (bất thường)")
+	r.fail(rs, "", task.CodeInternalError, "vòng điều phối không dừng (bất thường)")
 	return stop()
 }
 
@@ -894,7 +901,7 @@ func (r *Runner) Complete(ctx context.Context, o CompleteOptions) (*SessionActio
 	}
 	if ok && rs.flowBlock != "" {
 		// Bước đã được đóng (kết quả ghi đủ), nhưng flow đã đổi giữa chừng nên không áp cổng sau bước theo định nghĩa mới.
-		r.block(rs, rs.flowBlock)
+		r.block(rs, task.CodeFlowChanged, rs.flowBlock)
 		ok = false
 	}
 	if ok {
@@ -947,7 +954,7 @@ func (r *Runner) Abort(ctx context.Context, taskRef, reason string) (*SessionAct
 	}
 	notes := r.discardPending(ctx, rs, reason)
 	if task.Active(rs.t.State.Status) {
-		r.interrupt(rs, "bint run abort: "+reason)
+		r.interrupt(rs, task.CodeAborted, "bint run abort: "+reason)
 	}
 	rs.res.Notes = append(rs.res.Notes, notes...)
 	a := r.endSession(rs)

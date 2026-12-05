@@ -572,7 +572,7 @@ func (r *Runner) sliceGate(ctx context.Context, rs *runState) sliceOutcome {
 		goal = &st.GoalChecks[n-1]
 	}
 	if st.SliceGreen == nil || st.SliceGreen.Tree == "" {
-		r.block(rs, fmt.Sprintf("lát %d/%d: không có điểm xanh để so và quay về (không ghim được cây ngay sau b-goal); xem Notes, rồi %s chạy lại lát", cur.N, len(st.Slices), r.resumeCmd(rs)))
+		r.block(rs, task.CodeSliceError, fmt.Sprintf("lát %d/%d: không có điểm xanh để so và quay về (không ghim được cây ngay sau b-goal); xem Notes, rồi %s chạy lại lát", cur.N, len(st.Slices), r.resumeCmd(rs)))
 		return sliceStop
 	}
 	red, measured := failSetOf(goal)
@@ -591,7 +591,7 @@ func (r *Runner) sliceGate(ctx context.Context, rs *runState) sliceOutcome {
 	}
 	if err != nil {
 		// Không ghim được thì không có điểm quay về: không chốt (không giữ điểm xanh cũ như thể lát chưa làm).
-		r.block(rs, fmt.Sprintf("lát %d/%d đạt số đo (%s) nhưng không ghim được điểm xanh: %v; %s", cur.N, len(st.Slices), why, err, r.resumeCmd(rs)))
+		r.block(rs, task.CodeSliceError, fmt.Sprintf("lát %d/%d đạt số đo (%s) nhưng không ghim được điểm xanh: %v; %s", cur.N, len(st.Slices), why, err, r.resumeCmd(rs)))
 		return sliceStop
 	}
 	idx, runID := cur.N-1, ""
@@ -618,7 +618,7 @@ func (r *Runner) sliceGate(ctx context.Context, rs *runState) sliceOutcome {
 		return nil
 	})
 	if uerr != nil {
-		r.fail(rs, "slice", "ghi kết quả lát: "+uerr.Error())
+		r.fail(rs, "slice", task.CodeInternalError, "ghi kết quả lát: "+uerr.Error())
 		return sliceStop
 	}
 	rs.t = t
@@ -691,13 +691,13 @@ func (r *Runner) holdSlice(ctx context.Context, rs *runState, why string, red []
 		return nil
 	})
 	if uerr != nil {
-		r.fail(rs, "slice", "ghi kết quả lát: "+uerr.Error())
+		r.fail(rs, "slice", task.CodeInternalError, "ghi kết quả lát: "+uerr.Error())
 		return sliceStop
 	}
 	rs.t = t
 	r.logf("  lát %d/%d dừng chờ người (%s); cây của lát giữ nguyên, ghim ở %s", n, total, why, cmpStr(backup, "(không ghim được)"))
 	resume := r.resumeCmd(rs)
-	r.block(rs, fmt.Sprintf("lát %d/%d dừng chờ bạn (%s); cây của lát được GIỮ NGUYÊN, Bint không tự quay về điểm xanh%s. Chọn: "+
+	r.block(rs, task.CodeSlicePaused, fmt.Sprintf("lát %d/%d dừng chờ bạn (%s); cây của lát được GIỮ NGUYÊN, Bint không tự quay về điểm xanh%s. Chọn: "+
 		"`%s --slice keep` (chốt cây hiện tại làm điểm xanh rồi sang lát kế) | `%s --slice discard` (đưa tệp của tác vụ về điểm xanh rồi sang lát kế) | "+
 		"`%s --slice more` (chạy lại lát từ cây hiện tại, thêm một trần thời gian); %s",
 		n, total, why, ifSet(backup, ", ghim ở ", ""), resume, resume, resume, sliceSummary(rs.t)))
@@ -775,7 +775,7 @@ func (r *Runner) applySliceChoice(ctx context.Context, rs *runState, choice stri
 			return nil
 		})
 		if err != nil {
-			r.fail(rs, "slice", "ghi lựa chọn lát: "+err.Error())
+			r.fail(rs, "slice", task.CodeInternalError, "ghi lựa chọn lát: "+err.Error())
 			return false
 		}
 		rs.t = t
@@ -794,12 +794,12 @@ func (r *Runner) applySliceChoice(ctx context.Context, rs *runState, choice stri
 			err = pinTree(ctx, r.Root, snap, sliceGreenRef(id), fmt.Sprintf("bint: điểm xanh sau lát %d (người giữ), tác vụ %s", n, id))
 		}
 		if err != nil {
-			r.block(rs, fmt.Sprintf("lát %d/%d: không ghim được cây để chốt (--slice keep): %v; xử lý rồi %s --slice keep", n, total, err, r.resumeCmd(rs)))
+			r.block(rs, task.CodeSliceError, fmt.Sprintf("lát %d/%d: không ghim được cây để chốt (--slice keep): %v; xử lý rồi %s --slice keep", n, total, err, r.resumeCmd(rs)))
 			return false
 		}
 	case SliceDiscard:
 		if st.SliceGreen == nil || st.SliceGreen.Tree == "" {
-			r.block(rs, fmt.Sprintf("lát %d/%d: không có điểm xanh để quay về (--slice discard); chọn --slice keep hoặc more", n, total))
+			r.block(rs, task.CodeSliceError, fmt.Sprintf("lát %d/%d: không có điểm xanh để quay về (--slice discard); chọn --slice keep hoặc more", n, total))
 			return false
 		}
 		res, rerr := restoreTree(ctx, r.Root, rs.t, st.SliceGreen.Tree, true, "")
@@ -807,7 +807,7 @@ func (r *Runner) applySliceChoice(ctx context.Context, rs *runState, choice stri
 			rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("lát %d bỏ theo lựa chọn của người: tệp khác điểm xanh nhưng không thuộc tác vụ nên giữ nguyên: %s", n, strings.Join(res.Skipped, ", ")))
 		}
 		if rerr != nil {
-			r.block(rs, fmt.Sprintf("lát %d/%d: quay về điểm xanh dở dang (--slice discard): %v; cây của lát giữ ở %s", n, total, rerr, cur.Backup))
+			r.block(rs, task.CodeSliceError, fmt.Sprintf("lát %d/%d: quay về điểm xanh dở dang (--slice discard): %v; cây của lát giữ ở %s", n, total, rerr, cur.Backup))
 			return false
 		}
 	}
@@ -857,7 +857,7 @@ func (r *Runner) applySliceChoice(ctx context.Context, rs *runState, choice stri
 		return nil
 	})
 	if err != nil {
-		r.fail(rs, "slice", "ghi lựa chọn lát: "+err.Error())
+		r.fail(rs, "slice", task.CodeInternalError, "ghi lựa chọn lát: "+err.Error())
 		return false
 	}
 	rs.t = t

@@ -293,18 +293,19 @@ func newTaskListCmd(stdio IO) *cobra.Command {
 			}
 			bad := list.Bad
 			type row struct {
-				ID       string `json:"id"`
-				Status   string `json:"status"`
-				Workflow string `json:"workflow"`
-				Updated  string `json:"updated_at"`
-				Goal     string `json:"goal"`
-				Reason   string `json:"reason,omitempty"`
+				ID         string `json:"id"`
+				Status     string `json:"status"`
+				Workflow   string `json:"workflow"`
+				Updated    string `json:"updated_at"`
+				Goal       string `json:"goal"`
+				Reason     string `json:"reason,omitempty"`
+				ReasonCode string `json:"reason_code,omitempty"`
 				// Waiting: phiếu đang chờ khoá worktree (tiến trình còn sống).
 				Waiting string `json:"waiting,omitempty"`
 			}
 			rows := []row{}
 			for _, t := range list.Tasks {
-				rows = append(rows, row{t.State.ID, t.State.Status, t.State.Workflow, t.State.UpdatedAt, t.Ticket.Goal, t.State.Reason, liveWaitingText(t)})
+				rows = append(rows, row{t.State.ID, t.State.Status, t.State.Workflow, t.State.UpdatedAt, t.Ticket.Goal, t.State.Reason, t.State.ReasonCode, liveWaitingText(t)})
 			}
 			if asJSON {
 				return writeJSON(stdio.Out, rows)
@@ -410,6 +411,9 @@ func printTask(w io.Writer, env *workflow.Env, t *task.Task, a task.Assessment, 
 	status := st.Status
 	if st.Reason != "" {
 		status += " — " + st.Reason
+	}
+	if st.ReasonCode != "" {
+		status += " [" + st.ReasonCode + "]"
 	}
 	fmt.Fprintf(w, "  Trạng thái: %s\n", status)
 	if st.ResumeFrom != "" {

@@ -112,7 +112,7 @@ func (r *Runner) doneRerun(ctx context.Context, rs *runState) bool {
 	cleanup()
 	lock.Release()
 	if ctx.Err() != nil {
-		r.interrupt(rs, "người dùng huỷ khi chạy lại test đỏ ở cổng done")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi chạy lại test đỏ ở cổng done")
 		return false
 	}
 	names := strings.Join(v.RedTests, ", ")

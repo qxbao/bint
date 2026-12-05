@@ -364,6 +364,8 @@ func TestWorktreeLandConflictBlocksAndResumes(t *testing.T) {
 	if err != nil || res.Status != task.StatusBlocked || !strings.HasPrefix(res.Reason, "xung đột khi đưa về: app.txt") {
 		t.Fatalf("phải blocked vì xung đột: %+v %v", res, err)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeLandConflict)
+	wantReasonCode(t, loadTask(t, h, id).State.ReasonCode, task.CodeLandConflict) // lưu cùng reason: status/resume đọc lại được
 	if !strings.Contains(res.Reason, "--3way") && !strings.Contains(res.Reason, "land") {
 		t.Fatalf("lý do thiếu hướng dẫn: %q", res.Reason)
 	}

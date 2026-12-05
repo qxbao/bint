@@ -258,7 +258,7 @@ func (r *Runner) triageRed(ctx context.Context, rs *runState) bool {
 	}
 	class, names, build, ok := r.redRerun(ctx, rs, v, fmt.Sprintf("verify-%d", n), true)
 	if ctx.Err() != nil {
-		r.interrupt(rs, "người dùng huỷ khi chạy lại test đỏ")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi chạy lại test đỏ")
 		return false
 	}
 	if !ok {
@@ -333,7 +333,7 @@ func (r *Runner) triageGate(ctx context.Context, rs *runState) bool {
 	}
 	class, names, build, ok := r.redRerun(ctx, rs, g, fmt.Sprintf("check-%d", n), false)
 	if ctx.Err() != nil {
-		r.interrupt(rs, "người dùng huỷ khi chạy lại test đỏ của kiểm hẹp")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi chạy lại test đỏ của kiểm hẹp")
 		return false
 	}
 	if !ok {

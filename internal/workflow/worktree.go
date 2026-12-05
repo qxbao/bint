@@ -345,7 +345,7 @@ func (r *Runner) ensureWorktree(ctx context.Context, rs *runState) bool {
 	// không có khoảng hở giữa lúc kiểm và lúc chạy.
 	if ss := r.SetupStatus(rs.t); ss.Pending() {
 		if r.Cfg.Security.RequireApprovalForCommands {
-			r.block(rs, fmt.Sprintf("workflow.worktree.setup_command chưa được người xác nhận: %s — người xem lệnh rồi duyệt: bint task approve %s --setup-sha %s, sau đó bint run resume %s",
+			r.block(rs, task.CodeSetupUnconfirmed, fmt.Sprintf("workflow.worktree.setup_command chưa được người xác nhận: %s — người xem lệnh rồi duyệt: bint task approve %s --setup-sha %s, sau đó bint run resume %s",
 				ss.Command, id, ss.SHA256[:MinSetupSHAPrefix], id))
 			return false
 		}
@@ -354,10 +354,10 @@ func (r *Runner) ensureWorktree(ctx context.Context, rs *runState) bool {
 	fail := func(format string, a ...any) bool {
 		r.cleanupWorktree(context.WithoutCancel(ctx), id, origin, wt)
 		if ctx.Err() != nil {
-			r.interrupt(rs, "người dùng huỷ khi tạo worktree")
+			r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi tạo worktree")
 			return false
 		}
-		r.fail(rs, "worktree", fmt.Sprintf(format, a...))
+		r.fail(rs, "worktree", task.CodeWorktreeFailed, fmt.Sprintf(format, a...))
 		return false
 	}
 	// Dọn dấu vết của lần tạo dở trước đó (Origin còn rỗng nghĩa là chưa từng tạo xong).

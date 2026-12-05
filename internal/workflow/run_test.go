@@ -636,6 +636,7 @@ func TestBudgetLimitStopsBeforeNextStep(t *testing.T) {
 	if res.Status != task.StatusBlocked || strings.Join(h.calls, ",") != "b-req,b-goal" || !strings.Contains(res.Reason, "hết ngân sách") {
 		t.Fatalf("%+v %v", res, h.calls)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeBudgetExhausted)
 	if h.limits[0] == nil || *h.limits[0] != 1.0 || h.limits[1] == nil || *h.limits[1] < 0.39 || *h.limits[1] > 0.41 {
 		t.Fatalf("giới hạn chi phí từng bước: %v %v", *h.limits[0], *h.limits[1])
 	}

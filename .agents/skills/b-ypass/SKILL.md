@@ -38,23 +38,24 @@ nhánh đang chạy, chỉ thêm tiền tố và cờ.
 
 ## Chính sách tại từng chốt
 
-Ở mỗi chốt: đọc `reason`, `questions`, `choices` và tài liệu của tác vụ (`bint task show <id>`), quyết theo cột **Đề xuất**, ghi vào
+Ở mỗi chốt: đọc `reason_code` (khớp mã, không khớp câu chữ), `reason`, `questions`, `choices` và tài liệu của tác vụ (`bint task show <id>`), quyết theo cột **Đề xuất**, ghi vào
 **nhật ký bypass**, chạy tiếp. Gặp điều ở cột **Hỏi khi** thì dừng hỏi người dùng, nêu đề xuất của bạn và lý do để họ chỉ cần gật đầu.
 
-| Chốt (`reason`) | Đề xuất | Hỏi khi |
+| Chốt (`reason_code`) | Đề xuất | Hỏi khi |
 |---|---|---|
-| `kế hoạch lớn:` | Đọc requirement/plan/tasks. Kế hoạch bám yêu cầu thì tiếp tục (resume). Có giai đoạn hoãn (`G-N`) thì lập phiếu con theo Bước 1c của b-do rồi chạy lần lượt | kế hoạch làm khác hẳn phạm vi người dùng nêu |
-| Câu hỏi mở của b-req (`open_questions`) | Trả lời từ mã, tài liệu, tri thức (`bint context "<câu hỏi>"`), ưu tiên phương án đảo ngược được và khớp quy ước sẵn có; ghi `— Trả lời (b-ypass): …` qua `bint task write` | câu trả lời quyết định hành vi sản phẩm người dùng thấy mà repo không gợi ý gì |
-| `b-feat hỏi người dùng:` / b-feat không đổi tệp nào | Trả lời như trên bằng `--answer "<câu trả lời>"` | như trên |
-| Hết vòng sửa, `review không hội tụ`, kiểm chứng cuối không qua | Kiểm chứng xanh và phát hiện còn lại chỉ `low`/`nit`: `--accept`. Còn phát hiện `medium` trở lên có hướng sửa, hoặc test đỏ: `--fix-round` (thêm tối đa một vòng mỗi tác vụ) | sau vòng thêm vẫn đỏ hoặc vẫn không hội tụ |
-| `lát N/M dừng chờ bạn` | Lát xanh: `--slice keep`. Đỏ mà log chỉ ra hướng sửa: `--slice more`. Lát làm hỏng thứ đang xanh: `--slice discard` | `more` lần thứ hai cho cùng lát vẫn đỏ |
-| `xung đột khi đưa về:` | `bint task land <id> --3way` (như người), rồi resume | 3way còn xung đột: nêu từng tệp và hai phía |
-| Lệnh kiểm chứng chưa có / chưa xác nhận | Đặt lệnh có căn cứ (`eval.test_command`, Makefile, CI) bằng `bint task set <id> --verify-command '…'`, rồi `bint task approve <id>` (như người) | repo không có căn cứ nào cho lệnh test |
-| Đường dẫn bảo vệ, autonomy `ask_always` | `bint task approve <id>` (như người) khi thay đổi nằm trong yêu cầu (`bint task diff <id> --stat`) | tệp bảo vệ là migration, CI/CD hoặc hạ tầng triển khai |
-| Kiểm tra mục tiêu có vẻ sai | Test sai so với đặc tả: sửa test qua b-feat rồi `--refreeze-goal`. Đặc tả đã đổi: `--drop-goal` | — |
+| `large_plan` | Đọc requirement/plan/tasks. Kế hoạch bám yêu cầu thì tiếp tục (resume). Có giai đoạn hoãn (`G-N`) thì lập phiếu con theo Bước 1c của b-do rồi chạy lần lượt | kế hoạch làm khác hẳn phạm vi người dùng nêu |
+| `open_questions` (câu hỏi mở của b-req) | Trả lời từ mã, tài liệu, tri thức (`bint context "<câu hỏi>"`), ưu tiên phương án đảo ngược được và khớp quy ước sẵn có; ghi `— Trả lời (b-ypass): …` qua `bint task write` | câu trả lời quyết định hành vi sản phẩm người dùng thấy mà repo không gợi ý gì |
+| `feat_question` / `feat_no_changes` | Trả lời như trên bằng `--answer "<câu trả lời>"`. Luồng B′ + `feat_question` mà câu hỏi nói thước đo (bài kiểm tra thăm dò) sai: xem dòng `goal_frozen_modified` | như trên |
+| `review_rounds_exhausted`, `review_not_converging`, `final_verify_failed` | Chỉ khi `choices` có `--accept` / `--fix-round` (`review_rounds_exhausted`, `review_not_converging` và `final_verify_failed` dừng sau hết vòng sửa; `final_verify_failed` dừng ở finalize thì không có): kiểm chứng xanh và phát hiện còn lại chỉ `low`/`nit`: `--accept`; còn phát hiện `medium` trở lên có hướng sửa, hoặc test đỏ: `--fix-round` (thêm tối đa một vòng mỗi tác vụ). Không có các lệnh đó: gỡ nguyên nhân (kiểm chứng đỏ) rồi resume, hoặc hỏi người | sau vòng thêm vẫn đỏ hoặc vẫn không hội tụ; `choices` không có lệnh nào dùng được |
+| `slice_paused` | Lát xanh: `--slice keep`. Đỏ mà log chỉ ra hướng sửa: `--slice more`. Lát làm hỏng thứ đang xanh: `--slice discard` | `more` lần thứ hai cho cùng lát vẫn đỏ |
+| `land_conflict` | `bint task land <id> --3way` (như người), rồi resume | 3way còn xung đột (`land_conflict_unresolved`): nêu từng tệp và hai phía |
+| `land_conflict_unresolved` | Cây gốc đã có dấu xung đột: không tự gỡ ở cây gốc | luôn hỏi: nêu từng tệp và hai phía để người gỡ tay rồi resume/land |
+| `verify_command_missing` / `verify_command_unconfirmed` | Đặt lệnh có căn cứ (`eval.test_command`, Makefile, CI) bằng `bint task set <id> --verify-command '…'`, rồi `bint task approve <id>` (như người) | repo không có căn cứ nào cho lệnh test |
+| `protected_paths`, `approval_required` (autonomy `ask_always`) | `bint task approve <id>` (như người) khi thay đổi nằm trong yêu cầu (`bint task diff <id> --stat`) | tệp bảo vệ là migration, CI/CD hoặc hạ tầng triển khai |
+| `goal_frozen_modified` (hoặc `feat_question` ở B′ về thước đo sai) | Test sai so với đặc tả: sửa test qua b-feat rồi `--refreeze-goal`. Đặc tả đã đổi: `--drop-goal` | — |
 | Thiếu hook (`bint doctor`) | `bint init --hooks` | — |
-| `failed`/`interrupted` do môi trường (sandbox, mạng, khoá) | Gỡ nguyên nhân rồi resume | không gỡ được nguyên nhân |
-| Hết ngân sách `limits` | — | luôn hỏi |
+| `external_error`, `quota`, `lock_busy`, `step_timeout`, `worktree_failed` (`failed`/`interrupted` do môi trường: sandbox, mạng, khoá) | Gỡ nguyên nhân rồi resume | không gỡ được nguyên nhân |
+| `budget_exhausted` (hết ngân sách `limits`) | — | luôn hỏi |
 
 Bảng chỉ liệt kê chốt hay gặp; chốt khác thì áp cùng tinh thần: chọn phương án b-do sẽ đề xuất cho người dùng, ưu tiên phương án đảo ngược
 được.

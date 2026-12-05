@@ -51,7 +51,7 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 	}
 	root, err := r.RootFor(t)
 	if err != nil {
-		r.fail(rs, "goal", err.Error())
+		r.fail(rs, "goal", task.CodeInternalError, err.Error())
 		return false, false
 	}
 	// verify.command đầy đủ: lệnh thu hẹp của runner khác (vitest không typecheck, script) có thể bỏ qua đúng bước bắt lỗi của tệp test (`tsc -b`).
@@ -103,7 +103,7 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 		return nil
 	})
 	if err != nil {
-		r.fail(rs, StepGoal, "ghi lỗi của tệp test b-goal: "+err.Error())
+		r.fail(rs, StepGoal, task.CodeInternalError, "ghi lỗi của tệp test b-goal: "+err.Error())
 		return false, false
 	}
 	rs.t = nt
@@ -165,7 +165,7 @@ func (r *Runner) runGateShell(ctx context.Context, rs *runState, root, cmd, log,
 	cleanup()
 	lock.Release()
 	if res.Err != nil && ctx.Err() != nil {
-		r.interrupt(rs, "người dùng huỷ khi chạy cổng mục tiêu")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi chạy cổng mục tiêu")
 		return res, false
 	}
 	return res, true

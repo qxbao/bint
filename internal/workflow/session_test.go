@@ -952,10 +952,13 @@ func TestSessionFeatOutsideScopeAllow(t *testing.T) {
 			got.State.PendingStep != nil || got.State.Runner != nil {
 			t.Fatalf("bước %v, dừng %+v, paths=%v pending=%v", steps, last, got.State.PendingPaths, got.State.PendingStep)
 		}
+		wantReasonCode(t, last.ReasonCode, task.CodeProtectedPaths)
+		wantReasonCode(t, got.State.ReasonCode, task.CodeProtectedPaths)
 		// Chưa duyệt thì resume bị từ chối như protected path.
-		if a, err := r.Next(context.Background(), NextOptions{TaskRef: tk.State.ID, Resume: true}); err != nil || a.Action != ActionBlocked ||
-			!strings.Contains(a.Reason, "chờ người duyệt") {
+		a, err := r.Next(context.Background(), NextOptions{TaskRef: tk.State.ID, Resume: true})
+		if err != nil || a.Action != ActionBlocked || !strings.Contains(a.Reason, "chờ người duyệt") {
 			t.Fatalf("resume chưa duyệt: %+v %v", a, err)
 		}
+		wantReasonCode(t, a.ReasonCode, task.CodeProtectedPaths)
 	})
 }

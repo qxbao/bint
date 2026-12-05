@@ -42,6 +42,7 @@ func TestLandForceKeepsHardBlockers(t *testing.T) {
 		if err := land(t, r, id); !errors.As(err, &nd) || !strings.Contains(err.Error(), "tiêu chí 1 chưa đạt") {
 			t.Fatalf("--force không được bỏ qua tiêu chí chưa đạt: %v", err)
 		}
+		wantReasonCode(t, nd.Code, task.CodeCriteriaUnmet) // mã tính từ điều chặn cứng còn lại, không phải other
 	})
 	t.Run("lệnh kiểm chứng chưa xác nhận", func(t *testing.T) {
 		_, r, id := setup(t)
@@ -55,6 +56,7 @@ func TestLandForceKeepsHardBlockers(t *testing.T) {
 		if err := land(t, r, id); !errors.As(err, &nd) || !strings.Contains(err.Error(), "chưa được người xác nhận") {
 			t.Fatalf("--force không được bỏ qua lệnh chưa xác nhận: %v", err)
 		}
+		wantReasonCode(t, nd.Code, task.CodeVerifyCommandUnconf)
 	})
 	// Đợt callbot A6: tệp bảo vệ vừa chặn land được nhớ ở BlockedPaths để `bint task approve <id>` (không cờ) duyệt đúng
 	// danh sách người vừa thấy, kể cả khi lúc duyệt diff tính lại khác. BlockedPaths không phải điều chặn: hoàn tác tệp thì

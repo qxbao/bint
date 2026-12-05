@@ -251,6 +251,7 @@ func TestSessionTwoWorktreeTasksConflictBlocksOnlyLater(t *testing.T) {
 	if resB.Action != ActionBlocked || !strings.HasPrefix(resB.Reason, "xung đột khi đưa về: app.txt") {
 		t.Fatalf("B (land sau) phải blocked vì xung đột: %+v", resB)
 	}
+	wantReasonCode(t, resB.ReasonCode, task.CodeLandConflict)
 	if got := loadTask(t, x.h, x.a.State.ID); got.State.Status != task.StatusDone {
 		t.Fatalf("A: %s", got.State.Status)
 	}

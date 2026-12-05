@@ -123,6 +123,7 @@ type runWaitResult struct {
 	Outcome       string   `json:"outcome"`
 	ExitCode      int      `json:"exit_code"`
 	Reason        string   `json:"reason,omitempty"`
+	ReasonCode    string   `json:"reason_code,omitempty"`
 	WaitedSeconds int      `json:"waited_seconds"`
 	OpenQuestions []string `json:"open_questions,omitempty"`
 	ResumeCommand string   `json:"resume_command,omitempty"`
@@ -138,7 +139,8 @@ type runWaitResult struct {
 
 func waitSummary(t *task.Task, outcome string, waited time.Duration) runWaitResult {
 	res := runWaitResult{TaskID: t.State.ID, Status: t.State.Status, Outcome: outcome, ExitCode: waitExitCode(outcome),
-		Reason: truncateRunes(strings.Join(strings.Fields(t.State.Reason), " "), 300), WaitedSeconds: int(waited.Round(time.Second) / time.Second)}
+		ReasonCode: t.State.ReasonCode,
+		Reason:     truncateRunes(strings.Join(strings.Fields(t.State.Reason), " "), 300), WaitedSeconds: int(waited.Round(time.Second) / time.Second)}
 	for _, q := range t.State.OpenQuestions("") {
 		res.OpenQuestions = append(res.OpenQuestions, truncateRunes(strings.Join(strings.Fields(q.Text), " "), 300))
 	}

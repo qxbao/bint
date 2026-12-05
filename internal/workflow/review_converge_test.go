@@ -58,6 +58,7 @@ func TestReviewStopsWhenBlockingCountNotDecreasing(t *testing.T) {
 	if res.Status != task.StatusBlocked || strings.Join(h.calls, ",") != "b-feat,b-review,b-feat,b-review" {
 		t.Fatalf("vòng 2 không giảm phải dừng: %+v calls=%v", res, h.calls)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeReviewNotConverging)
 	for _, want := range []string{"review không hội tụ", "vòng review 2", "3 phát hiện nghiêm trọng", "vòng review 1 (3)", "--accept", "--fix-round", "bint task cancel", "review.md"} {
 		if !strings.Contains(res.Reason, want) {
 			t.Errorf("lý do thiếu %q: %s", want, res.Reason)
@@ -109,6 +110,7 @@ func TestSessionReviewStopsWhenNotConverging(t *testing.T) {
 		!strings.Contains(last.Reason, "review không hội tụ") || len(last.Choices) != 3 {
 		t.Fatalf("bước %v, dừng %+v", steps, last)
 	}
+	wantReasonCode(t, last.ReasonCode, task.CodeReviewNotConverging)
 }
 
 // Hội tụ (mục 3 của GĐ1 nhóm 1): vòng review giảm hẳn được sửa tiếp ngoài workflow.max_review_rounds tới trần

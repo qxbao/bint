@@ -368,6 +368,9 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 				out := map[string]any{"task_id": t.State.ID, "status": t.State.Status, "reason": t.State.Reason,
 					"resume_from": t.State.ResumeFrom, "runs": rows, "isolation": t.State.Isolation(),
 					"isolation_reason": isolationReason(t), "driver": taskDriver(t), "scope_overlaps": nonNil(ws.ScopeOverlapNotes(t))}
+				if t.State.ReasonCode != "" {
+					out["reason_code"] = t.State.ReasonCode
+				}
 				if ls := t.State.LastStep; ls != nil {
 					out["last_step"] = ls
 				}

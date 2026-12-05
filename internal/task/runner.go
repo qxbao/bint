@@ -63,7 +63,9 @@ func (t *Task) Reconcile(now time.Time) (string, bool) {
 	t.State.Runner = nil
 	t.State.Waiting = nil // tiến trình đang chờ khoá cũng đã chết
 	if Active(t.State.Status) {
-		t.State.Apply(StatusInterrupted, "bint", "tiến trình bint run (pid "+strconv.Itoa(r.PID)+") kết thúc bất thường", Now(now))
+		if err := t.State.Apply(StatusInterrupted, "bint", "tiến trình bint run (pid "+strconv.Itoa(r.PID)+") kết thúc bất thường", Now(now)); err == nil {
+			t.State.ReasonCode = CodeRunnerDied
+		}
 		t.State.Errors = append(t.State.Errors, ErrorRecord{Message: "tiến trình điều phối kết thúc bất thường", At: Now(now), By: "bint", RunID: r.RunID})
 	}
 	return r.RunID, true

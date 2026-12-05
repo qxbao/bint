@@ -205,6 +205,7 @@ func TestGoalFreezeBlackBox(t *testing.T) {
 			if err != nil || res.Status != task.StatusBlocked || !strings.Contains(res.Reason, frozenRel) || !strings.Contains(res.Reason, tc.want) {
 				t.Fatalf("phải blocked nêu %s (%s): %+v %v", frozenRel, tc.want, res, err)
 			}
+			wantReasonCode(t, res.ReasonCode, task.CodeGoalFrozenModified)
 			if got := strings.Join(h.calls, ","); got != "b-req,b-goal,b-feat" {
 				t.Fatalf("không được kiểm chứng/review khi tệp đóng băng bị sửa: %s", got)
 			}

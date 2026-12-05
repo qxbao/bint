@@ -93,6 +93,7 @@ func TestSliceAgentFailureKeepsSlicePending(t *testing.T) {
 	if res.Status != task.StatusBlocked || !strings.Contains(res.Reason, "lát 2/3") || !strings.Contains(res.Reason, "--slice more") {
 		t.Fatalf("agent chết giữa lát 2: tác vụ phải blocked, nêu lát 2 sẽ chạy lại: %s %q", res.Status, res.Reason)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeSlicePaused)
 	checkSliceList(t, "Result.Slices sau khi agent lỗi giữa lát 2", resultSlices(res), []string{"accepted", "", ""})
 	if got := h.read("c2.txt"); got != "ok-c2\n" {
 		t.Errorf("c2.txt do lát dở tạo phải được GIỮ (Bint không tự về điểm xanh), còn %q", got)

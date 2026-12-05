@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -67,6 +68,8 @@ type pendingRetry struct {
 	dec    AutoRetry
 	step   string
 	reason string
+	// code là mã lý do (task.CodeExternalError | task.CodeQuota) của lần dừng ngoại cảnh.
+	code string
 	// retryAt (RFC3339): driver session; thời điểm sớm nhất thử lại.
 	retryAt string
 }
@@ -90,13 +93,13 @@ func (r *Runner) sleepFor(ctx context.Context, d time.Duration) bool {
 // chế độ nối tiếp; false thì tác vụ đã được đặt interrupted hoặc failed.
 func (r *Runner) waitAutoRetry(ctx context.Context, rs *runState, sr *stepRun, pr *pendingRetry) bool {
 	if !r.sleepFor(ctx, pr.dec.Wait) {
-		r.interrupt(rs, "người dùng huỷ trong lúc chờ tự thử lại bước "+sr.step)
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ trong lúc chờ tự thử lại bước "+sr.step)
 		return false
 	}
 	d := r.decideContinuation(ctx, rs, sr.step, rs.opts.Fresh, sr.harness, sr.profileID(), sr.reqModel)
 	if !d.Continue {
 		why := cmp2(d.Why, "không nối tiếp được")
-		r.fail(rs, sr.step, fmt.Sprintf("%s: %s; không tự thử lại được lần %d/%d: %s%s", sr.step, pr.reason, pr.dec.Attempt, pr.dec.Max, why,
+		r.fail(rs, sr.step, pr.code, fmt.Sprintf("%s: %s; không tự thử lại được lần %d/%d: %s%s", sr.step, pr.reason, pr.dec.Attempt, pr.dec.Max, why,
 			retryTail(rs.autoTries, StopExternal)))
 		return false
 	}
@@ -124,7 +127,7 @@ func (r *Runner) planAutoRetry(rs *runState, sr *stepRun, stop *task.StepStop, c
 	// Thông báo nêu giờ reset hạn mức: chờ tới đó thay vì theo lịch ngắn (quotareset.go); không tách được thì giữ lịch.
 	wait, resetNote := quotaResetWait(reason, r.now(), dec.Wait)
 	dec.Wait = wait
-	pr := &pendingRetry{dec: dec, step: sr.step, reason: truncate(reason, 200)}
+	pr := &pendingRetry{dec: dec, step: sr.step, reason: truncate(reason, 200), code: cmp.Or(stop.ReasonCode, task.CodeExternalError)}
 	msg := fmt.Sprintf("bước %s dừng vì lỗi ngoại cảnh (%s): tự thử lại lần %d/%d sau %s, nối tiếp phiên cũ", sr.step, pr.reason, dec.Attempt, dec.Max, dec.Wait)
 	if resetNote != "" {
 		msg += "; " + resetNote
@@ -154,6 +157,7 @@ func (r *Runner) retryWaitAction(t *task.Task) *SessionAction {
 	}
 	max := min(len(r.Cfg.Workflow.ExternalRetrySchedule()), maxContinueExternal)
 	return &SessionAction{Action: ActionWait, TaskID: t.State.ID, Status: t.State.Status, RetryAt: ls.RetryAt, RetryAttempt: ls.Continuations + 1, RetryMax: max,
+		ReasonCode: cmp.Or(ls.ReasonCode, task.CodeExternalError),
 		Reason: fmt.Sprintf("bước %s dừng vì lỗi ngoại cảnh: tự thử lại lần %d/%d lúc %s; chờ tới lúc đó rồi gọi lại `bint run next %s --json`",
 			ls.Step, ls.Continuations+1, max, ls.RetryAt, t.State.ID)}
 }

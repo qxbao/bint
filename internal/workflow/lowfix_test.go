@@ -379,3 +379,24 @@ func TestLandSkipsFileDeletedOnBothSides(t *testing.T) {
 		t.Fatal("tệp khác vẫn phải được áp")
 	}
 }
+
+// Còn dấu xung đột sau `land --3way` (cây gốc): mã land_conflict_unresolved, tách khỏi land_conflict (chưa đưa về được), cả process lẫn session.
+func TestLandedConflictMarkersCarryUnresolvedCode(t *testing.T) {
+	t.Run("process", func(t *testing.T) {
+		h, id := landedConflicted(t, false)
+		res, err := h.runner().Run(context.Background(), RunOptions{Workflow: StepDo, TaskRef: id, Resume: true})
+		if err != nil || res.Status != task.StatusBlocked {
+			t.Fatalf("còn dấu xung đột phải blocked: %+v %v", res, err)
+		}
+		wantReasonCode(t, res.ReasonCode, task.CodeLandConflictUnresolved)
+		wantReasonCode(t, loadTask(t, h, id).State.ReasonCode, task.CodeLandConflictUnresolved)
+	})
+	t.Run("session", func(t *testing.T) {
+		h, id := landedConflicted(t, true)
+		act, err := h.runner().Next(context.Background(), NextOptions{TaskRef: id, Resume: true})
+		if err != nil || act.Status != task.StatusBlocked {
+			t.Fatalf("còn dấu xung đột phải blocked: %+v %v", act, err)
+		}
+		wantReasonCode(t, act.ReasonCode, task.CodeLandConflictUnresolved)
+	})
+}

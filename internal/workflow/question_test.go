@@ -63,6 +63,7 @@ func TestAskAlwaysQuestionKey(t *testing.T) {
 		asked[0].Params["task"] != res.TaskID || asked[0].Params["root"] != h.root || !strings.Contains(asked[0].Text, "ask_always") {
 		t.Fatalf("%+v %+v", res, asked)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeApprovalRequired)
 	if len(h.calls) != 0 {
 		t.Fatalf("trả không thì b-feat không được chạy: %v", h.calls)
 	}

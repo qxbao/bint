@@ -64,15 +64,14 @@ Driver session (người dùng nói "dùng subagent", hoặc `workflow.driver: s
 
 ## Bước 3 — Khi Bint dừng chờ người (`blocked`)
 
-Đọc `reason`, hỏi **người dùng**, rồi tiếp bằng `bint run resume <id> --json` (driver session:
+Đọc `reason_code` (khớp mã, không khớp câu chữ của `reason`) và `reason`, hỏi **người dùng**, rồi tiếp bằng `bint run resume <id> --json` (driver session:
 `bint run next <id> --resume --json`):
 
-- **Chưa có lệnh kiểm chứng / chưa xác nhận** (trước b-repro): `bint task set <id> --verify-command '…'`; xác nhận
+- **Chưa có lệnh kiểm chứng / chưa xác nhận** (`reason_code: verify_command_missing` / `verify_command_unconfirmed`, trước b-repro): `bint task set <id> --verify-command '…'`; xác nhận
   `bint task approve <id>` là của người dùng.
-- **Test chưa tái hiện lỗi** (kiểm chứng vẫn qua sau b-repro): xem test b-repro đã viết, xem lệnh kiểm chứng có bao phủ
+- **Test chưa tái hiện lỗi** (`reason_code: repro_gate`; kiểm chứng vẫn qua sau b-repro): xem test b-repro đã viết, xem lệnh kiểm chứng có bao phủ
   test mới không (`bint task set <id> --verify-command`), hoặc bổ sung mô tả lỗi, rồi resume để chạy lại b-repro.
-- Còn lại (xung đột khi đưa về, câu hỏi mở, đường dẫn bảo vệ, hết ngân sách, còn phát hiện nghiêm trọng sau đủ vòng
-  review): xử lý như Bước 3 của `/b-do`; không lách.
+- Còn lại (`land_conflict`, `open_questions`, `protected_paths`, `budget_exhausted`, `review_rounds_exhausted` / `review_not_converging`): xử lý như Bước 3 của `/b-do`; không lách.
 
 `failed`/`interrupted`: báo lỗi của bước (`bint task show <id>`); chỉ resume khi nguyên nhân đã được xử lý.
 

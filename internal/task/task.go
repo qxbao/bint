@@ -595,6 +595,9 @@ type State struct {
 	FinalizeFP string `json:"finalize_fp,omitempty"`
 	// Reason giải thích trạng thái hiện tại (ví dụ vì sao blocked).
 	Reason string `json:"reason,omitempty"`
+	// ReasonCode là mã ổn định của lý do dừng (reasoncode.go; chữ của Reason có thể đổi, mã thì không). Ghi cùng Reason khi tác vụ
+	// chuyển blocked/failed/interrupted; xoá khi rời trạng thái đó. Rỗng = phiếu cũ, hoặc trạng thái không phải dừng.
+	ReasonCode string `json:"reason_code,omitempty"`
 	// ResumeFrom là trạng thái hoạt động trước khi blocked/interrupted/failed.
 	ResumeFrom     string          `json:"resume_from,omitempty"`
 	Classification *Classification `json:"classification,omitempty"`
@@ -817,6 +820,8 @@ type StepStop struct {
 	// RetryAt (RFC3339, driver session): thời điểm sớm nhất Bint tự nối tiếp phiên sau lỗi ngoại cảnh (workflow.external_retry); trước đó
 	// `bint run next` trả action wait. Rỗng = không có lần tự thử đang chờ.
 	RetryAt string `json:"retry_at,omitempty"`
+	// ReasonCode là mã lý do (reasoncode.go) của lần dừng ngoại cảnh: external_error | quota; rỗng ở các lớp dừng khác.
+	ReasonCode string `json:"reason_code,omitempty"`
 	// Usage là usage cộng dồn của agent lúc dừng (mốc để bước nối tiếp không tính trùng).
 	Usage *UsageMark `json:"usage,omitempty"`
 }

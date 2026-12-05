@@ -582,6 +582,8 @@ func (e *Env) WriteArtifact(ref, name, content string) (*task.Task, string, erro
 // TransitionOptions điều khiển SetStatus.
 type TransitionOptions struct {
 	Reason string
+	// ReasonCode là mã lý do (task.Code*) khi chuyển sang blocked/failed/interrupted; rỗng thì người đặt tay = human_paused, orchestrator = other.
+	ReasonCode string
 	// Force: người xác nhận hoàn thành dù thiếu bằng chứng.
 	Force bool
 	// Orchestrator: lệnh do chính tiến trình điều phối gọi.
@@ -670,17 +672,17 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 			reason = strings.TrimSpace(reason + " [bỏ kết quả bước giữ " + h.Step + "]")
 		}
 		if to == task.StatusDone {
-			ev, hard, pend := e.doneBlockersSplit(ctx, t, doneIn, doneErr, pg)
+			ev, hard, pend, blockCode, _ := e.doneBlockersSplit(ctx, t, doneIn, doneErr, pg)
 			blockers = append(ev, hard...)
 			if len(blockers) > 0 && !o.Force {
 				donePending = pend
-				return &NotDoneError{Blockers: blockers}
+				return &NotDoneError{Blockers: blockers, Code: blockCode}
 			}
 			// --force không bỏ qua "chưa đưa về": done rồi thì Land từ chối và thay đổi kẹt trong worktree
 			// (doctor lại gợi ý xoá nó). Muốn bỏ thay đổi thì `cancel --discard`.
 			if t.State.NeedsLand() {
 				return &NotDoneError{Blockers: append(blockers, "cờ ép không bỏ qua việc đưa về cây gốc: `bint task land "+
-					t.State.ID+"`, hoặc người huỷ bằng `bint task cancel "+t.State.ID+"` để bỏ thay đổi")}
+					t.State.ID+"`, hoặc người huỷ bằng `bint task cancel "+t.State.ID+"` để bỏ thay đổi"), Code: task.CodeLandRequired}
 			}
 			if len(blockers) > 0 { // chỉ tới đây khi --force: ghi vào lịch sử người đã ép qua điều chặn nào (kể cả ClosePlan)
 				reason = strings.TrimSpace(reason + " [người xác nhận dù thiếu bằng chứng: " + strings.Join(blockers, "; ") + "]")
@@ -689,13 +691,26 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 				if !pg.PlanOnly {
 					// Có thay đổi ngoài mục tri thức candidate: ClosePlan không áp dụng, bảng chuyển không có planned → done.
 					// doneBlockersFor đã thêm điều chặn nêu lối ra; --force không mở được lối này.
-					return &NotDoneError{Blockers: blockers}
+					return &NotDoneError{Blockers: blockers, Code: task.CodeOther}
 				}
 				// Bảng chuyển giữ nguyên (planned → done không có): chỉ phiếu chỉ lập kế hoạch mới đóng được bằng ClosePlan.
 				return t.State.ClosePlan(e.actor(), reason, e.at())
 			}
 		}
-		return t.State.Apply(to, e.actor(), reason, e.at())
+		if err := t.State.Apply(to, e.actor(), reason, e.at()); err != nil {
+			return err
+		}
+		if task.Paused(to) {
+			code := o.ReasonCode
+			if code == "" {
+				code = task.CodeOther
+				if !o.Orchestrator {
+					code = task.CodeHumanPaused
+				}
+			}
+			t.State.ReasonCode = code
+		}
+		return nil
 	})
 	if err != nil {
 		var nd *NotDoneError
@@ -856,8 +871,11 @@ func (e *Env) DoneInputDetailed(ctx context.Context, t *task.Task) (task.DoneInp
 	return in, nil
 }
 
-// NotDoneError: chưa đủ bằng chứng để coi là hoàn thành.
-type NotDoneError struct{ Blockers []string }
+// NotDoneError: chưa đủ bằng chứng để coi là hoàn thành. Code là mã lý do (task.Code*) của điều chặn nổi bật nhất.
+type NotDoneError struct {
+	Blockers []string
+	Code     string
+}
 
 func (e *NotDoneError) Error() string {
 	return "chưa đủ bằng chứng để chuyển done:\n  - " + strings.Join(e.Blockers, "\n  - ")

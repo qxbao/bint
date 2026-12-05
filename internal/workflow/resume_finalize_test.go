@@ -54,6 +54,7 @@ func TestProcessResumeAfterFinalizeBlockSkipsReview(t *testing.T) {
 	if res.Status != task.StatusBlocked || !strings.Contains(res.Reason, "lần kiểm chứng cuối không qua") || !slices.Contains(stepNames(res), StepReview) {
 		t.Fatalf("lượt đầu phải review rồi chặn ở finalize: %+v steps=%v", res, stepNames(res))
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeFinalVerifyFailed) // blockFinalize
 	if h.load(id).State.FinalizeFP == "" {
 		t.Fatal("finalize bị chặn phải nhớ vân tay worktree")
 	}

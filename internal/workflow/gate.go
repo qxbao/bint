@@ -108,7 +108,9 @@ func (r *Runner) implementGate(rs *runState, step string, lastImpl bool) bool {
 	answer := r.resumeWith(rs, `--answer "<nội dung>"`)
 	cancel := "bint task cancel " + id
 	var reason string
+	code := task.CodeFeatNoChanges
 	if len(qs) > 0 {
+		code = task.CodeFeatQuestion
 		texts := make([]string, len(qs))
 		for i, q := range qs {
 			texts[i] = q.Text
@@ -134,7 +136,7 @@ func (r *Runner) implementGate(rs *runState, step string, lastImpl bool) bool {
 		rs.t = t
 	}
 	r.markAwaitingHuman(rs)
-	r.block(rs, reason)
+	r.block(rs, code, reason)
 	return false
 }
 

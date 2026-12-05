@@ -74,6 +74,7 @@ func TestCleanupAfterSliceTaskGoal(t *testing.T) {
 		if res.Status != task.StatusBlocked || !strings.Contains(res.Reason, "chưa được người xác nhận") {
 			t.Fatalf("phải blocked vì lệnh chưa xác nhận: %+v", res)
 		}
+		wantReasonCode(t, res.ReasonCode, task.CodeVerifyCommandUnconf)
 		reviews, verifs := h.countCalls(StepReview), len(h.load(id).State.Verifications)
 		if reviews != 1 || verifs != 0 {
 			t.Fatalf("tiền điều kiện: b-review %d lần (muốn 1), kiểm chứng %d lần (muốn 0)", reviews, verifs)

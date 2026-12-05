@@ -22,6 +22,7 @@ type Durable struct {
 	Base                    string                 `json:"base,omitempty"`
 	Landed                  *DurableLanding        `json:"landed,omitempty"`
 	Reason                  string                 `json:"reason,omitempty"`
+	ReasonCode              string                 `json:"reason_code,omitempty"`
 	ResumeFrom              string                 `json:"resume_from,omitempty"`
 	Classification          *Classification        `json:"classification,omitempty"`
 	PlanningContractVersion int                    `json:"planning_contract_version,omitempty"`
@@ -81,7 +82,7 @@ type DurableLanding struct {
 // ToDurable chiếu State sang bản bền (sao chép sâu các lát để người gọi sửa thoải mái).
 func ToDurable(s State) Durable {
 	d := Durable{Schema: s.Schema, ID: s.ID, Status: s.Status, Workflow: s.Workflow, FlowSHA: s.FlowSHA,
-		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Base: s.Base, Reason: s.Reason, ResumeFrom: s.ResumeFrom,
+		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Base: s.Base, Reason: s.Reason, ReasonCode: s.ReasonCode, ResumeFrom: s.ResumeFrom,
 		PlanningContractVersion: s.PlanningContractVersion, ReviewRounds: s.ReviewRounds, Parent: s.Parent,
 		NextFinding: s.NextFinding, ReviewDecided: s.ReviewDecided, FixedReviewRound: s.FixedReviewRound,
 		Questions: slices.Clone(s.Questions), AwaitingAnswer: s.AwaitingAnswer, ReviewExhausted: s.ReviewExhausted, ExtraFixRounds: s.ExtraFixRounds, FastFixed: s.FastFixed,
@@ -126,6 +127,7 @@ func cloneMap[V any](m map[string]V) map[string]V {
 func (d Durable) ApplyTo(s *State) {
 	s.Schema, s.ID, s.Status, s.Workflow, s.FlowSHA = d.Schema, d.ID, d.Status, d.Workflow, d.FlowSHA
 	s.CreatedAt, s.UpdatedAt, s.Base, s.Reason, s.ResumeFrom = d.CreatedAt, d.UpdatedAt, d.Base, d.Reason, d.ResumeFrom
+	s.ReasonCode = d.ReasonCode
 	s.PlanningContractVersion, s.ReviewRounds, s.Parent = d.PlanningContractVersion, d.ReviewRounds, d.Parent
 	s.NextFinding, s.ReviewDecided, s.FixedReviewRound = d.NextFinding, d.ReviewDecided, d.FixedReviewRound
 	s.Questions, s.AwaitingAnswer, s.ReviewExhausted, s.ExtraFixRounds = slices.Clone(d.Questions), d.AwaitingAnswer, d.ReviewExhausted, d.ExtraFixRounds

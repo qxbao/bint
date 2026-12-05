@@ -767,6 +767,7 @@ func TestSessionCompleteWhenFlowChangedBlocks(t *testing.T) {
 	if _, err := r.Abort(context.Background(), tk.State.ID, "thử"); err != nil {
 		t.Fatalf("abort khi flow đã đổi: %v", err)
 	}
+	wantReasonCode(t, loadTask(t, h, tk.State.ID).State.ReasonCode, task.CodeAborted)
 	if ps := loadTask(t, h, tk.State.ID).State.PendingStep; ps != nil {
 		t.Fatalf("abort phải gỡ bước dở: %+v", ps)
 	}

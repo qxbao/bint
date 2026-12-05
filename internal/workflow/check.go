@@ -243,10 +243,10 @@ func (r *Runner) coreGate(ctx context.Context, rs *runState, nextImpl bool) (gat
 	lock.Release()
 	switch {
 	case err != nil && ctx.Err() != nil:
-		r.interrupt(rs, "người dùng huỷ khi kiểm hẹp")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi kiểm hẹp")
 		return false, false
 	case err != nil:
-		r.fail(rs, "verify", err.Error())
+		r.fail(rs, "verify", task.CodeInternalError, err.Error())
 		return false, false
 	}
 	rs.t = t
@@ -264,7 +264,7 @@ func (r *Runner) coreGate(ctx context.Context, rs *runState, nextImpl bool) (gat
 			return nil
 		})
 		if err != nil {
-			r.fail(rs, "verify", err.Error())
+			r.fail(rs, "verify", task.CodeInternalError, err.Error())
 			return false, false
 		}
 		rs.t = nt

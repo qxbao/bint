@@ -94,6 +94,7 @@ func TestAutoRetryProcessExhaustedFailsWithCount(t *testing.T) {
 	if res.Status != task.StatusFailed || !strings.Contains(res.Reason, "đã tự thử lại 2 lần") {
 		t.Fatalf("status = %s, reason = %q", res.Status, res.Reason)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeQuota) // externalFail đặt QuotaHit
 	if len(h.waits) != 2 || h.waits[0] != time.Second || h.waits[1] != 2*time.Second {
 		t.Fatalf("lần chờ = %v", h.waits)
 	}
@@ -168,6 +169,7 @@ func TestAutoRetrySessionWaitsThenContinues(t *testing.T) {
 	if err != nil || c.Action != ActionWait || c.RetryAt == "" || c.RetryAttempt != 1 || c.RetryMax != 2 {
 		t.Fatalf("complete: %+v %v", c, err)
 	}
+	wantReasonCode(t, c.ReasonCode, task.CodeExternalError)
 	if st := loadTask(t, h, id).State; st.Status == task.StatusFailed || st.LastStep == nil || st.LastStep.RetryAt != c.RetryAt {
 		t.Fatalf("trạng thái: %s %+v", st.Status, st.LastStep)
 	}
@@ -181,6 +183,7 @@ func TestAutoRetrySessionWaitsThenContinues(t *testing.T) {
 	if err != nil || w.Action != ActionWait || w.RetryAt != c.RetryAt {
 		t.Fatalf("next sớm: %+v %v", w, err)
 	}
+	wantReasonCode(t, w.ReasonCode, task.CodeExternalError) // đọc lại từ LastStep, không từ lượt vừa chạy
 	// Sau retry_at: bước nối tiếp phiên cũ.
 	clock = clock.Add(time.Minute)
 	n, err := r.Next(ctx, NextOptions{TaskRef: id})
@@ -201,6 +204,8 @@ func TestAutoRetrySessionWaitsThenContinues(t *testing.T) {
 	if err != nil || c3.Action != ActionFailed || !strings.Contains(c3.Reason, "đã tự thử lại 2 lần") {
 		t.Fatalf("complete 3: %+v %v", c3, err)
 	}
+	wantReasonCode(t, c3.ReasonCode, task.CodeExternalError)
+	wantReasonCode(t, loadTask(t, h, id).State.ReasonCode, task.CodeExternalError)
 }
 
 func TestAutoRetrySessionDisabledStaysFailed(t *testing.T) {

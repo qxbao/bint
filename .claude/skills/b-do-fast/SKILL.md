@@ -51,8 +51,8 @@ Driver session (`--driver session` hoặc `workflow.driver: session`) thì chạ
 ## Bước 3 — Khi Bint dừng chờ người (`task_status: blocked`)
 
 Xử lý như Bước 3 của `/b-do`: chuyển nguyên văn `reason`/`questions`/`choices` cho người dùng, chờ họ trả lời rồi `bint run resume <id>`
-(kèm `--answer` khi b-feat hỏi). Riêng đường nhanh: sau vòng sửa duy nhất, `reason` nêu "đường nhanh" (kiểm chứng còn đỏ, hoặc review
-xác nhận thấy phát hiện chưa sửa / hồi quy mới) — báo rõ điều đó, đưa ba lựa chọn từ `choices` (chấp nhận / cho sửa thêm một vòng / huỷ)
+(kèm `--answer` khi b-feat hỏi). Riêng đường nhanh: sau vòng sửa duy nhất, `reason_code` là `final_verify_failed` (kiểm chứng còn đỏ) hoặc `review_rounds_exhausted`
+(review xác nhận thấy phát hiện chưa sửa / hồi quy mới; `reason` nêu "đường nhanh") — báo rõ điều đó, đưa ba lựa chọn từ `choices` (chấp nhận / cho sửa thêm một vòng / huỷ)
 và chờ họ chọn. Đừng tự sửa rồi `bint task verify` để resume không cờ: Bint từ chối, chỉ người quyết.
 
 ## Bước 4 — Báo cáo

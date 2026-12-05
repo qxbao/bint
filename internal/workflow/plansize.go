@@ -165,7 +165,7 @@ func (r *Runner) planSizeGate(rs *runState) bool {
 		}
 	}
 	r.setPlanSize(rs, planSizeBlocked)
-	r.block(rs, fmt.Sprintf("kế hoạch lớn: %s — b-feat chưa chạy. Xem kế hoạch (`bint task show %s`; requirement.md, plan.md, tasks.md), sửa nếu cần, "+
+	r.block(rs, task.CodeLargePlan, fmt.Sprintf("kế hoạch lớn: %s — b-feat chưa chạy. Xem kế hoạch (`bint task show %s`; requirement.md, plan.md, tasks.md), sửa nếu cần, "+
 		"rồi `%s` để chạy b-feat (không chạy lại b-req)", list, id, r.resumeCmd(rs)))
 	return false
 }

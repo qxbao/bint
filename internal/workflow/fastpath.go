@@ -95,7 +95,7 @@ func (r *Runner) fastFix(ctx context.Context, rs *runState, fix string, last *ta
 		mode = strings.Replace(mode, ", review xác nhận hẹp", "", 1) // vòng sửa chỉ vì kiểm chứng đỏ: kiểm chứng là cổng, không review lại
 	}
 	if err := r.transition(rs, task.StatusInProgress, fmt.Sprintf("sửa theo review vòng %d (%s; %s)", last.Round, why, mode)); err != nil {
-		r.fail(rs, fix, err.Error())
+		r.fail(rs, fix, task.CodeInternalError, err.Error())
 		return false
 	}
 	return true
@@ -200,7 +200,7 @@ func (r *Runner) recheckDecision(ctx context.Context, rs *runState, rv flow.Step
 		head += fmt.Sprintf(" Kiểm chứng cuối cũng không qua (`%s`, mã thoát %d, log %s).", red.Command, red.ExitCode, cmpStr(red.Log, "(không có)"))
 	}
 	r.armReviewFix(ctx, rs, rs.reviewFixStep(rv), false) // --fix-round sau này nối tiếp được phiên b-feat
-	r.blockExhausted(rs, head)
+	r.blockExhausted(rs, task.CodeReviewRoundsExhausted, head)
 	return false
 }
 

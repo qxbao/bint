@@ -263,6 +263,9 @@ func TestStoreUpdateResolveAndReconcile(t *testing.T) {
 	if run, changed := re.Reconcile(now); !changed || run != "R1" || re.State.Status != StatusInterrupted || re.State.ResumeFrom != StatusInProgress {
 		t.Fatalf("reconcile: %v %v %+v", run, changed, re.State)
 	}
+	if re.State.ReasonCode != CodeRunnerDied {
+		t.Fatalf("reconcile: reason_code = %q, muốn %q", re.State.ReasonCode, CodeRunnerDied)
+	}
 	if re.State.Waiting != nil {
 		t.Fatalf("reconcile phải xoá Waiting của tiến trình đã chết: %+v", re.State.Waiting)
 	}

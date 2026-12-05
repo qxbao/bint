@@ -168,7 +168,7 @@ func (r *Runner) afterGoal(ctx context.Context, rs *runState) bool {
 			rs.t = t
 		}
 		r.markAwaitingHuman(rs)
-		r.block(rs, "b-goal kết thúc mà không tạo hay sửa tệp nào (hoặc Bint không xác định được tệp đã viết): không có kiểm tra mục tiêu để đóng băng. "+
+		r.block(rs, task.CodeGoalNoTest, "b-goal kết thúc mà không tạo hay sửa tệp nào (hoặc Bint không xác định được tệp đã viết): không có kiểm tra mục tiêu để đóng băng. "+
 			"Xem requirement.md mục `## Kiểm tra mục tiêu`, rồi `"+r.resumeCmd(rs)+"` để chạy lại b-goal")
 		return false
 	}
@@ -194,7 +194,7 @@ func (r *Runner) afterGoal(ctx context.Context, rs *runState) bool {
 		t.Ticket.Scope.Deny = appendUnique(t.Ticket.Scope.Deny, paths...)
 		return nil
 	}); err != nil {
-		r.fail(rs, StepGoal, "ghi kiểm tra mục tiêu đóng băng: "+err.Error())
+		r.fail(rs, StepGoal, task.CodeInternalError, "ghi kiểm tra mục tiêu đóng băng: "+err.Error())
 		return false
 	} else {
 		rs.t = t
@@ -259,7 +259,7 @@ func (r *Runner) freezeGate(rs *runState) bool {
 		"rồi `bint run resume %s --refreeze-goal` để đóng băng lại bản đã sửa (tệp đã xoá thì thôi đóng băng tệp đó)",
 		strings.Join(bad, ", "), src, r.resumeCmd(rs), strings.Join(paths, " "), rs.t.State.ID)
 	r.RecordError(rs.t.State.ID, "scope", reason)
-	r.block(rs, reason)
+	r.block(rs, task.CodeGoalFrozenModified, reason)
 	return false
 }
 
@@ -472,7 +472,7 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 	}
 	root, err := r.RootFor(t)
 	if err != nil {
-		r.fail(rs, "goal", err.Error())
+		r.fail(rs, "goal", task.CodeInternalError, err.Error())
 		return false
 	}
 	cmd, narrow := r.goalCommand(t, root)
@@ -499,7 +499,7 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 	rs.res.Notes = append(rs.res.Notes, msg)
 	r.RecordError(rs.t.State.ID, "goal", "tự thử lại: "+msg)
 	if wait > 0 && !r.sleepFor(ctx, wait) {
-		r.interrupt(rs, "người dùng huỷ trong lúc chờ chạy lại cổng mục tiêu")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ trong lúc chờ chạy lại cổng mục tiêu")
 		return false
 	}
 	sig, ok = r.goalRunOnce(ctx, rs, root, cmd, narrow, reason)
@@ -545,7 +545,7 @@ func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd string
 		return nil
 	})
 	if err != nil {
-		r.fail(rs, "goal", err.Error())
+		r.fail(rs, "goal", task.CodeInternalError, err.Error())
 		return "", false
 	}
 	rs.t = nt
@@ -585,11 +585,11 @@ func (r *Runner) goalFinal(ctx context.Context, rs *runState) bool {
 	if g != nil && !g.Passed {
 		resume := r.resumeCmd(rs)
 		if sig := infraSignature(g.Log); g.RedClass == redInfra && sig != "" {
-			r.blockFinalize(ctx, rs, fmt.Sprintf("cổng mục tiêu đỏ nhiều khả năng do lỗi hạ tầng, không phải do mã (`%s`, mã thoát %d, log %s: %s); "+
+			r.blockFinalize(ctx, rs, task.CodeFinalVerifyFailed, fmt.Sprintf("cổng mục tiêu đỏ nhiều khả năng do lỗi hạ tầng, không phải do mã (`%s`, mã thoát %d, log %s: %s); "+
 				"khắc phục hạ tầng (Docker daemon, container, kéo image…) rồi `%s`: resume chạy lại cổng mục tiêu", g.Command, g.ExitCode, g.Log, sig, resume))
 			return false
 		}
-		r.blockFinalize(ctx, rs, fmt.Sprintf("cổng mục tiêu không qua (`%s`, mã thoát %d, log %s): tác vụ chưa đạt kiểm tra mục tiêu đóng băng; "+
+		r.blockFinalize(ctx, rs, task.CodeFinalVerifyFailed, fmt.Sprintf("cổng mục tiêu không qua (`%s`, mã thoát %d, log %s): tác vụ chưa đạt kiểm tra mục tiêu đóng băng; "+
 			"xử lý xong thì `%s` (resume chạy lại cổng mục tiêu)", g.Command, g.ExitCode, g.Log, resume))
 		return false
 	}

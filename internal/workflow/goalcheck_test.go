@@ -72,6 +72,7 @@ func TestGoalCheckLoopAndPhaseNote(t *testing.T) {
 	if err != nil || res0.Status != task.StatusBlocked || !strings.HasPrefix(res0.Reason, "kế hoạch lớn:") {
 		t.Fatalf("kế hoạch có giai đoạn hoãn là lớn, phải dừng sau b-req: %+v %v calls=%v", res0, err, h.calls)
 	}
+	wantReasonCode(t, res0.ReasonCode, task.CodeLargePlan)
 	res, err := r.Run(context.Background(), RunOptions{Workflow: StepDo, TaskRef: res0.TaskID, Resume: true})
 	if err != nil || res.Status != task.StatusDone {
 		t.Fatalf("%+v %v calls=%v", res, err, h.calls)
@@ -169,6 +170,7 @@ func TestReviewCleanButVerifyRedBlocksOutsideBudget(t *testing.T) {
 	if len(res.Choices) != 3 || !loadTask(t, h, res.TaskID).State.ReviewExhausted {
 		t.Fatalf("phải có ba lựa chọn: %v", res.Choices)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeFinalVerifyFailed)
 	// Người cho thêm một vòng sửa: b-feat lần 2 làm xanh, review sạch → done.
 	n := len(h.calls)
 	res2, err := r.Run(context.Background(), RunOptions{Workflow: StepDo, TaskRef: res.TaskID, Resume: true, FixRound: true})

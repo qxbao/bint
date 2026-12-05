@@ -79,7 +79,7 @@ func TransitionTable() []TransitionRow {
 // hoạt động sang blocked/interrupted/failed, trạng thái cũ được nhớ để tiếp tục.
 func (s *State) Apply(to, by, reason, at string) error {
 	if s.Status == to {
-		s.Reason = reason
+		s.Reason, s.ReasonCode = reason, ""
 		return nil
 	}
 	if !CanTransition(s.Status, to) {
@@ -92,7 +92,7 @@ func (s *State) Apply(to, by, reason, at string) error {
 		s.ResumeFrom = ""
 	}
 	s.History = append(s.History, Transition{From: s.Status, To: to, At: at, By: by, Reason: reason})
-	s.Status, s.Reason = to, reason
+	s.Status, s.Reason, s.ReasonCode = to, reason, ""
 	return nil
 }
 
@@ -103,7 +103,7 @@ func (s *State) ClosePlan(by, reason, at string) error {
 		return fmt.Errorf("không đóng được kế hoạch ở trạng thái %s (cần planned)", s.Status)
 	}
 	s.History = append(s.History, Transition{From: StatusPlanned, To: StatusDone, At: at, By: by, Reason: reason})
-	s.Status, s.Reason, s.ResumeFrom = StatusDone, reason, ""
+	s.Status, s.Reason, s.ReasonCode, s.ResumeFrom = StatusDone, reason, "", ""
 	return nil
 }
 

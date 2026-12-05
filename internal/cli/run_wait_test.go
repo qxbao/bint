@@ -111,8 +111,12 @@ func deadPIDForTest(t *testing.T) int {
 func TestWaitSummaryAndPrint(t *testing.T) {
 	tk := waitTask(task.StatusBlocked, nil)
 	tk.State.Reason = strings.Repeat("dài ", 200)
+	tk.State.ReasonCode = task.CodeLargePlan
 	tk.State.Questions = []task.StepQuestion{{Step: "b-feat", Text: "Chọn  cổng\nnào?"}, {Step: "b-feat", Text: "đã xong", Answer: "ok"}}
 	res := waitSummary(tk, waitBlocked, 95*time.Second)
+	if res.ReasonCode != task.CodeLargePlan {
+		t.Fatalf("wait --json phải mang reason_code của phiếu: %+v", res)
+	}
 	if res.ExitCode != 10 || res.WaitedSeconds != 95 || res.ResumeCommand != "bint run resume 01T" || len([]rune(res.Reason)) > 300 {
 		t.Fatalf("%+v", res)
 	}

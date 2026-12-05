@@ -4,12 +4,12 @@
 bint_version: 0.1.0-dev
 skills:
   b-add-flow:
-    sha256: fa4d809ced36ecb8
+    sha256: 764770783c741263
     published:
       - .agents/skills/b-add-flow/SKILL.md
       - .claude/skills/b-add-flow/SKILL.md
     variants:
-      agents: 43b2a9a629b44b6c
+      agents: 2ef0e6112f29a5d5
   b-add-skill:
     sha256: 831f1fecf1e9157c
     published:
@@ -32,26 +32,26 @@ skills:
     variants:
       agents: ac52d414df96d261
   b-debug:
-    sha256: 864e4b503936d0c4
+    sha256: d2eca8630aef6695
     published:
       - .agents/skills/b-debug/SKILL.md
       - .claude/skills/b-debug/SKILL.md
     variants:
-      agents: f2b29ca509e142d6
+      agents: 888746ebd96d3509
   b-do:
-    sha256: f227816a83adb316
+    sha256: 875332fcc22b6717
     published:
       - .agents/skills/b-do/SKILL.md
       - .claude/skills/b-do/SKILL.md
     variants:
-      agents: 550f9836ff341d7d
+      agents: e0f8f3733cd014ea
   b-do-fast:
-    sha256: aa5735fbe65e8770
+    sha256: 268752227b76a48c
     published:
       - .agents/skills/b-do-fast/SKILL.md
       - .claude/skills/b-do-fast/SKILL.md
     variants:
-      agents: 1b60e66a726728ac
+      agents: 7f9361144bf46f35
   b-feat:
     sha256: 08d27e90f149371f
     published:
@@ -149,12 +149,12 @@ skills:
       .claude/skills/b-ui/floor.md: ce8368dcd8e2dfd7
       .claude/skills/b-ui/scripts/floor.sh: bc58ec96f8da67c0
   b-ypass:
-    sha256: 40b9fcda01edb315
+    sha256: e6da07b20f781164
     published:
       - .agents/skills/b-ypass/SKILL.md
       - .claude/skills/b-ypass/SKILL.md
     variants:
-      agents: 5f2a0afd71a32a04
+      agents: dc8782e624cf60e8
   b-ypass-max:
     sha256: 38942dedbb7d38e5
     published:

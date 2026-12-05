@@ -188,11 +188,13 @@ type StepResult struct {
 
 // Result là kết quả một lượt điều phối.
 type Result struct {
-	TaskID string       `json:"task_id"`
-	RunID  string       `json:"run_id"`
-	Status string       `json:"task_status"`
-	Reason string       `json:"reason,omitempty"`
-	Steps  []StepResult `json:"steps"`
+	TaskID string `json:"task_id"`
+	RunID  string `json:"run_id"`
+	Status string `json:"task_status"`
+	Reason string `json:"reason,omitempty"`
+	// ReasonCode là mã ổn định của Reason (task.Code*) khi tác vụ dừng chờ người hoặc dừng hẳn; rỗng khi không dừng. Skill điều phối khớp mã này, không khớp chữ của Reason.
+	ReasonCode string       `json:"reason_code,omitempty"`
+	Steps      []StepResult `json:"steps"`
 	// CostUSD là tổng chi phí của lượt điều phối, chỉ khi MỌI bước đều báo chi phí; nếu có
 	// bước không báo (vd. Codex) thì null, phần đã biết nằm ở CostPartialUSD.
 	CostUSD        *float64 `json:"cost_usd"`
@@ -590,12 +592,12 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 	}
 	if rs.flowBlock != "" {
 		// Flow đã đổi giữa chừng (hoặc không còn dùng được): không chạy bước nào, người khôi phục flow rồi resume.
-		r.block(rs, rs.flowBlock)
+		r.block(rs, task.CodeFlowChanged, rs.flowBlock)
 		return rs.res, nil
 	}
 	if rootErr != nil {
 		// Bảng chuyển không cho blocked/interrupted sang failed: đã về trạng thái hoạt động ở trên.
-		r.fail(rs, "", "thư mục làm việc của tác vụ không còn: "+rootErr.Error())
+		r.fail(rs, "", task.CodeWorktreeFailed, "thư mục làm việc của tác vụ không còn: "+rootErr.Error())
 		return rs.res, nil
 	}
 	// Tác vụ ở chế độ worktree: tạo worktree ở lượt đầu (mọi workflow), từ đây mọi bước chạy trong đó.
@@ -628,7 +630,7 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 	}
 	for guard := 0; guard < rs.loopGuard(r.fixCeiling(rs)); guard++ {
 		if ctx.Err() != nil {
-			r.interrupt(rs, "người dùng huỷ")
+			r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ")
 			return rs.res, nil
 		}
 		step := r.nextStep(rs)
@@ -981,18 +983,24 @@ func (rs *runState) pickStep() (step string, finalize bool) {
 }
 
 func (r *Runner) transition(rs *runState, to, reason string) error {
-	t, _, err := r.SetStatus(context.Background(), rs.t.State.ID, to, TransitionOptions{Reason: reason, Orchestrator: true})
+	return r.transitionCode(rs, to, "", reason)
+}
+
+// transitionCode như transition, kèm mã lý do (task.Code*) khi đích là blocked/failed/interrupted.
+func (r *Runner) transitionCode(rs *runState, to, code, reason string) error {
+	t, _, err := r.SetStatus(context.Background(), rs.t.State.ID, to, TransitionOptions{Reason: reason, ReasonCode: code, Orchestrator: true})
 	if t != nil {
 		rs.t = t
 	}
 	return err
 }
 
-// block chặn tác vụ chờ người vì lý do bất kỳ; xoá dấu vân tay finalize (FinalizeFP) để lần resume sau không bỏ review
+// block chặn tác vụ chờ người vì lý do bất kỳ (code: task.Code*, bắt buộc: skill điều phối khớp mã, không khớp chữ của reason);
+// xoá dấu vân tay finalize (FinalizeFP) để lần resume sau không bỏ review
 // nhầm. Riêng finalize thiếu bằng chứng đi qua blockFinalize (đặt lại dấu vân tay rồi blockKeep).
-func (r *Runner) block(rs *runState, reason string) {
+func (r *Runner) block(rs *runState, code, reason string) {
 	r.setFinalizeFP(rs, "")
-	r.blockKeep(rs, reason)
+	r.blockKeep(rs, code, reason)
 }
 
 // setFinalizeFP ghi FinalizeFP của phiếu (rỗng = xoá); không làm gì nếu không đổi.
@@ -1005,35 +1013,37 @@ func (r *Runner) setFinalizeFP(rs *runState, fp string) {
 	}
 }
 
-func (r *Runner) blockKeep(rs *runState, reason string) {
-	if err := r.transition(rs, task.StatusBlocked, reason); err != nil {
+func (r *Runner) blockKeep(rs *runState, code, reason string) {
+	if err := r.transitionCode(rs, task.StatusBlocked, code, reason); err != nil {
 		r.logf("! %v", err)
 	}
-	rs.res.Reason = reason
+	rs.res.Reason, rs.res.ReasonCode = reason, code
 	r.logf("⏸ Tác vụ chờ người: %s", reason)
 }
 
-func (r *Runner) fail(rs *runState, step, reason string) {
+// fail đặt tác vụ failed với mã lý do code (task.Code*).
+func (r *Runner) fail(rs *runState, step, code, reason string) {
 	r.RecordError(rs.t.State.ID, step, reason)
-	if err := r.transition(rs, task.StatusFailed, reason); err != nil {
+	if err := r.transitionCode(rs, task.StatusFailed, code, reason); err != nil {
 		r.logf("! %v", err)
 	}
-	rs.res.Reason = reason
+	rs.res.Reason, rs.res.ReasonCode = reason, code
 }
 
-func (r *Runner) interrupt(rs *runState, reason string) {
+// interrupt đặt tác vụ interrupted (khi đang hoạt động) với mã lý do code (task.Code*).
+func (r *Runner) interrupt(rs *runState, code, reason string) {
 	r.RecordError(rs.t.State.ID, "", reason)
 	if task.Active(rs.t.State.Status) {
-		r.transition(rs, task.StatusInterrupted, reason)
+		r.transitionCode(rs, task.StatusInterrupted, code, reason)
 	}
-	rs.res.Reason = reason
+	rs.res.Reason, rs.res.ReasonCode = reason, code
 }
 
 // askVerify hỏi lệnh kiểm chứng cho tác vụ rủi ro cao; không tương tác thì chặn.
 func (r *Runner) askVerify(rs *runState, a task.Assessment) bool {
 	if r.Ask == nil {
 		rs.res.Questions = a.Questions
-		r.block(rs, strings.Join(a.Questions, " ")+" — trả lời: bint task set "+rs.t.State.ID+" --verify-command '…' rồi "+r.resumeCmd(rs))
+		r.block(rs, task.CodeVerifyCommandMissing, strings.Join(a.Questions, " ")+" — trả lời: bint task set "+rs.t.State.ID+" --verify-command '…' rồi "+r.resumeCmd(rs))
 		return false
 	}
 	ans := strings.TrimSpace(r.Ask(Question{Key: QAskVerifyCommand, Params: map[string]any{"question": a.Questions[0]},
@@ -1049,7 +1059,7 @@ func (r *Runner) askVerify(rs *runState, a task.Assessment) bool {
 		return nil
 	})
 	if err != nil {
-		r.fail(rs, "", err.Error())
+		r.fail(rs, "", task.CodeInternalError, err.Error())
 		return false
 	}
 	rs.t = t
@@ -1367,7 +1377,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 		firstFeat = !rs.t.State.EverInProgress() // phải xét trước khi chuyển in_progress ở dưới
 		if others := r.sharedWriteConflicts(rs.t); len(others) > 0 {
 			id := rs.t.State.ID
-			r.block(rs, fmt.Sprintf("cây chung %s còn tác vụ khác chưa kết thúc (%s): hai tác vụ không được cùng ghi một cây. "+
+			r.block(rs, task.CodeSharedTreeBusy, fmt.Sprintf("cây chung %s còn tác vụ khác chưa kết thúc (%s): hai tác vụ không được cùng ghi một cây. "+
 				"Chờ tác vụ đó xong (bint task show %s) rồi %s; hoặc huỷ phiếu này (bint task cancel %s) "+
 				"và lập lại bằng --worktree", rs.t.State.Worktree, strings.Join(others, ", "), others[0], r.resumeCmd(rs), id))
 			return nil, false
@@ -1376,13 +1386,13 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 			q := Question{Key: QConfirmFeat, Params: map[string]any{"task": rs.t.State.ID, "root": r.Root},
 				Text: fmt.Sprintf("Tác vụ %s (autonomy: ask_always): cho phép %s sửa mã trong %s?", rs.t.State.ID, step, r.Root)}
 			if r.Confirm == nil || !r.Confirm(q) {
-				r.block(rs, "autonomy ask_always: chờ người cho phép bước "+step+" ("+r.resumeCmd(rs)+")")
+				r.block(rs, task.CodeApprovalRequired, "autonomy ask_always: chờ người cho phép bước "+step+" ("+r.resumeCmd(rs)+")")
 				return nil, false
 			}
 		}
 		if kind == flow.KindImplement && rs.t.State.Status != task.StatusInProgress { // b-goal giữ trạng thái planned
 			if err := r.transition(rs, task.StatusInProgress, step+" bắt đầu"); err != nil {
-				r.fail(rs, step, err.Error())
+				r.fail(rs, step, task.CodeInternalError, err.Error())
 				return nil, false
 			}
 		}
@@ -1391,12 +1401,12 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 		}
 	case flow.KindReview:
 		if why := r.configSkew(ctx, rs); why != "" {
-			r.block(rs, why) // trước khi tốn lượt review: agent sẽ không chạy được `bint task review`
+			r.block(rs, task.CodeConfigSkew, why) // trước khi tốn lượt review: agent sẽ không chạy được `bint task review`
 			return nil, false
 		}
 		if rs.t.State.Status != task.StatusInReview {
 			if err := r.transition(rs, task.StatusInReview, step+" bắt đầu"); err != nil {
-				r.fail(rs, step, err.Error())
+				r.fail(rs, step, task.CodeInternalError, err.Error())
 				return nil, false
 			}
 		}
@@ -1408,7 +1418,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	if rs.chain() { // ngân sách chung của cả chuỗi bước (limits.workflows.<flow>)
 		rem := rs.remaining()
 		if rem != nil && *rem <= 0 {
-			r.block(rs, fmt.Sprintf("hết ngân sách limits.workflows.%s.max_cost_usd (đã tiêu %.2f USD)", rs.flow.Name, rs.spent)+r.sliceTail(rs))
+			r.block(rs, task.CodeBudgetExhausted, fmt.Sprintf("hết ngân sách limits.workflows.%s.max_cost_usd (đã tiêu %.2f USD)", rs.flow.Name, rs.spent)+r.sliceTail(rs))
 			return nil, false
 		}
 		maxCost = minPtr(maxCost, rem)
@@ -1417,7 +1427,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	if rs.chain() && rs.limit.MaxTurns != nil {
 		rem := int64(*rs.limit.MaxTurns) - rs.turns
 		if rem <= 0 {
-			r.block(rs, fmt.Sprintf("hết ngân sách limits.workflows.%s.max_turns (đã dùng %d lượt)", rs.flow.Name, rs.turns)+r.sliceTail(rs))
+			r.block(rs, task.CodeBudgetExhausted, fmt.Sprintf("hết ngân sách limits.workflows.%s.max_turns (đã dùng %d lượt)", rs.flow.Name, rs.turns)+r.sliceTail(rs))
 			return nil, false
 		}
 		if maxTurns == nil || int64(*maxTurns) > rem {
@@ -1427,7 +1437,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	}
 	spec := rs.spec(step)
 	if _, err := r.stepSkill(cmp.Or(spec.Skill, step)); err != nil {
-		r.fail(rs, step, err.Error())
+		r.fail(rs, step, task.CodeInternalError, err.Error())
 		return nil, false
 	}
 	sr = &stepRun{step: step, kind: kind, role: spec.Role, base: spec.Base, firstFeat: firstFeat, maxCost: maxCost, maxTurns: maxTurns}
@@ -1438,7 +1448,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	if session {
 		h, model, err := r.sessionChoice(rs.t, spec)
 		if err != nil {
-			r.fail(rs, step, err.Error())
+			r.fail(rs, step, task.CodeInternalError, err.Error())
 			return nil, false
 		}
 		sr.harness = h
@@ -1447,7 +1457,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	} else {
 		agent, err := r.Agent(spec, maxCost, maxTurns)
 		if err != nil {
-			r.fail(rs, step, err.Error())
+			r.fail(rs, step, task.CodeInternalError, err.Error())
 			return nil, false
 		}
 		if maxCost != nil && !agent.ReportsCost() && !rs.warnedNoCost {
@@ -1494,7 +1504,7 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	if sr.readOnly {
 		snap, err := WorktreeSnapshot(ctx, r.Root)
 		if err != nil {
-			r.fail(rs, step, "chụp cây làm việc trước bước chỉ đọc: "+err.Error())
+			r.fail(rs, step, task.CodeInternalError, "chụp cây làm việc trước bước chỉ đọc: "+err.Error())
 			return nil, false
 		}
 		sr.snapBefore = snap
@@ -1597,6 +1607,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	srr := StepResult{Step: step, RunID: child, Harness: sr.harness, Model: model, CostUSD: res.CostUSD, CostSource: costSourceOf(res), Duration: res.Duration.Round(time.Second).String(), Error: res.Error, HumanWrites: humanWrites,
 		Profile: sr.profileID()}
 	status, endReason := "completed", ""
+	blockCode := task.CodeOther // mã lý do khi status = "blocked"
 	switch {
 	case ctx.Err() != nil:
 		status, endReason = "interrupted", "người dùng huỷ"
@@ -1618,12 +1629,12 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 		r.logf("  guardrail đã từ chối một thao tác của agent (không chặn tác vụ): %s", g)
 	}
 	if denied && status != "interrupted" {
-		status, endReason, deniedPaths = "blocked", reason, paths
+		status, endReason, deniedPaths, blockCode = "blocked", reason, paths, task.CodeProtectedPaths
 	}
 	held := false
 	if len(violations) > 0 {
 		if status == "completed" {
-			status, held = "blocked", true
+			status, held, blockCode = "blocked", true, task.CodeReadonlyChanged
 			endReason = r.heldReason(rs, sr, violations)
 		} else {
 			// Agent lỗi/quá giờ/bị chặn kèm vi phạm: giữ trạng thái đó, nối tệp đổi vào lý do (không giữ kết quả bước).
@@ -1634,7 +1645,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	if sr.isoLeak != "" && status != "interrupted" {
 		// Ghi đè cả failed/timeout: người phải xem cây gốc trước khi tác vụ đi tiếp. Rò cô lập thắng việc giữ kết quả bước
 		// chỉ đọc (held): resume phải chạy lại bước, không coi kết quả của lượt đã chạy ngoài worktree là dùng được.
-		status, endReason, held = "blocked", sr.isoLeak, false
+		status, endReason, held, blockCode = "blocked", sr.isoLeak, false, task.CodeIsolationLeak
 		r.RecordError(rs.t.State.ID, step, sr.isoLeak)
 	}
 	srr.Status = status
@@ -1661,6 +1672,12 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 		stop = &task.StepStop{Step: step, RunID: child, Harness: sr.harness, Profile: sr.profileID(), StopClass: class, SessionID: handle, Fingerprint: fp,
 			Continuable: stopContinuable(class, handleIf(sr.noSession, handle), fp), At: r.at(), Continuations: sr.continuations,
 			OriginRunID: sr.originRunID, Usage: sr.usage, Via: viaOf(rs, sr.harness)}
+		if class == StopExternal {
+			stop.ReasonCode = task.CodeExternalError
+			if res.QuotaHit {
+				stop.ReasonCode = task.CodeQuota
+			}
+		}
 		if sr.noSession != "" && stopContinuable(class, handle, fp) {
 			rs.res.Notes = append(rs.res.Notes, step+": không nối tiếp được ở lần sau — "+sr.noSession)
 		}
@@ -1725,7 +1742,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 				rs.t = t
 			}
 		}
-		r.block(rs, endReason)
+		r.block(rs, blockCode, endReason)
 		return false
 	}
 	if status == "completed" && sr.kind == flow.KindImplement {
@@ -1744,7 +1761,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	}
 	switch status {
 	case "interrupted":
-		r.interrupt(rs, "người dùng huỷ trong bước "+step)
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ trong bước "+step)
 		return false
 	case "failed":
 		if sr.kind == flow.KindImplement && rs.activeSlice() != nil {
@@ -1765,7 +1782,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 		}
 		if sr.maxCost != nil && res.CostUSD != nil && *res.CostUSD >= *sr.maxCost*0.98 {
 			r.RecordError(rs.t.State.ID, step, endReason)
-			r.block(rs, fmt.Sprintf("bước %s chạm giới hạn chi phí %.2f USD", step, *sr.maxCost))
+			r.block(rs, task.CodeBudgetExhausted, fmt.Sprintf("bước %s chạm giới hạn chi phí %.2f USD", step, *sr.maxCost))
 			return false
 		}
 		if !held && len(deniedPaths) == 0 && sr.isoLeak == "" && len(violations) == 0 && !sr.timedOut {
@@ -1779,7 +1796,16 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 		if rs.session {
 			tries = sr.continuations // mỗi lệnh complete/next là một tiến trình: số lần nối tiếp đã dùng nằm ở bước dừng
 		}
-		r.fail(rs, step, step+": "+endReason+retryTail(tries, class))
+		failCode := task.CodeStepFailed
+		switch {
+		case res.QuotaHit:
+			failCode = task.CodeQuota
+		case class == StopExternal:
+			failCode = task.CodeExternalError
+		case res.TimedOut || res.Idle:
+			failCode = task.CodeStepTimeout
+		}
+		r.fail(rs, step, failCode, step+": "+endReason+retryTail(tries, class))
 		return false
 	}
 	r.logf("✓ %s xong (%s)", step, srr.Duration)
@@ -1916,7 +1942,7 @@ func (r *Runner) lockStep(ctx context.Context, rs *runState, step string, mode L
 	if rs.opts.NoWait {
 		l, err := AcquireLock(r.Tasks.Dir, r.Root, owner, mode)
 		if err != nil {
-			r.block(rs, err.Error())
+			r.block(rs, task.CodeLockBusy, err.Error())
 			return nil, false
 		}
 		return l, true
@@ -1939,11 +1965,11 @@ func (r *Runner) lockStep(ctx context.Context, rs *runState, step string, mode L
 	case err == nil:
 		return l, true
 	case ctx.Err() != nil:
-		r.interrupt(rs, "người dùng huỷ khi chờ khoá của bước "+step)
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi chờ khoá của bước "+step)
 	case errors.Is(err, ErrLocked):
-		r.block(rs, fmt.Sprintf("chờ khoá quá %d phút: %v", mins, err))
+		r.block(rs, task.CodeLockBusy, fmt.Sprintf("chờ khoá quá %d phút: %v", mins, err))
 	default:
-		r.fail(rs, step, "lấy khoá worktree: "+err.Error())
+		r.fail(rs, step, task.CodeInternalError, "lấy khoá worktree: "+err.Error())
 	}
 	return nil, false
 }
@@ -2006,7 +2032,7 @@ func (r *Runner) afterStep(ctx context.Context, rs *runState, step string) bool 
 			}
 		}
 		if missing == len(task.ArtifactNames()) {
-			r.fail(rs, step, step+" không ghi tài liệu nào (requirement/plan/tasks)")
+			r.fail(rs, step, task.CodeNoOutput, step+" không ghi tài liệu nào (requirement/plan/tasks)")
 			return false
 		}
 		// Agent đã kết thúc: từ đây tác vụ theo hợp đồng v1 (task cũ chạy lại b-req được nâng ở đây,
@@ -2024,7 +2050,7 @@ func (r *Runner) afterStep(ctx context.Context, rs *runState, step string) bool 
 		}
 		rep := task.LintPlanningTask(rs.t, true)
 		if err := r.transition(rs, task.StatusPlanned, step+" xong"); err != nil {
-			r.fail(rs, step, err.Error())
+			r.fail(rs, step, task.CodeInternalError, err.Error())
 			return false
 		}
 		if rep.Blocking() && !rep.AwaitingAnswers() {
@@ -2159,16 +2185,16 @@ func (r *Runner) afterStep(ctx context.Context, rs *runState, step string) bool 
 	case flow.KindReview:
 		rev, err := rs.t.LoadReview()
 		if err != nil {
-			r.fail(rs, step, err.Error())
+			r.fail(rs, step, task.CodeInternalError, err.Error())
 			return false
 		}
 		last := rev.Last()
 		if !r.reviewIsFresh(rs, last) {
 			if why := r.configSkew(ctx, rs); why != "" {
-				r.block(rs, why) // review không ghi được vì binary cũ hơn cấu hình: báo rõ, resume sau khi build lại
+				r.block(rs, task.CodeConfigSkew, why) // review không ghi được vì binary cũ hơn cấu hình: báo rõ, resume sau khi build lại
 				return false
 			}
-			r.fail(rs, step, step+" không ghi kết quả ở lượt này (bint task review)")
+			r.fail(rs, step, task.CodeNoOutput, step+" không ghi kết quả ở lượt này (bint task review)")
 			return false
 		}
 		return r.reviewDecision(ctx, rs, last)
@@ -2189,10 +2215,10 @@ func (r *Runner) verifyAfterImplement(ctx context.Context, rs *runState) bool {
 	lock.Release()
 	switch {
 	case err != nil && ctx.Err() != nil:
-		r.interrupt(rs, "người dùng huỷ khi kiểm chứng")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi kiểm chứng")
 		return false
 	case err != nil:
-		r.fail(rs, "verify", err.Error())
+		r.fail(rs, "verify", task.CodeInternalError, err.Error())
 		return false
 	case vr.Skipped != "":
 		rs.res.Notes = append(rs.res.Notes, "kiểm chứng: "+vr.Skipped)
@@ -2222,7 +2248,7 @@ func (r *Runner) implementDone(ctx context.Context, rs *runState, step string, n
 	}
 	r.markFixedRound(rs)
 	if err := r.transition(rs, task.StatusInReview, step+" xong"); err != nil {
-		r.fail(rs, step, err.Error())
+		r.fail(rs, step, task.CodeInternalError, err.Error())
 		return false
 	}
 	if !rs.chain() {
@@ -2240,7 +2266,7 @@ func (r *Runner) implementDone(ctx context.Context, rs *runState, step string, n
 		}
 		if v := redVerification(rs.t); v != nil {
 			// Kiểm chứng sau vòng sửa duy nhất không qua: không có vòng nào nữa, nên dừng với ba lựa chọn thay vì để finalize chặn không lối ra.
-			r.blockExhausted(rs, fmt.Sprintf("đường nhanh: kiểm chứng sau vòng sửa duy nhất không qua (`%s`, mã thoát %d, log %s).",
+			r.blockExhausted(rs, task.CodeFinalVerifyFailed, fmt.Sprintf("đường nhanh: kiểm chứng sau vòng sửa duy nhất không qua (`%s`, mã thoát %d, log %s).",
 				v.Command, v.ExitCode, cmpStr(v.Log, "(không có)")))
 			return false
 		}
@@ -2275,11 +2301,11 @@ func (r *Runner) preflightRepro(rs *runState, step string) bool {
 	cmd := strings.TrimSpace(rs.t.Ticket.Verify.Command)
 	switch {
 	case cmd == "":
-		r.block(rs, fmt.Sprintf("bước %s cần lệnh kiểm chứng để biết test đã tái hiện lỗi: đặt bằng `bint task set %s --verify-command '…'`, "+
+		r.block(rs, task.CodeVerifyCommandMissing, fmt.Sprintf("bước %s cần lệnh kiểm chứng để biết test đã tái hiện lỗi: đặt bằng `bint task set %s --verify-command '…'`, "+
 			"người xác nhận bằng `bint task approve %s`, rồi %s", step, id, id, r.resumeCmd(rs)))
 		return false
 	case !r.VerifyConfirmed(rs.t) && r.Cfg.Security.RequireApprovalForCommands:
-		r.block(rs, fmt.Sprintf("bước %s cần lệnh kiểm chứng đã được người xác nhận (Bint không chạy lệnh do agent đề xuất): "+
+		r.block(rs, task.CodeVerifyCommandUnconf, fmt.Sprintf("bước %s cần lệnh kiểm chứng đã được người xác nhận (Bint không chạy lệnh do agent đề xuất): "+
 			"`bint task approve %s`, rồi %s", step, id, r.resumeCmd(rs)))
 		return false
 	}
@@ -2299,13 +2325,13 @@ func (r *Runner) redGate(ctx context.Context, rs *runState, sd flow.Step, next f
 	lock.Release()
 	switch {
 	case err != nil && ctx.Err() != nil:
-		r.interrupt(rs, "người dùng huỷ khi kiểm chứng")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi kiểm chứng")
 		return false
 	case err != nil:
-		r.fail(rs, "verify", err.Error())
+		r.fail(rs, "verify", task.CodeInternalError, err.Error())
 		return false
 	case vr.Skipped != "":
-		r.block(rs, fmt.Sprintf("không chạy được cổng đỏ của bước %s: %s; xử lý rồi %s (chỉ chạy lại kiểm chứng, không gọi lại agent)",
+		r.block(rs, task.CodeReproGate, fmt.Sprintf("không chạy được cổng đỏ của bước %s: %s; xử lý rồi %s (chỉ chạy lại kiểm chứng, không gọi lại agent)",
 			sd.ID, vr.Skipped, r.resumeCmd(rs)))
 		return false
 	}
@@ -2313,7 +2339,7 @@ func (r *Runner) redGate(ctx context.Context, rs *runState, sd flow.Step, next f
 	v := vr.Verification
 	r.logf("  kiểm chứng (cổng đỏ): %s → %s", v.Command, passWord(v.Passed))
 	if v.TimedOut {
-		r.block(rs, fmt.Sprintf("cổng đỏ của bước %s: lệnh kiểm chứng quá giờ nên chưa biết test có tái hiện lỗi không; "+
+		r.block(rs, task.CodeReproGate, fmt.Sprintf("cổng đỏ của bước %s: lệnh kiểm chứng quá giờ nên chưa biết test có tái hiện lỗi không; "+
 			"xử lý rồi %s (chỉ chạy lại kiểm chứng, không gọi lại agent)", sd.ID, r.resumeCmd(rs)))
 		return false
 	}
@@ -2325,7 +2351,7 @@ func (r *Runner) redGate(ctx context.Context, rs *runState, sd flow.Step, next f
 		}); err == nil {
 			rs.t = t
 		}
-		r.block(rs, fmt.Sprintf("bước %s xong nhưng lệnh kiểm chứng vẫn qua: test chưa tái hiện lỗi (cần một test hỏng trước khi sửa). "+
+		r.block(rs, task.CodeReproGate, fmt.Sprintf("bước %s xong nhưng lệnh kiểm chứng vẫn qua: test chưa tái hiện lỗi (cần một test hỏng trước khi sửa). "+
 			"Xem lại test hoặc lệnh kiểm chứng (bint task set %s --verify-command), rồi %s để chạy lại %s",
 			sd.ID, rs.t.State.ID, r.resumeCmd(rs), sd.ID))
 		return false
@@ -2422,7 +2448,7 @@ func (r *Runner) reviewDecision(ctx context.Context, rs *runState, last *task.Re
 				used, len(prev.Blocking()), len(blocking)))
 		}
 		if err := r.transition(rs, task.StatusInProgress, reason); err != nil {
-			r.fail(rs, rv.ID, err.Error())
+			r.fail(rs, rv.ID, task.CodeInternalError, err.Error())
 			return false
 		}
 		return true
@@ -2438,9 +2464,11 @@ func (r *Runner) reviewDecision(ctx context.Context, rs *runState, last *task.Re
 		head += fmt.Sprintf(" Review vẫn đang giảm (%d→%d) nhưng đã chạm trần %d vòng sửa (2 × workflow.max_review_rounds%s).",
 			len(prev.Blocking()), len(blocking), ceiling, extra)
 	}
+	exhaustCode := task.CodeReviewRoundsExhausted
 	if stalled {
 		head = fmt.Sprintf("review không hội tụ: vòng review %d còn %d phát hiện nghiêm trọng, không giảm so với vòng review %d (%d) sau %d vòng sửa nên dừng thay vì sửa tiếp (còn %d vòng sửa trong workflow.max_review_rounds = %d).",
 			last.Round, len(blocking), prev.Round, len(prev.Blocking()), used-1, max(limit-(used-1), 0), r.Cfg.Workflow.MaxReviewRounds)
+		exhaustCode = task.CodeReviewNotConverging
 	}
 	if red != nil { // vừa còn phát hiện nghiêm trọng vừa kiểm chứng đỏ: nêu cả kiểm chứng đỏ để người biết test nào đỏ
 		how := fmt.Sprintf("mã thoát %d", red.ExitCode)
@@ -2449,18 +2477,18 @@ func (r *Runner) reviewDecision(ctx context.Context, rs *runState, last *task.Re
 		}
 		head += fmt.Sprintf(" Kiểm chứng cuối cũng không qua (`%s`, %s, log %s).", red.Command, how, cmpStr(red.Log, "(không có)"))
 	}
-	r.blockExhausted(rs, head)
+	r.blockExhausted(rs, exhaustCode, head)
 	return false
 }
 
 // blockExhausted dừng tác vụ chờ người với ba lựa chọn (chấp nhận / sửa thêm một vòng / huỷ): đặt ReviewExhausted (nguồn của
 // choicesFor và điều kiện của --accept/--fix-round) rồi chặn với lý do head.
-func (r *Runner) blockExhausted(rs *runState, head string) {
+func (r *Runner) blockExhausted(rs *runState, code, head string) {
 	if t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error { t.State.ReviewExhausted = true; return nil }); err == nil {
 		rs.t = t
 	}
 	id := rs.t.State.ID
-	r.block(rs, fmt.Sprintf("%s Xem %s rồi chọn một: chấp nhận kết quả như hiện tại `%s`; cho sửa thêm một vòng `%s`; huỷ `bint task cancel %s`. "+
+	r.block(rs, code, fmt.Sprintf("%s Xem %s rồi chọn một: chấp nhận kết quả như hiện tại `%s`; cho sửa thêm một vòng `%s`; huỷ `bint task cancel %s`. "+
 		"Đây là quyết định của người dùng: resume không cờ bị từ chối, kể cả khi kiểm chứng đã xanh lại sau đó",
 		head, filepath.Join(filepath.Dir(rs.t.ArtifactPath("plan")), task.ReviewMD),
 		r.resumeWith(rs, "--accept"), r.resumeWith(rs, "--fix-round"), id))
@@ -2483,14 +2511,14 @@ func (r *Runner) reviewRedVerify(ctx context.Context, rs *runState, rv flow.Step
 		return r.fastFix(ctx, rs, fix, last, nil)
 	}
 	if used > limit {
-		r.blockExhausted(rs, fmt.Sprintf("%s; đã dùng hết vòng sửa (%d vòng sửa trong workflow.max_review_rounds = %d%s).", what, used-1, r.Cfg.Workflow.MaxReviewRounds,
+		r.blockExhausted(rs, task.CodeFinalVerifyFailed, fmt.Sprintf("%s; đã dùng hết vòng sửa (%d vòng sửa trong workflow.max_review_rounds = %d%s).", what, used-1, r.Cfg.Workflow.MaxReviewRounds,
 			extraRoundsNote(rs)))
 		return false
 	}
 	r.armReviewFix(ctx, rs, fix, true)
 	r.setFlowStep(rs, fix)
 	if err := r.transition(rs, task.StatusInProgress, fmt.Sprintf("sửa vì %s (vòng sửa %d/%d)", what, used, limit)); err != nil {
-		r.fail(rs, rv.ID, err.Error())
+		r.fail(rs, rv.ID, task.CodeInternalError, err.Error())
 		return false
 	}
 	return true
@@ -2613,9 +2641,9 @@ func (r *Runner) stopOnPlanning(rs *runState, rep task.ArtifactReport) bool {
 		" — sửa bằng `bint task write " + rs.t.State.ID + " <requirement|plan|tasks> -`, kiểm bằng `bint task lint " +
 		rs.t.State.ID + "`, rồi " + r.continueHint(rs)
 	if rs.flow.HasKind(flow.KindImplement) {
-		r.block(rs, reason)
+		r.block(rs, task.CodePlanningIssues, reason)
 	} else {
-		rs.res.Reason = reason
+		rs.res.Reason, rs.res.ReasonCode = reason, task.CodePlanningIssues
 	}
 	return false
 }
@@ -2681,9 +2709,9 @@ func (r *Runner) stopOnQuestions(rs *runState, rep task.ArtifactReport) bool {
 		"`bint task write %s requirement -`, kiểm bằng `bint task lint %s`, rồi %s",
 		len(qs), strings.Join(qs, "; "), id, id, r.continueHint(rs))
 	if rs.flow.HasKind(flow.KindImplement) {
-		r.block(rs, reason)
+		r.block(rs, task.CodeOpenQuestions, reason)
 	} else {
-		rs.res.Reason = reason
+		rs.res.Reason, rs.res.ReasonCode = reason, task.CodeOpenQuestions
 	}
 	return false
 }
@@ -2713,7 +2741,7 @@ func (r *Runner) checkScope(ctx context.Context, rs *runState) bool {
 		lock.Release()
 	}
 	if err != nil {
-		r.fail(rs, "scope", "không xác định được tệp đã sửa: "+err.Error())
+		r.fail(rs, "scope", task.CodeInternalError, "không xác định được tệp đã sửa: "+err.Error())
 		return false
 	}
 	files = r.withoutIntactGoal(r.Root, rs.t, files) // tệp kiểm tra mục tiêu đóng băng còn nguyên: không phải thay đổi cần duyệt/đếm
@@ -2808,7 +2836,7 @@ func (r *Runner) checkScope(ctx context.Context, rs *runState) bool {
 		rs.t = t
 	}
 	r.markAwaitingHuman(rs)
-	r.block(rs, "thay đổi cần người duyệt: "+strings.Join(need, ", ")+strings.Join(append([]string{""}, overlapNotes...), "; ")+" (xem diff, rồi bint task approve "+rs.t.State.ID+" && "+r.resumeCmd(rs)+")")
+	r.block(rs, task.CodeProtectedPaths, "thay đổi cần người duyệt: "+strings.Join(need, ", ")+strings.Join(append([]string{""}, overlapNotes...), "; ")+" (xem diff, rồi bint task approve "+rs.t.State.ID+" && "+r.resumeCmd(rs)+")")
 	return false
 }
 
@@ -2818,7 +2846,7 @@ func (r *Runner) checkScope(ctx context.Context, rs *runState) bool {
 func (r *Runner) finalize(ctx context.Context, rs *runState) bool {
 	if open := rs.t.State.OpenSlices(); len(open) > 0 && !rs.session {
 		// Không done im lặng khi còn lát chưa chốt: người quyết (keep/discard/more) hoặc tắt chia lát.
-		r.blockFinalize(ctx, rs, fmt.Sprintf("còn %d lát chưa chốt, tác vụ chưa thể hoàn thành: %s; xử lý (`%s --slice keep|discard|more`, hoặc tắt chia lát) rồi tiếp tục",
+		r.blockFinalize(ctx, rs, task.CodeSlicesUnfinished, fmt.Sprintf("còn %d lát chưa chốt, tác vụ chưa thể hoàn thành: %s; xử lý (`%s --slice keep|discard|more`, hoặc tắt chia lát) rồi tiếp tục",
 			len(open), sliceSummary(rs.t), r.resumeCmd(rs)))
 		return false
 	}
@@ -2832,15 +2860,15 @@ func (r *Runner) finalize(ctx context.Context, rs *runState) bool {
 		return false
 	}
 	if b := rs.t.State.LastBudgetCheck(); b != nil && !b.Passed && !rs.accepted {
-		r.blockFinalize(ctx, rs, fmt.Sprintf("%s; xử lý xong thì `%s`", b.Command, r.resumeCmd(rs)))
+		r.blockFinalize(ctx, rs, task.CodeDiffBudget, fmt.Sprintf("%s; xử lý xong thì `%s`", b.Command, r.resumeCmd(rs)))
 		return false
 	}
 	if p := rs.t.State.LastPerfCheck(); p != nil && !p.Passed && !rs.accepted {
-		r.blockFinalize(ctx, rs, fmt.Sprintf("%s; xử lý xong thì `%s`", p.Command, r.resumeCmd(rs)))
+		r.blockFinalize(ctx, rs, task.CodePerfRegression, fmt.Sprintf("%s; xử lý xong thì `%s`", p.Command, r.resumeCmd(rs)))
 		return false
 	}
 	if u := rs.t.State.LastUICheck(); u != nil && !u.Passed && !rs.accepted {
-		r.blockFinalize(ctx, rs, fmt.Sprintf("%s (ảnh: %s); xử lý xong thì `%s`", u.Command, u.Log, r.resumeCmd(rs)))
+		r.blockFinalize(ctx, rs, task.CodeUICheckFailed, fmt.Sprintf("%s (ảnh: %s); xử lý xong thì `%s`", u.Command, u.Log, r.resumeCmd(rs)))
 		return false
 	}
 	if rs.t.State.NeedsLand() {
@@ -2870,10 +2898,10 @@ func (r *Runner) finalize(ctx context.Context, rs *runState) bool {
 	}
 	var nd *NotDoneError
 	if errors.As(err, &nd) {
-		r.blockFinalize(ctx, rs, "chưa đủ bằng chứng hoàn thành: "+strings.Join(blockers, "; ")+"; xử lý xong thì `"+r.resumeCmd(rs)+"`")
+		r.blockFinalize(ctx, rs, cmp.Or(nd.Code, task.CodeOther), "chưa đủ bằng chứng hoàn thành: "+strings.Join(blockers, "; ")+"; xử lý xong thì `"+r.resumeCmd(rs)+"`")
 		return false
 	}
-	r.fail(rs, "finalize", err.Error())
+	r.fail(rs, "finalize", task.CodeInternalError, err.Error())
 	return false
 }
 
@@ -2908,7 +2936,7 @@ func (r *Runner) fixAfterFullVerify(rs *runState, how string) bool {
 	r.setFlowStep(rs, rs.lastImplement().ID)
 	if err := r.transition(rs, task.StatusInProgress, fmt.Sprintf(fixVerifyReasonPrefix+" (%s) sau lần kiểm chứng chỉ test bị ảnh hưởng (vòng %d/%d)",
 		how, used, r.fixLimit(rs))); err != nil {
-		r.fail(rs, "finalize", err.Error())
+		r.fail(rs, "finalize", task.CodeInternalError, err.Error())
 		return false
 	}
 	return true
@@ -2952,10 +2980,10 @@ func (r *Runner) reverifyIfStale(ctx context.Context, rs *runState) reverifyResu
 	lock.Release()
 	switch {
 	case err != nil && ctx.Err() != nil:
-		r.interrupt(rs, "người dùng huỷ khi kiểm chứng")
+		r.interrupt(rs, task.CodeUserCancelled, "người dùng huỷ khi kiểm chứng")
 		return reverifyStop
 	case err != nil:
-		r.fail(rs, "verify", err.Error())
+		r.fail(rs, "verify", task.CodeInternalError, err.Error())
 		return reverifyStop
 	case vr.Skipped != "":
 		rs.res.Notes = append(rs.res.Notes, "kiểm chứng: "+vr.Skipped)
@@ -2975,7 +3003,7 @@ func (r *Runner) reverifyIfStale(ctx context.Context, rs *runState) reverifyResu
 	}
 	if v.TimedOut {
 		// Quá giờ là lỗi môi trường, không phải lỗi mã: không mở vòng sửa b-feat, chờ người.
-		r.blockFinalize(ctx, rs, fmt.Sprintf("kiểm chứng ở finalize quá giờ (%s, log %s): không phải lỗi mã nên không mở vòng sửa; "+
+		r.blockFinalize(ctx, rs, task.CodeFinalVerifyFailed, fmt.Sprintf("kiểm chứng ở finalize quá giờ (%s, log %s): không phải lỗi mã nên không mở vòng sửa; "+
 			"tăng workflow.verify_timeout_minutes rồi chạy lại `%s`, hoặc người xác nhận bỏ qua bằng `bint task land %s --force`",
 			v.Command, v.Log, r.resumeCmd(rs), rs.t.State.ID))
 		return reverifyStop
@@ -2988,14 +3016,14 @@ func (r *Runner) reverifyIfStale(ctx context.Context, rs *runState) reverifyResu
 			return reverifyStop // chuyển trạng thái lỗi (đã r.fail)
 		}
 	}
-	r.blockFinalize(ctx, rs, fmt.Sprintf("chưa đủ bằng chứng hoàn thành: tự kiểm chứng lại sau khi %s không qua (%s, log %s); "+
+	r.blockFinalize(ctx, rs, task.CodeFinalVerifyFailed, fmt.Sprintf("chưa đủ bằng chứng hoàn thành: tự kiểm chứng lại sau khi %s không qua (%s, log %s); "+
 		"xử lý xong thì `%s`", reason, how, v.Log, r.resumeCmd(rs)))
 	return reverifyStop
 }
 
 // blockFinalize chặn tác vụ ở finalize vì thiếu bằng chứng, nhớ dấu vân tay worktree để resume không đổi thì không mở
 // lượt b-review mới (chỉ chạy lại kiểm chứng một lần rồi áp cổng done).
-func (r *Runner) blockFinalize(ctx context.Context, rs *runState, reason string) {
+func (r *Runner) blockFinalize(ctx context.Context, rs *runState, code, reason string) {
 	// Nhớ dấu vân tay khi lần kiểm chứng cuối không qua (có thể do lý do ngoài mã), hoặc khi chưa có lần kiểm chứng nào VÀ
 	// lý do chặn chỉ là lệnh kiểm chứng chưa được xác nhận (cây đã qua review, chỉ thiếu bằng chứng). Chặn vì lý do khác
 	// (tiêu chí chưa đạt, lát chưa chốt, ngân sách/perf...) thì xoá dấu vân tay: resume vẫn review lại như cũ.
@@ -3008,7 +3036,7 @@ func (r *Runner) blockFinalize(ctx context.Context, rs *runState, reason string)
 		}
 	}
 	r.setFinalizeFP(rs, fp)
-	r.blockKeep(rs, reason)
+	r.blockKeep(rs, code, reason)
 }
 
 // blockedOnlyByUnconfirmedVerify: chưa có lần kiểm chứng nào, lệnh kiểm chứng của phiếu chưa được xác nhận và không còn lý do
@@ -3081,13 +3109,13 @@ func (r *Runner) landStep(ctx context.Context, rs *runState) bool {
 		r.logf("✓ Đã đưa %d tệp về cây gốc %s", len(res.Files), rs.t.State.Origin)
 		return true
 	case errors.As(err, &nd):
-		r.blockFinalize(ctx, rs, "chưa đủ bằng chứng hoàn thành: "+strings.Join(nd.Blockers, "; ")+"; xử lý xong thì `"+r.resumeCmd(rs)+"`")
+		r.blockFinalize(ctx, rs, cmp.Or(nd.Code, task.CodeOther), "chưa đủ bằng chứng hoàn thành: "+strings.Join(nd.Blockers, "; ")+"; xử lý xong thì `"+r.resumeCmd(rs)+"`")
 	case errors.As(err, &ce):
 		r.awaitLand(rs)
-		r.block(rs, err.Error()+"; xong thì `"+r.resumeCmd(rs)+"` (không chạy lại review)")
+		r.block(rs, task.CodeLandConflict, err.Error()+"; xong thì `"+r.resumeCmd(rs)+"` (không chạy lại review)")
 	default:
 		r.awaitLand(rs)
-		r.fail(rs, "land", "đưa về cây gốc: "+err.Error())
+		r.fail(rs, "land", task.CodeLandFailed, "đưa về cây gốc: "+err.Error())
 	}
 	return false
 }
@@ -3166,6 +3194,9 @@ func (r *Runner) finish(rs *runState) {
 	}
 	if rs.res.Reason == "" {
 		rs.res.Reason = st.Reason
+	}
+	if rs.res.ReasonCode == "" && task.Paused(st.Status) {
+		rs.res.ReasonCode = st.ReasonCode
 	}
 	if len(st.Slices) > 0 && !rs.session {
 		rs.res.Slices = slices.Clone(st.Slices)

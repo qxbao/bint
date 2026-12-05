@@ -878,6 +878,68 @@ lint); `bint flow show <tên>` in định nghĩa đã chuẩn hoá (role mặc �
 chú thích, thứ tự khoá hay mô tả). Trong TUI: ba hành động chỉ đọc "Liệt kê/Xem/Kiểm flow" ở bảng lệnh (`:`), kết quả ở khung đầu ra
 của thẻ Skill.
 
+#### Mã lý do dừng (`reason_code`)
+
+Khi tác vụ dừng chờ người (`blocked`) hay dừng hẳn (`failed`, `interrupted`), JSON của `bint run b-do|resume|status|wait`,
+`bint run next|complete|abort`, `bint task list` và `bint task show` (`state`) có thêm `reason_code`: chuỗi snake_case tiếng Anh, **ổn định**, đi kèm
+`reason` (chữ của `reason` có thể đổi và đổi ngôn ngữ; skill điều phối khớp `reason_code`, không khớp câu chữ). Mã lưu cùng `reason` trong
+`State.ReasonCode` (và bản chiếu bền của phiếu) nên `status`/`resume`/`next` sau đó đọc lại được; rời trạng thái dừng thì xoá. Phiếu cũ
+không có mã thì trường vắng (`omitempty`). Dừng chờ người hay dừng hẳn mà không phân loại được thì `other`; người tự đặt `blocked` bằng
+`bint task status` thì `human_paused`. Action `wait` (tự thử lại lỗi ngoại cảnh) mang `external_error` hoặc `quota`. Hằng số ở
+`internal/task/reasoncode.go` (`task.Code*`, bảng `task.ReasonCodes`); `Runner.block/fail/interrupt` bắt buộc truyền mã
+(`TestEveryStopSiteCarriesReasonCode`), và `TestReasonCodesDocumented` buộc bảng dưới đủ mọi mã.
+
+| Mã | Ý nghĩa | Nơi sinh |
+|---|---|---|
+| `land_conflict` | Đưa về cây gốc xung đột (tác vụ `worktree`); `reason` mở đầu `xung đột khi đưa về:` | `landStep` |
+| `land_conflict_unresolved` | Sau `land --3way` cây gốc còn dấu xung đột (hoặc tệp không trộn được): người gỡ tay rồi `resume`/`land` | `doneBlockCode` (`land.go`, loại `BlockLandConflict`) |
+| `large_plan` | Kế hoạch vượt ngưỡng cỡ kế hoạch; b-feat chưa chạy | `preflightPlanSize` (`plansize.go`) |
+| `open_questions` | `requirement.md` còn câu hỏi mở của b-req | `stopOnQuestions` |
+| `planning_issues` | Artifact b-req lỗi cấu trúc (`planning_issues`) | `stopOnPlanning` |
+| `feat_question` | b-feat hỏi người dùng (`bint task error --question`); ở luồng B′ câu hỏi có thể về thước đo (xem `--drop-goal`/`--refreeze-goal`) | `implementGate` (`gate.go`) |
+| `feat_no_changes` | Bước implement cuối kết thúc mà không đổi tệp nào | `implementGate` |
+| `goal_frozen_modified` | Tệp kiểm tra mục tiêu đóng băng bị sửa/xoá/đổi tên | `freezeGate` (`goalfreeze.go`) |
+| `goal_no_test` | b-goal kết thúc mà không có tệp kiểm tra để đóng băng | `goalfreeze.go` |
+| `review_rounds_exhausted` | Hết vòng sửa sau review: chấp nhận / sửa thêm một vòng / huỷ | `reviewDecision`, `recheckDecision` |
+| `review_not_converging` | Review dừng sớm vì số phát hiện nghiêm trọng không giảm (cùng ba lựa chọn) | `reviewDecision` |
+| `final_verify_failed` | Kiểm chứng cuối hoặc cổng mục tiêu không qua (có lúc kèm ba lựa chọn như `review_rounds_exhausted`) | `blockExhausted`, `goalFinal`, `reverifyIfStale`, `doneBlockCode` |
+| `verify_stale` | Bằng chứng kiểm chứng thiếu hoặc cũ (chưa chạy, lệnh/mã đổi, bộ chọn cũ) | `doneBlockCode` |
+| `criteria_unmet` | Tiêu chí chấp nhận chưa đạt hoặc chưa đối chiếu | `doneBlockCode` |
+| `slice_paused` | Lát mỏng dừng chờ người (`--slice keep\|discard\|more`) | `holdSlice` (`slice.go`) |
+| `slice_error` | Lát không chốt hoặc quay về được (không ghim được cây, thiếu điểm xanh) | `slice.go` |
+| `slices_unfinished` | Còn lát chưa chốt khi finalize | `finalize` |
+| `verify_command_missing` | Chưa có lệnh kiểm chứng mà bước cần (rủi ro cao, cổng đỏ, phiếu không có bằng chứng nào) | `askVerify`, `preflightRepro`, `doneBlockCode` |
+| `verify_command_unconfirmed` | Lệnh kiểm chứng chưa được người xác nhận (`bint task approve`) | `preflightRepro`, `doneBlockCode` |
+| `setup_command_unconfirmed` | `workflow.worktree.setup_command` chưa được xác nhận | `ensureWorktree` (`worktree.go`) |
+| `repro_gate` | Cổng đỏ của bước `expect: fail` không đạt (test chưa tái hiện lỗi, không chạy được, quá giờ) | `redGate` |
+| `protected_paths` | Thay đổi chạm đường dẫn bảo vệ / deny / ngoài phạm vi / chồng lấn tác vụ khác, chờ `bint task approve` | `checkScope`, `endStep`, `doneBlockCode` |
+| `approval_required` | Autonomy `ask_always`: chờ người cho phép bước | `beginStep` |
+| `budget_exhausted` | Hết ngân sách `limits.workflows.<flow>` hoặc chạm trần chi phí của bước | `beginStep`, `endStep` |
+| `diff_budget_exceeded` | Ngân sách diff đỏ ở finalize | `finalize` |
+| `perf_regression` | Cổng hiệu năng đỏ ở finalize | `finalize` |
+| `ui_check_failed` | Kiểm tra giao diện đỏ ở finalize | `finalize` |
+| `land_required` | Chưa đưa thay đổi về cây gốc nên chưa `done` được | `doneBlockCode` |
+| `readonly_changed` | Cây đổi trong lúc bước chỉ đọc chạy (kết quả bước được giữ) | `endStep` |
+| `isolation_leak` | Agent ghi ngoài worktree của tác vụ | `endStep` |
+| `shared_tree_busy` | Cây chung còn tác vụ khác chưa kết thúc | `beginStep` |
+| `lock_busy` | Khoá worktree bị giữ (`--no-wait`) hoặc chờ quá `workflow.timeout_minutes` | `lockStep` |
+| `flow_changed` | Flow của tác vụ đã đổi hoặc không còn dùng được | `Run`, `Next` |
+| `config_skew` | Binary cũ hơn cấu hình: build lại rồi resume | `beginStep`, `afterStep` |
+| `step_pending` | Bước subagent còn hạn khi tác vụ đã dừng: chạy `bint run complete`, không chạy lại subagent | `pendingAction` (`session.go`) |
+| `human_paused` | Người tự đặt `blocked` bằng `bint task status` | `SetStatus` |
+| `external_error` | Lỗi ngoại cảnh (mạng, quá tải, hạ tầng): `failed` khi hết lần tự thử lại, hoặc action `wait` | `endStep`, `planAutoRetry` |
+| `quota` | Hết hạn mức / rate limit của harness (kể cả `wait` chờ giờ reset) | `endStep`, `planAutoRetry` |
+| `step_timeout` | Bước quá giờ hoặc im lặng quá `workflow.idle_timeout_minutes` | `endStep` |
+| `step_failed` | Bước agent lỗi hoặc thoát mã khác 0 | `endStep` |
+| `no_output` | Bước kết thúc mà không ghi kết quả (b-req không ghi tài liệu, b-review không ghi vòng review) | `afterStep` |
+| `land_failed` | Đưa về cây gốc lỗi (không phải xung đột) | `landStep` |
+| `worktree_failed` | Không tạo được worktree, hoặc thư mục làm việc của tác vụ không còn | `ensureWorktree`, `Run` |
+| `internal_error` | Bint lỗi khi ghi trạng thái, chạy kiểm chứng hoặc đọc tệp của chính nó | nhiều nơi |
+| `user_cancelled` | Người huỷ (Ctrl-C) giữa chừng | `interrupt` |
+| `aborted` | `bint run abort` | `Abort` |
+| `runner_died` | Tiến trình điều phối chết giữa chừng, phát hiện lúc nhận lại phiếu | `Task.Reconcile` |
+| `other` | Không phân loại được | — |
+
 #### Chọn test bị ảnh hưởng (bgraph) và `bint test affected`
 
 Bint không có bước "chạy cả bộ test". **Mọi lần chạy test** của tác vụ (kiểm chứng sau bước implement, kiểm hẹp `bint task check`,
@@ -1435,7 +1497,7 @@ hàm giải quyền (`config.MCP.Resolve`) cho daemon, `bint mcp grants` và all
   lặp:  bint run next <id> --json
           → {"action":"agent","step","run_id","subagent","model","prompt","worktree","readonly","max_turns","lease_until"}
           | {"action":"process","command":"bint run b-feat --task <id> --json"}   (role gán harness khác Claude)
-          | {"action":"done"|"blocked"|"failed","reason","questions","notes"}
+          | {"action":"done"|"blocked"|"failed","reason","reason_code","questions","notes"}
         Agent(subagent_type, model, prompt)                    ← orchestrator chạy subagent
         bint run complete <id> --run <run_id> [--agent-id <agentId>] [--failed "<lý do>"] --json
           → {"result":{…}} (còn tiếp tục: không có "action", gọi next)  |  {"action":"done|blocked|failed",…}

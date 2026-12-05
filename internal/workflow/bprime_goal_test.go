@@ -279,6 +279,7 @@ func TestBPrimeGoalReviewGoal(t *testing.T) {
 		if res.Status != task.StatusBlocked || loadTask(t, h2, res.TaskID).State.GoalTest == nil {
 			t.Fatalf("(L5×N2) tranh chấp phải dừng blocked với thước đo còn đóng băng: %s (%s)", res.Status, res.Reason)
 		}
+		wantReasonCode(t, res.ReasonCode, task.CodeFeatQuestion) // không có mã riêng cho "thước đo sai": b-feat hỏi ở B′ cũng là feat_question
 		res2, err := r.Run(ctx, RunOptions{Workflow: StepDo, TaskRef: res.TaskID, Resume: true, DropGoal: true})
 		if err != nil || res2.Status != task.StatusDone {
 			t.Fatalf("(L5×N2) resume --drop-goal: %+v %v", res2, err)
@@ -306,6 +307,7 @@ func TestBPrimeGoalReviewGoal(t *testing.T) {
 		if res.Status != task.StatusBlocked {
 			t.Fatalf("(L6×N2) tranh chấp phải blocked: %s (%s)", res.Status, res.Reason)
 		}
+		wantReasonCode(t, res.ReasonCode, task.CodeFeatQuestion)
 		res2, err := r.Run(ctx, RunOptions{Workflow: StepDo, TaskRef: res.TaskID, Resume: true, Answer: "thước đo đúng, tiếp tục"})
 		if err != nil || res2.Status != task.StatusDone {
 			t.Fatalf("(L6×N2) resume --answer: %+v %v", res2, err)

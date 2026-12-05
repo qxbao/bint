@@ -101,7 +101,7 @@ Thứ tự của B′ (bước do Bint điều phối như thường, bạn vẫ
 (đơn giản nhất đáp ứng tiêu chí, `bint task check` sau mỗi nhóm) cùng lúc b-goal thăm dò hộp đen viết từ yêu cầu gốc trong worktree tạm →
 lõi xanh thì Bint gộp, đóng băng thước đo → đúng một lượt b-feat **mở rộng** → một lượt b-review (không thấy kế hoạch).
 Driver session chạy các bước đó tuần tự (b-goal sau lõi): làm theo `action` của `bint run next` như Bước 2b, `prompt` nguyên văn.
-b-feat dừng vì thước đo có vẻ sai: hỏi người dùng; chỉ **người** gỡ (`bint run resume <id> --drop-goal`) hoặc sửa test rồi `--refreeze-goal`, không phải bạn.
+b-feat dừng hỏi (`reason_code: feat_question`) hoặc tệp thước đo bị sửa (`goal_frozen_modified`): đọc câu hỏi cho người dùng; nếu câu hỏi nói thước đo (bài kiểm tra thăm dò) sai thì chỉ **người** chọn gỡ (`bint run resume <id> --drop-goal`) hoặc sửa test rồi `--refreeze-goal`, không phải bạn; còn lại trả lời bằng `--answer` (Bước 3).
 Cách dựng bốn nhánh A/A+/B/B′ để đo: `docs/workflows.md`, mục "Luồng B′: bật và đo A/A+/B/B′".
 
 ## Bước 1b — Chế độ cô lập (chạy ở đâu)
@@ -183,7 +183,7 @@ bint run b-do --task <id> --json            # đường đi đã chốt ở phi�
   ở Bước 3). Xong: tác vụ `worktree` thì `bint task land <id> --json` trước (xung đột: Bước 3), rồi
   `bint task status <id> done --reason "…"`.
 
-JSON kết quả có `task_status`, `reason`, `questions`, `planning_issues`, `notes` và `steps` (mỗi
+JSON kết quả có `task_status`, `reason`, `reason_code`, `questions`, `planning_issues`, `notes` và `steps` (mỗi
 bước kèm `harness`, `model`, `status`, `cost_usd`).
 
 ## Bước 2b — Driver session: chạy các bước bằng subagent (chỉ Claude Code)
@@ -267,14 +267,16 @@ Rồi chạy xen kẽ: `bint run next <id> --json --no-wait` cho từng phiếu;
 `run_in_background: true` (prompt nguyên văn), ghi nhớ `agentId` và `run_id` của từng phiếu. Agent nền xong thì
 `bint run complete <id> --run <run_id> --agent-id <agentId> --json` **của phiếu đó**, rồi `next` của chính phiếu đó; đừng dừng
 phiếu khác để chờ. Mỗi tác vụ tự `land` và `done`; tác vụ land sau đụng thay đổi của tác vụ trước thì **chỉ tác vụ đó** `blocked`
-(`xung đột khi đưa về: <tệp>`): xử lý như Bước 3, không gộp tay, không sửa cây gốc. Tránh đưa hai việc sửa cùng tệp vào một đợt.
+(`reason_code: land_conflict`): xử lý như Bước 3, không gộp tay, không sửa cây gốc. Tránh đưa hai việc sửa cùng tệp vào một đợt.
 Subagent bị hook chặn thì không "sửa hộ" ở cây gốc; `bint run abort <id>` rồi `bint run next <id> --resume` khi cần.
 Ranh giới tin cậy giữ nguyên: không tự sửa mã, không `bint task approve`.
 
 ## Bước 3 — Khi Bint dừng chờ người (`task_status: blocked`)
 
-Đọc `reason`/`questions`, hỏi **người dùng**, ghi câu trả lời rồi tiếp tục bằng
-`bint run resume <id> --json` (driver session: `bint run next <id> --resume --json`).
+Đọc `reason_code` (mã ổn định, khớp mã chứ không khớp câu chữ của `reason`), `reason`/`questions`, hỏi **người dùng**, ghi câu trả lời rồi tiếp tục bằng
+`bint run resume <id> --json` (driver session: `bint run next <id> --resume --json`). Mã không có mục riêng ở trên (hoặc `other`): chuyển nguyên văn `reason` cho người dùng.
+
+**`reason_code` vắng hoặc rỗng** (phiếu do bản Bint cũ ghi): nhận diện theo `reason` như trước, theo tiền tố: `kế hoạch lớn:` = `large_plan`; `b-feat hỏi người dùng:` = `feat_question`; `bước b-feat kết thúc mà không đổi tệp nào` = `feat_no_changes`; `lát N/M dừng chờ bạn` = `slice_paused`; `xung đột khi đưa về:` = `land_conflict`; `vòng review`/`vòng sửa…` = `review_rounds_exhausted` (`review không hội tụ` = `review_not_converging`); còn lại xử lý như `other`.
 
 **Mỗi lựa chọn đưa cả hai cách** để người dùng chọn: lệnh CLI nguyên văn và cách làm trong TUI. Cách làm trong TUI lấy **nguyên văn**
 từ `tui` của từng mục trong `choices` (cùng `command`), và từ `tui_hints` cho các lệnh người dùng phải chạy mà `reason` nhắc
@@ -282,40 +284,42 @@ từ `tui` của từng mục trong `choices` (cùng `command`), và từ `tui_h
 (người dùng gõ trong terminal của họ). Mục không có `tui` thì chỉ đưa lệnh CLI, đừng tự suy ra phím. Ví dụ: "chấp nhận: `bint run resume <id> --accept`
 — hoặc trong TUI (`bint tui`): chọn phiếu <id>, nhấn c ở Tác vụ [ô Chấp nhận kết quả]".
 
-- **Xung đột khi đưa về** (`reason` bắt đầu bằng `xung đột khi đưa về: <tệp>`, tác vụ `worktree`): cây gốc KHÔNG bị đụng; thay đổi vẫn
+- **Xung đột khi đưa về** (`reason_code: land_conflict`, `reason` kiểu `xung đột khi đưa về: <tệp>`, tác vụ `worktree`): cây gốc KHÔNG bị đụng; thay đổi vẫn
   ở worktree. Báo người dùng các tệp xung đột và hai lối ra, rồi chờ họ làm: (1) họ sửa các tệp đó ở cây gốc cho khớp rồi
   `bint run resume <id>` (hoặc `bint task land <id>`); (2) họ tự chạy `bint task land <id> --3way` (**chỉ người** dùng được `--3way`).
   `resume` sau đó vào thẳng Finalize. Không tự sửa tệp ở cây gốc để "gỡ" xung đột.
-- **Kế hoạch lớn** (`reason` bắt đầu bằng `kế hoạch lớn:`; b-req đã xong, b-feat chưa chạy): Bint tự đo kế hoạch (cổng cỡ kế hoạch, ngưỡng `workflow.small_plan_max_files`),
+- **Còn xung đột sau `land --3way`** (`reason_code: land_conflict_unresolved`): cây gốc đã có dấu xung đột (`<<<<<<<`) ở các tệp trong `reason`. Báo người dùng gỡ tay các tệp đó
+  (bạn không sửa cây gốc), rồi `bint run resume <id>` (hoặc `bint task land <id>`) để Finalize.
+- **Kế hoạch lớn** (`reason_code: large_plan`, `reason` kiểu `kế hoạch lớn: …`; b-req đã xong, b-feat chưa chạy): Bint tự đo kế hoạch (cổng cỡ kế hoạch, ngưỡng `workflow.small_plan_max_files`),
   kế hoạch nhỏ chạy thẳng b-feat. Đọc `requirement.md`, `plan.md`, `tasks.md`, **tóm tắt kế hoạch cho người dùng** (làm gì, sửa tệp nào, từng lý do
   trong `reason`) rồi hỏi họ có chạy b-feat không. **Chỉ khi họ đồng ý** mới `bint run resume <id> --json` (driver session:
   `bint run next <id> --resume --json`); resume chạy b-feat, không chạy lại b-req. Muốn sửa kế hoạch thì `bint task write <id>
   <requirement|plan|tasks> -` trước khi resume. Có giai đoạn hoãn (`G-N`): đề nghị tách phiếu con (Bước 1c). Không muốn làm: `bint task cancel <id>`.
-- **Câu hỏi mở của b-req** (`bint task lint <id>` báo `open_questions`): ghi câu trả lời vào
+- **Câu hỏi mở của b-req** (`reason_code: open_questions`; `bint task lint <id>` báo `open_questions`): ghi câu trả lời vào
   `requirement.md` (`- [x] Q-1: … — Trả lời: …`) qua `bint task write <id> requirement -`.
   **Vòng hỏi–đáp nhiều lượt**: sau khi ghi câu trả lời, `bint run resume <id>` (driver session: `bint run next <id> --resume --json`,
   rồi SendMessage `prompt` tới `continue_agent_id` và `bint run complete … --agent-id <continue_agent_id>`) **nối tiếp phiên planner cũ**
   với nguyên văn các dòng `Q-N … — Trả lời: …`. Planner có thể thêm câu hỏi mới (tác vụ dừng chờ người lần nữa); hết câu hỏi thì đi
   tiếp b-feat với các câu trả lời trong đề bài. Không nối tiếp được (cây đổi, phiên không còn, `--fresh`) thì vào thẳng b-feat,
   `notes` nêu lý do. `bint run resume <id> --fresh` (hoặc `bint run b-do --task <id> --fresh`) bỏ nối tiếp. Đừng tự trả lời thay.
-- **b-feat hỏi người dùng hoặc không đổi tệp nào** (`reason` bắt đầu bằng `b-feat hỏi người dùng:` hoặc `bước b-feat kết thúc mà
+- **b-feat hỏi người dùng hoặc không đổi tệp nào** (`reason_code: feat_question` hoặc `feat_no_changes`; `reason` kiểu `b-feat hỏi người dùng: …` / `bước b-feat kết thúc mà
   không đổi tệp nào`; JSON có `choices`): chuyển **nguyên văn** câu hỏi (`questions`/`reason`) cho người dùng, chờ họ trả lời — đừng tự
   trả lời thay — rồi `bint run resume <id> --answer "<câu trả lời của họ>" --json` (driver session:
-  `bint run next <id> --resume --answer "<câu trả lời>" --json`). b-feat chạy lại trên chính tác vụ này (nối tiếp phiên cũ khi
+  `bint run next <id> --resume --answer "<câu trả lời>" --json`). Luồng B′ + `feat_question`: đọc câu hỏi; nếu về thước đo (bài kiểm tra thăm dò) thì người dùng chọn `--drop-goal` hoặc `--refreeze-goal`, còn lại `--answer`. b-feat chạy lại trên chính tác vụ này (nối tiếp phiên cũ khi
   nối tiếp được) và nhận nguyên văn câu hỏi cùng câu trả lời; đừng mở tác vụ mới. Người dùng muốn bỏ thì `bint task cancel <id>`.
-- **Hết vòng sửa sau review** (`reason` có `vòng review` và `vòng sửa`, `choices` có ba lệnh; `reason` bắt đầu `review không hội tụ` nghĩa là Bint dừng
+- **Hết vòng sửa sau review** (`reason_code: review_rounds_exhausted`, `choices` có ba lệnh; `review_not_converging` nghĩa là Bint dừng
   sớm vì số phát hiện nghiêm trọng không giảm): đọc `review.md` cho người dùng nghe các phát hiện còn lại bằng lời thường rồi đưa **ba lựa
   chọn** nguyên văn từ `choices`: chấp nhận (`bint run resume <id> --accept`), sửa thêm đúng một vòng (`bint run resume <id> --fix-round`),
   hoặc huỷ (`bint task cancel <id>`); driver session dùng `bint run next <id> --resume --accept|--fix-round`. **Không tự chạy `--accept` hay
-  `--fix-round`**: là quyết định của người dùng (resume không cờ bị từ chối, kể cả sau `bint task verify` xanh). `reason` nêu **kiểm chứng cuối không qua** (test, thường là kiểm tra mục tiêu, còn đỏ) thì
-  cũng ba lựa chọn đó: kể cho người dùng test nào đỏ (log trong `reason`).
-- **Lát mỏng dừng chờ người** (`reason` có `lát N/M dừng chờ bạn`; Bint giữ cây của lát): đưa nguyên văn ba lựa chọn trong `choices`
+  `--fix-round`**: là quyết định của người dùng (resume không cờ bị từ chối, kể cả sau `bint task verify` xanh). `reason_code: final_verify_failed` (kiểm chứng cuối không qua: test, thường là kiểm tra mục tiêu, còn đỏ): kể cho người dùng test nào đỏ
+  (log trong `reason`); có `choices` ba lệnh thì cũng ba lựa chọn đó, không có thì chờ họ xử lý nguyên nhân (test đỏ, hạ tầng) rồi `resume`.
+- **Lát mỏng dừng chờ người** (`reason_code: slice_paused`, `reason` kiểu `lát N/M dừng chờ bạn`; Bint giữ cây của lát): đưa nguyên văn ba lựa chọn trong `choices`
   (`bint run resume <id> --slice keep|discard|more`: chốt cây / về điểm xanh / chạy lại lát). **Không tự chọn** (`--slice` chỉ người chạy được).
-- **Artifact b-req lỗi cấu trúc** (`planning_issues`): sửa theo `bint task lint <id>` qua
+- **Artifact b-req lỗi cấu trúc** (`reason_code: planning_issues`, `planning_issues`): sửa theo `bint task lint <id>` qua
   `bint task write`, hoặc chạy lại b-req (`bint run b-req --task <id> --json`).
-- **Lệnh kiểm chứng chưa có hoặc chưa xác nhận**: hỏi lệnh rồi `bint task set <id> --verify-command '…'`.
+- **Lệnh kiểm chứng chưa có hoặc chưa xác nhận** (`reason_code: verify_command_missing` / `verify_command_unconfirmed`; `setup_command_unconfirmed` cho lệnh setup worktree): hỏi lệnh rồi `bint task set <id> --verify-command '…'`.
   Việc xác nhận (`bint task approve`) là của người dùng.
-- **Đường dẫn bảo vệ / autonomy ask_always / hết ngân sách**: không lách. Nói rõ người dùng cần làm gì (duyệt bằng
+- **Đường dẫn bảo vệ / autonomy ask_always / hết ngân sách** (`reason_code: protected_paths` / `approval_required` / `budget_exhausted`): không lách. Nói rõ người dùng cần làm gì (duyệt bằng
   `bint task approve <id>`, tăng `limits`…), chờ họ làm xong rồi mới resume. (Hết vòng sửa review: xem mục riêng ở trên.)
 
 Tác vụ dừng (`blocked`/`failed`/`interrupted`) mà kết quả có `last_green` (điểm verify xanh cuối, `changed_since` là tệp đã đổi từ đó) và

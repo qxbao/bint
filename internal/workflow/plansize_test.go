@@ -569,6 +569,7 @@ func TestPlanSizeGateNotSkippedByEarlierStops(t *testing.T) {
 			if err != nil || res.Status != task.StatusBlocked || !strings.Contains(res.Reason, tc.stop) {
 				t.Fatalf("lần dừng đầu: %+v %v (%s)", res.Status, err, res.Reason)
 			}
+			wantReasonCode(t, res.ReasonCode, map[string]string{"lint: thiếu tasks.md": task.CodePlanningIssues, "câu hỏi mở": task.CodeOpenQuestions}[tc.name])
 			tc.fix(t, h, r, res.TaskID)
 			res2, err := r.Run(ctx, RunOptions{Workflow: StepDo, TaskRef: res.TaskID, Resume: true})
 			if err != nil {

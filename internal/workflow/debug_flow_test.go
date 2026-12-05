@@ -101,6 +101,7 @@ func TestDebugRedGateBlocksWhenReproPassesThenResume(t *testing.T) {
 	if res.Status != task.StatusBlocked || !strings.Contains(res.Reason, "chưa tái hiện lỗi") {
 		t.Fatalf("muốn blocked vì test chưa tái hiện lỗi: %+v", res)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeReproGate)
 	if got := strings.Join(h.calls, ","); got != "b-repro" {
 		t.Fatalf("calls = %s, muốn chỉ b-repro", got)
 	}
@@ -144,6 +145,7 @@ func TestDebugPreflightBlocksBeforeAgent(t *testing.T) {
 		if res.Status != task.StatusBlocked || !strings.Contains(res.Reason, "verify-command") || len(h.calls) != 0 {
 			t.Fatalf("muốn blocked trước khi gọi agent: %+v calls=%v", res, h.calls)
 		}
+		wantReasonCode(t, res.ReasonCode, task.CodeVerifyCommandMissing)
 	})
 	t.Run("lệnh chưa xác nhận", func(t *testing.T) {
 		h := newHarness(t)
@@ -165,6 +167,7 @@ func TestDebugPreflightBlocksBeforeAgent(t *testing.T) {
 		if res.Status != task.StatusBlocked || !strings.Contains(res.Reason, "bint task approve") || len(h.calls) != 0 {
 			t.Fatalf("muốn blocked trước khi gọi agent: %+v calls=%v", res, h.calls)
 		}
+		wantReasonCode(t, res.ReasonCode, task.CodeVerifyCommandUnconf)
 	})
 }
 
@@ -190,6 +193,7 @@ func TestDebugFlowSessionRedGate(t *testing.T) {
 	if strings.Join(steps, ",") != "b-repro" || last.Action != ActionBlocked || !strings.Contains(last.Reason, "chưa tái hiện lỗi") {
 		t.Fatalf("bước %v, dừng: %+v", steps, last)
 	}
+	wantReasonCode(t, last.ReasonCode, task.CodeReproGate)
 	steps, last = h.drive(r, tk.State.ID, true)
 	if got, want := strings.Join(steps, ","), "b-repro,b-fix,b-review"; got != want || last.Action != ActionDone {
 		t.Fatalf("sau resume: bước %v (muốn %s), dừng: %+v", steps, want, last)

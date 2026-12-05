@@ -103,7 +103,7 @@ func (e *ErrDiscardRequired) Error() string {
 // doneBlockersFor gom điều chặn done của tác vụ t: bằng chứng (task.DoneBlockers), thay đổi chạm đường dẫn
 // bảo vệ/deny chưa duyệt. in/inErr là kết quả DoneInputDetailed; pg là planGateFor tính trước (ngoài khoá phiếu).
 func (e *Env) doneBlockersFor(ctx context.Context, t *task.Task, in task.DoneInput, inErr error, pg planGate) []string {
-	ev, hard, _ := e.doneBlockersSplit(ctx, t, in, inErr, pg)
+	ev, hard, _, _, _ := e.doneBlockersSplit(ctx, t, in, inErr, pg)
 	return append(ev, hard...)
 }
 
@@ -136,16 +136,20 @@ func (e *Env) recordPending(id string, pend []string) {
 
 // doneBlockersSplit như doneBlockersFor nhưng tách điều chặn về bằng chứng (kiểm chứng, tiêu chí: người có thể --force)
 // khỏi điều chặn cứng (đường dẫn bảo vệ/deny chưa duyệt, thay đổi lạ của phiếu chỉ lập kế hoạch, lỗi tính toán). pending là
-// các tệp chưa duyệt tính từ diff hiện tại (nơi gọi ghi chúng vào PendingPaths khi chặn: recordPending).
-func (e *Env) doneBlockersSplit(ctx context.Context, t *task.Task, in task.DoneInput, inErr error, pg planGate) (evidence, hard, pending []string) {
+// các tệp chưa duyệt tính từ diff hiện tại (nơi gọi ghi chúng vào PendingPaths khi chặn: recordPending). code là mã lý do
+// (task.Code*) của điều chặn nổi bật nhất; rỗng khi không có điều chặn. hardCode: như code nhưng chỉ tính điều chặn cứng
+// (mã còn lại khi `land --force` bỏ qua phần bằng chứng).
+func (e *Env) doneBlockersSplit(ctx context.Context, t *task.Task, in task.DoneInput, inErr error, pg planGate) (evidence, hard, pending []string, code, hardCode string) {
 	if pg.PlanOnly && e.planOnlyTask(t) { // kiểm lại: trạng thái phiếu có thể đã đổi từ lúc tính pg
 		// Phiếu chỉ lập kế hoạch: không có mã để kiểm chứng. Ở cây chung UnapprovedChanges (diff so với Base) sẽ gán
 		// nhầm commit của người khác cho nó nên bỏ qua. Ở worktree riêng không có ai khác ghi: thay đổi chạm đường
 		// dẫn bảo vệ/deny/ngoài phạm vi (do orchestrator hay agent sửa ngoài bước) vẫn cần người duyệt, nếu không
 		// Land sẽ đưa chúng về cây gốc không qua cổng nào.
 		var blockers []string
+		var kinds []task.BlockerKind
 		if t.State.NeedsLand() && !in.IgnoreLanding {
 			blockers = append(blockers, "chưa đưa thay đổi về cây gốc "+t.State.Origin+" (bint task land "+t.State.ID+")")
+			kinds = append(kinds, task.BlockLand)
 		}
 		if t.State.Isolation() == task.IsolationWorktree {
 			pend, err := e.UnapprovedChanges(ctx, t)
@@ -154,40 +158,84 @@ func (e *Env) doneBlockersSplit(ctx context.Context, t *task.Task, in task.DoneI
 				blockers = append(blockers, "không xác định được tệp đã sửa: "+err.Error())
 			case len(pend) > 0:
 				blockers = append(blockers, "thay đổi chạm đường dẫn bảo vệ/deny chưa được duyệt: "+strings.Join(pend, ", ")+" (bint task approve)")
+				kinds = append(kinds, task.BlockPendingPaths)
 				pending = pend
 			}
 		}
-		return nil, blockers, pending
+		c := doneBlockCode(kinds, len(blockers) > 0)
+		return nil, blockers, pending, c, c
 	}
 	in.VerifyConfirmed = e.VerifyConfirmed(t)
 	// Phân loại theo loại điều chặn (task.BlockerKind.Forceable), không so chuỗi: chỉ danh sách cho phép tường minh
 	// là bằng chứng người có thể --force; mọi loại khác (kể cả loại thêm sau này) là điều chặn cứng.
+	var kinds, hardKinds []task.BlockerKind // hardKinds: chỉ loại chặn cứng (mã còn lại khi `land --force` bỏ qua bằng chứng)
 	for _, b := range task.DoneBlockersTyped(t, in) {
+		kinds = append(kinds, b.Kind)
 		if b.Kind.Forceable() {
 			evidence = append(evidence, b.Text)
 		} else {
 			hard = append(hard, b.Text)
+			hardKinds = append(hardKinds, b.Kind)
 		}
 	}
 	blockers := hard
 	if e.planOnlyTask(t) { // phiếu chỉ lập kế hoạch ở worktree nhưng có thay đổi khác: cổng đầy đủ + lý do rõ nghĩa
 		blockers = append(blockers, strayBlocker(t.State.ID, pg))
 	}
+	untyped := len(blockers) > len(hard) // điều chặn không có loại (thay đổi lạ, lỗi tính toán)
 	// Tính lại từ diff hiện tại, không tin PendingPaths (chỉ Runner điền).
 	pend, err := e.UnapprovedChanges(ctx, t)
 	switch {
 	case inErr != nil:
 		blockers = append(blockers, inErr.Error())
+		untyped = true
 	case err != nil:
 		blockers = append(blockers, "không xác định được tệp đã sửa: "+err.Error())
+		untyped = true
 	case len(pend) > 0:
 		pending = pend
 		// Tệp đã nằm trong PendingPaths được DoneBlockersTyped báo rồi: không lặp lại cùng tệp trong hai điều chặn.
 		if fresh := slices.DeleteFunc(slices.Clone(pend), func(p string) bool { return slices.Contains(t.State.PendingPaths, p) }); len(fresh) > 0 {
 			blockers = append(blockers, "thay đổi chạm đường dẫn bảo vệ/deny chưa được duyệt: "+strings.Join(fresh, ", ")+" (bint task approve)")
+			kinds = append(kinds, task.BlockPendingPaths)
+			hardKinds = append(hardKinds, task.BlockPendingPaths)
 		}
 	}
-	return evidence, blockers, pending
+	return evidence, blockers, pending, doneBlockCode(kinds, untyped), doneBlockCode(hardKinds, untyped)
+}
+
+// doneBlockCode chọn mã lý do (task.Code*) của điều chặn done nổi bật nhất trong kinds, theo thứ tự ưu tiên: điều người phải
+// quyết trước (xung đột, đường dẫn bảo vệ, lệnh kiểm chứng) rồi tới bằng chứng. untyped: có điều chặn không thuộc loại nào (→ other
+// khi không có loại nào khác); rỗng khi không có điều chặn.
+func doneBlockCode(kinds []task.BlockerKind, untyped bool) string {
+	table := []struct {
+		kind task.BlockerKind
+		code string
+	}{
+		{task.BlockLandConflict, task.CodeLandConflictUnresolved},
+		{task.BlockPendingPaths, task.CodeProtectedPaths},
+		{task.BlockVerifyUnconfirm, task.CodeVerifyCommandUnconf},
+		{task.BlockNoEvidence, task.CodeVerifyCommandMissing},
+		{task.BlockGoalFailed, task.CodeFinalVerifyFailed},
+		{task.BlockVerifyFailed, task.CodeFinalVerifyFailed},
+		{task.BlockVerifyMissing, task.CodeVerifyStale},
+		{task.BlockVerifyChanged, task.CodeVerifyStale},
+		{task.BlockVerifyStale, task.CodeVerifyStale},
+		{task.BlockVerifyPartial, task.CodeVerifyStale},
+		{task.BlockGoalMissing, task.CodeVerifyStale},
+		{task.BlockCriterionUnmet, task.CodeCriteriaUnmet},
+		{task.BlockCriterionUnchecked, task.CodeCriteriaUnmet},
+		{task.BlockLand, task.CodeLandRequired},
+	}
+	for _, row := range table {
+		if slices.Contains(kinds, row.kind) {
+			return row.code
+		}
+	}
+	if len(kinds) > 0 || untyped {
+		return task.CodeOther
+	}
+	return ""
 }
 
 // strayBlocker nêu vì sao phiếu chỉ lập kế hoạch không được hưởng cổng nhẹ: worktree có thay đổi ngoài mục tri
@@ -240,14 +288,18 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 	pg := e.planGateFor(ctx, t)
 	in, inErr := e.DoneInputDetailed(ctx, t)
 	in.IgnoreLanding = true
-	evBlockers, hardBlockers, pend := e.doneBlockersSplit(ctx, t, in, inErr, pg)
+	evBlockers, hardBlockers, pend, blockCode, hardCode := e.doneBlockersSplit(ctx, t, in, inErr, pg)
 	var bypassed []string
 	if o.Force {
 		bypassed, evBlockers = evBlockers, nil
+		blockCode = hardCode // chỉ còn điều chặn cứng: mã của điều chặn bằng chứng đã bỏ không còn đúng
+		if blockCode == "" {
+			blockCode = task.CodeOther
+		}
 	}
 	if blockers := append(evBlockers, hardBlockers...); len(blockers) > 0 {
 		e.recordPending(st.ID, pend)
-		return nil, &NotDoneError{Blockers: blockers}
+		return nil, &NotDoneError{Blockers: blockers, Code: blockCode}
 	}
 
 	scope, err := ScopeFiles(ctx, wt, e.Tasks, t, e.Cfg.Limits.ProtectedPaths)

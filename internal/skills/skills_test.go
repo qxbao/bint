@@ -9,6 +9,7 @@ import (
 
 	"bint/internal/flow"
 	"bint/internal/fsafe"
+	"bint/internal/task"
 )
 
 func TestCoreSkills(t *testing.T) {
@@ -213,7 +214,7 @@ func TestCoreSkillBDoFastPathAndPhaseReport(t *testing.T) {
 	flat := strings.Join(strings.Fields(s.Body()), " ")
 	for _, want := range []string{
 		"/b-do-fast", "mới xong 1/N giai đoạn", "nguyên văn", "Bước 1c", "kiểm chứng cuối không qua",
-		"`kế hoạch lớn:`", "tóm tắt kế hoạch cho người dùng", "Chỉ khi họ đồng ý", "workflow.small_plan_max_files",
+		"`reason_code: large_plan`", "tóm tắt kế hoạch cho người dùng", "Chỉ khi họ đồng ý", "workflow.small_plan_max_files",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-do thiếu %q", want)
@@ -548,6 +549,60 @@ func TestCoreSkillBDoWaitGuidance(t *testing.T) {
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-do thiếu %q", want)
+		}
+	}
+}
+
+// Skill điều phối nhận diện loại blocker bằng `reason_code` (mã ổn định), không khớp câu chữ của `reason` (sẽ đổi ngôn ngữ).
+func TestCoreSkillsMatchReasonCodeNotReasonText(t *testing.T) {
+	flatOf := func(name string) string {
+		s, ok := Get(name)
+		if !ok {
+			t.Fatalf("thiếu skill %s", name)
+		}
+		return strings.Join(strings.Fields(s.Body()), " ")
+	}
+	codes := map[string][]string{
+		"b-do": {"reason_code", "land_conflict", "large_plan", "feat_question", "feat_no_changes", "goal_frozen_modified", "land_conflict_unresolved", "review_rounds_exhausted",
+			"review_not_converging", "final_verify_failed", "slice_paused", "planning_issues", "open_questions", "verify_command_missing",
+			"verify_command_unconfirmed", "protected_paths", "approval_required", "budget_exhausted"},
+		"b-ypass": {"large_plan", "open_questions", "feat_question", "review_rounds_exhausted", "final_verify_failed", "slice_paused", "land_conflict",
+			"verify_command_missing", "protected_paths", "approval_required", "goal_frozen_modified", "land_conflict_unresolved", "budget_exhausted"},
+		"b-do-fast": {"final_verify_failed", "review_rounds_exhausted"},
+	}
+	for name, want := range codes {
+		flat := flatOf(name)
+		for _, c := range want {
+			if !strings.Contains(flat, c) {
+				t.Errorf("%s thiếu mã %q", name, c)
+			}
+			if c != "reason_code" && !task.ValidReasonCode(c) {
+				t.Errorf("%s nêu mã %q không có trong task.ReasonCodes", name, c)
+			}
+		}
+	}
+	// Đường lui cho phiếu cũ không có reason_code: b-do liệt kê tiền tố `reason` cũ; goal_suspect đã bỏ (không phân biệt được).
+	do := flatOf("b-do")
+	for _, s := range []string{"`reason_code` vắng hoặc rỗng", "`kế hoạch lớn:`", "`b-feat hỏi người dùng:`", "`lát N/M dừng chờ bạn`", "`xung đột khi đưa về:`", "`vòng review`"} {
+		if !strings.Contains(do, s) {
+			t.Errorf("b-do thiếu đường lui cho phiếu cũ: %q", s)
+		}
+	}
+	for _, name := range []string{"b-do", "b-ypass"} {
+		if strings.Contains(flatOf(name), "goal_suspect") {
+			t.Errorf("%s còn nhắc mã goal_suspect đã bỏ", name)
+		}
+	}
+	if !strings.Contains(flatOf("b-ypass"), "`choices` có `--accept`") {
+		t.Error("b-ypass phải chỉ dùng --accept/--fix-round khi choices có các lệnh đó")
+	}
+	// Không còn khớp câu chữ của reason để nhận diện loại blocker.
+	for _, name := range []string{"b-do", "b-ypass", "b-debug", "b-do-fast"} {
+		flat := flatOf(name)
+		for _, gone := range []string{"`reason` bắt đầu", "`reason` có `", "bắt đầu `review không hội tụ`", "| `kế hoạch lớn:` |", "| `xung đột khi đưa về:` |"} {
+			if strings.Contains(flat, gone) {
+				t.Errorf("%s còn nhận diện blocker bằng câu chữ của reason: %q", name, gone)
+			}
 		}
 	}
 }

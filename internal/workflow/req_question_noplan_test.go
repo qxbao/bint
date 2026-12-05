@@ -48,6 +48,7 @@ func TestSessionRequirementQuestionWithoutPlanRerunsPlanner(t *testing.T) {
 	if err != nil || c.Action != ActionBlocked || len(c.Questions) != 1 || !strings.Contains(c.Reason, "câu hỏi mở") {
 		t.Fatalf("phải dừng vì câu hỏi mở: %+v %v", c, err)
 	}
+	wantReasonCode(t, c.ReasonCode, task.CodeOpenQuestions)
 	writeReq(t, r, id, answeredQ)
 	b, err := r.Next(ctx, NextOptions{TaskRef: id, Resume: true})
 	if err != nil || b.Action != ActionAgent || b.Step != StepReq || b.ContinueAgentID != "" ||
@@ -78,6 +79,7 @@ func TestProcessRequirementQuestionWithoutPlanResumes(t *testing.T) {
 			if res.Status != task.StatusBlocked || len(res.Questions) != 1 || len(res.PlanningIssues) != 0 || !strings.Contains(res.Reason, "câu hỏi mở") {
 				t.Fatalf("phải dừng vì câu hỏi mở, không vì artifact thiếu: %s %v %v %q", res.Status, res.Questions, res.PlanningIssues, res.Reason)
 			}
+			wantReasonCode(t, res.ReasonCode, task.CodeOpenQuestions)
 			ls := loadTask(t, h, id).State.LastStep
 			if ls == nil || ls.StopClass != StopAwaitingHuman || ls.Step != StepReq {
 				t.Fatalf("LastStep phải là awaiting_human của b-req: %+v", ls)

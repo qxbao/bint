@@ -42,6 +42,8 @@ func TestNoChangeBlocksBeforeVerifyAndReview(t *testing.T) {
 	if res.Status != task.StatusBlocked || strings.Join(h.calls, ",") != "b-feat" || len(tk.State.Verifications) != 0 || tk.State.ReviewRounds != 0 {
 		t.Fatalf("phải blocked, 1 lần b-feat, 0 kiểm chứng, 0 review: %+v calls=%v ver=%d", res, h.calls, len(tk.State.Verifications))
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeFeatNoChanges)
+	wantReasonCode(t, tk.State.ReasonCode, task.CodeFeatNoChanges)
 	for _, want := range []string{"không đổi tệp nào", "chưa rõ cần dọn loại dữ liệu nào", "bint run resume " + id + ` --answer "<nội dung>"`, "bint task cancel " + id} {
 		if !strings.Contains(res.Reason, want) {
 			t.Errorf("lý do thiếu %q: %s", want, res.Reason)
@@ -82,6 +84,7 @@ func TestSessionNoChangeBlocksWithNextResumeAnswer(t *testing.T) {
 	if !strings.Contains(last.Reason, "bint run next "+tk.State.ID+` --resume --answer "<nội dung>"`) || len(last.Choices) != 2 {
 		t.Fatalf("lý do/lựa chọn: %+v", last)
 	}
+	wantReasonCode(t, last.ReasonCode, task.CodeFeatNoChanges)
 }
 
 // Câu hỏi của b-feat (task error --question): blocked chờ người (awaiting_human), lý do nguyên văn câu hỏi + lệnh trả lời;
@@ -112,6 +115,8 @@ func TestFeatQuestionBlocksThenAnswerRerunsFeat(t *testing.T) {
 	if ls := tk.State.LastStep; ls == nil || ls.StopClass != StopAwaitingHuman {
 		t.Fatalf("LastStep: %+v", tk.State.LastStep)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeFeatQuestion)
+	wantReasonCode(t, tk.State.ReasonCode, task.CodeFeatQuestion)
 	for _, want := range []string{`"Giữ nhật ký bao nhiêu ngày?"`, "bint run resume " + id + ` --answer`} {
 		if !strings.Contains(res.Reason, want) {
 			t.Errorf("lý do thiếu %q: %s", want, res.Reason)
@@ -255,6 +260,7 @@ func TestReviewExhaustedChoicesAcceptAndFixRound(t *testing.T) {
 	if res.Status != task.StatusBlocked || strings.Join(h.calls, ",") != "b-feat,b-review,b-feat,b-review,b-feat,b-review" {
 		t.Fatalf("2 vòng sửa rồi dừng: %+v calls=%v", res, h.calls)
 	}
+	wantReasonCode(t, res.ReasonCode, task.CodeReviewRoundsExhausted)
 	for _, want := range []string{"3 vòng review", "2 vòng sửa", "tối đa 2 vòng sửa", "workflow.max_review_rounds = 2",
 		"bint run resume " + id + " --accept", "bint run resume " + id + " --fix-round", "bint task cancel " + id, "review.md"} {
 		if !strings.Contains(res.Reason, want) {

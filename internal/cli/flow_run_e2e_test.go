@@ -106,6 +106,7 @@ type flowTask struct {
 	State struct {
 		Status       string `json:"status"`
 		Reason       string `json:"reason"`
+		ReasonCode   string `json:"reason_code"`
 		Workflow     string `json:"workflow"`
 		FlowStep     string `json:"flow_step"`
 		FlowSHA      string `json:"flow_sha"`
@@ -233,6 +234,12 @@ func TestFlowRunChangedFlowBlocksEndToEnd(t *testing.T) {
 	s := showFlowTask(t, root, id)
 	if s.State.Status != "blocked" || !strings.Contains(s.State.Reason, ".bint/flows/testfirst.yml") {
 		t.Fatalf("trạng thái: %+v", s.State)
+	}
+	if s.State.ReasonCode != "flow_changed" {
+		t.Fatalf("task show --json: state.reason_code = %q, muốn flow_changed", s.State.ReasonCode)
+	}
+	if out, code := run(t, root, "", "run", "status", id, "--json"); code != 0 || !strings.Contains(out, `"reason_code": "flow_changed"`) {
+		t.Fatalf("run status --json thiếu reason_code: %d\n%s", code, out)
 	}
 	if len(readLines(t, env["STEPLOG"])) != 0 {
 		t.Fatal("không bước nào được chạy khi flow đổi")

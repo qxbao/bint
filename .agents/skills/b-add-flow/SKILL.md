@@ -108,7 +108,7 @@ bint task new "<việc nhỏ>" --workflow <tên> --json
 bint run <tên> --task <id> --json
 ```
 
-Đọc `steps` trong kết quả: bước nào chạy, ở harness/model nào, chi phí, trạng thái cuối. Bước dừng ở `blocked` thì đọc `reason`
+Đọc `steps` trong kết quả: bước nào chạy, ở harness/model nào, chi phí, trạng thái cuối. Bước dừng ở `blocked` thì đọc `reason_code` và `reason`
 (thiếu lệnh kiểm chứng đã xác nhận, hợp đồng v1 của bước plan sai, role chưa cấu hình…) và báo người dùng. Bạn **không** chạy
 `bint task approve`: xác nhận lệnh kiểm chứng là việc của người dùng. Flow đổi giữa lúc một phiếu đang chạy thì phiếu đó `blocked`
 đến khi khôi phục flow hoặc huỷ phiếu; phiếu thử xong có thể `bint task cancel <id>`.
