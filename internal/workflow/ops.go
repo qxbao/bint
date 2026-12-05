@@ -273,6 +273,7 @@ func (e *Env) NewTask(ctx context.Context, o NewTaskOptions) (*task.Task, task.A
 	}
 	for _, v := range findViews {
 		st.FromFindings = append(st.FromFindings, v.Finding.ID)
+		st.FromFindingsByHuman = e.Human
 	}
 	if parentTask != nil {
 		st.Parent, st.Inherited = parentTask.State.ID, inherited
@@ -605,11 +606,27 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 	var doneIn task.DoneInput
 	var doneErr error
 	var pg planGate
+	var backup DiscardBackup // sao lưu của huỷ --discard; in hướng dẫn sau khi Update thành công, xoá ref nếu Update lỗi
 	if to == task.StatusCancelled {
 		// Tác vụ worktree còn thay đổi chưa đưa về: huỷ sẽ mất chúng, cần --discard (chỉ người).
 		if t0, err := e.Tasks.Load(ref); err == nil && t0.State.Origin != "" && !task.Terminal(t0.State.Status) {
 			if err := e.checkCancelWorktree(ctx, t0, o.Discard); err != nil {
 				return nil, nil, err
+			}
+			if o.Discard {
+				// Gỡ worktree sẽ mất thay đổi chưa đưa về: ghim chúng vào refs/bint/discarded/ trước. Sao lưu lỗi thì không huỷ.
+				// Cùng điều kiện với Update: tác vụ đang được lượt chạy khác điều phối thì từ chối trước, không tạo ref thừa.
+				if !o.Orchestrator && t0.OwnedByOther() {
+					return nil, nil, errOwnedByOther(t0)
+				}
+				var err error
+				if backup, err = e.backupBeforeDiscard(ctx, t0); err != nil {
+					return nil, nil, fmt.Errorf("không sao lưu được thay đổi của tác vụ %s trước khi huỷ bỏ (chưa huỷ, worktree còn nguyên): %w\n"+
+						"muốn bỏ hẳn không sao lưu: `git worktree remove -f %s` (xoá luôn thay đổi chưa đưa về), rồi chạy lại lệnh huỷ", t0.State.ID, err, t0.State.Worktree)
+				}
+				if backup.Ref != "" {
+					o.Reason = strings.TrimSpace(o.Reason + " [đã sao lưu vào " + backup.Ref + "; khôi phục: git checkout -b <tên-nhánh> " + backup.Ref + "]")
+				}
 			}
 		}
 	}
@@ -626,7 +643,7 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 	}
 	t, err := e.Tasks.Update(ref, e.now(), func(t *task.Task) error {
 		if !o.Orchestrator && t.OwnedByOther() {
-			return fmt.Errorf("tác vụ đang được `bint run` điều phối (lượt %s): trạng thái do Bint Core chuyển", t.State.Runner.RunID)
+			return errOwnedByOther(t)
 		}
 		// Task v1: chuyển tay sang planned phải qua lint; planned → in_progress còn bị chặn khi có câu hỏi
 		// mở (created → planned thì không: planned là nơi ghi câu trả lời rồi resume). Runner tự lint ở
@@ -685,7 +702,15 @@ func (e *Env) SetStatus(ctx context.Context, ref, to string, o TransitionOptions
 		if errors.As(err, &nd) {
 			e.recordPending(ref, donePending) // approve không cờ duyệt đúng các tệp vừa chặn done
 		}
+		if backup.Ref != "" { // không huỷ được: bản sao lưu vừa tạo không còn ý nghĩa
+			gitrepo.Run(context.WithoutCancel(ctx), e.Root, "update-ref", "-d", backup.Ref)
+		}
 		return t, blockers, err
+	}
+	if backup.Ref != "" && e.Out != nil {
+		for _, l := range backup.Guide(t.State.ID) {
+			fmt.Fprintln(e.Out, l)
+		}
 	}
 	if task.Terminal(to) {
 		// Tác vụ kết thúc: ref giữ cây gốc (base, base-tree) không còn cần (nó giữ cả tệp chưa theo dõi, không bị gc dọn).
@@ -1428,4 +1453,9 @@ func (e *Env) beginActivity(id, kind, cmd, log string) func() {
 			return nil
 		})
 	}
+}
+
+// errOwnedByOther là lỗi chuyển trạng thái khi tác vụ đang được một lượt `bint run` khác điều phối.
+func errOwnedByOther(t *task.Task) error {
+	return fmt.Errorf("tác vụ đang được `bint run` điều phối (lượt %s): trạng thái do Bint Core chuyển", t.State.Runner.RunID)
 }

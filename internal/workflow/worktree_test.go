@@ -705,7 +705,7 @@ func TestCancelRemovesWorktreeAndNeedsDiscard(t *testing.T) {
 	if out := h.git("branch", "--list", "bint/*"); strings.TrimSpace(out) != "" {
 		t.Fatalf("nhánh còn: %q", out)
 	}
-	if out := h.git("for-each-ref", "refs/bint"); strings.TrimSpace(out) != "" {
+	if out := h.git("for-each-ref", "refs/bint/tasks"); strings.TrimSpace(out) != "" {
 		t.Fatalf("ref còn: %q", out)
 	}
 	if _, err := os.Stat(lockPath(h.tasks.Dir, wt)); !errors.Is(err, os.ErrNotExist) {

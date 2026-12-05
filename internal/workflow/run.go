@@ -2860,6 +2860,7 @@ func (r *Runner) finalize(ctx context.Context, rs *runState) bool {
 		}
 		// Cả driver process và session đi qua finalize nên cùng commit ở đây (không commit khi người tự `bint task status done`).
 		r.autoCommit(ctx, rs)
+		r.closeFindingsNote(ctx, rs)
 		return false
 	}
 	var nd *NotDoneError

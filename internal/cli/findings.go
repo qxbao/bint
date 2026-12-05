@@ -95,7 +95,11 @@ func printFindingLine(stdio IO, v workflow.FindingView) {
 	}
 	switch v.Outcome.Outcome {
 	case task.OutcomeFixed:
-		fmt.Fprintf(stdio.Out, "  [commit %s]", shortSHA(v.Outcome.Commit))
+		if v.Outcome.Commit != "" {
+			fmt.Fprintf(stdio.Out, "  [commit %s]", shortSHA(v.Outcome.Commit))
+		} else if v.Outcome.Reason != "" { // Bint tự đánh dấu khi phiếu sửa done mà chưa có commit
+			fmt.Fprintf(stdio.Out, "  [%s]", v.Outcome.Reason)
+		}
 	case task.OutcomeRejected, task.OutcomeDeferred:
 		fmt.Fprintf(stdio.Out, "  [%s]", v.Outcome.Reason)
 	}

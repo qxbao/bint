@@ -18,7 +18,7 @@ import (
 	"bint/internal/workflow"
 )
 
-// openTasks mở môi trường thao tác tác vụ (cần `bint init` trên máy này).
+// openTasks mở môi trường thao tác vụ (cần `bint init` trên máy này).
 func openTasks(cmd *cobra.Command) (*app.TaskWS, error) {
 	dir, err := cwd()
 	if err != nil {
@@ -1274,7 +1274,14 @@ func newTaskCancelCmd(stdio IO) *cobra.Command {
 		Short: "Huỷ tác vụ (tác vụ worktree: gỡ worktree, nhánh, ref base, tệp khoá)",
 		Long: `Chuyển tác vụ sang cancelled (cùng đường với bint task status <id> cancelled). Tác vụ chạy trong worktree riêng thì
 gỡ worktree, nhánh bint/<id>, ref base và tệp khoá. Worktree còn thay đổi chưa đưa về cây gốc thì huỷ sẽ mất chúng: cần
---discard, chỉ người dùng (không chạy được từ trong phiên agent).`,
+--discard, chỉ người dùng (không chạy được từ trong phiên agent).
+
+Trước khi gỡ, --discard sao lưu toàn bộ thay đổi của tác vụ (kể cả chưa commit và tệp mới; không gồm tệp bị .gitignore và sổ .bint/tasks) thành một commit ở ref ẩn
+refs/bint/discarded/<id>-<thời điểm> rồi in lệnh khôi phục; sao lưu lỗi thì không huỷ gì. Tác vụ không có thay đổi thì
+không tạo ref. Bản sao lưu không tự xoá:
+  git for-each-ref refs/bint/discarded     liệt kê
+  git checkout -b <tên-nhánh> <ref>        khôi phục thành nhánh
+  git update-ref -d <ref>                  xoá khi không cần`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			o.Ref = args[0]
@@ -1285,6 +1292,7 @@ gỡ worktree, nhánh bint/<id>, ref base và tệp khoá. Worktree còn thay đ
 			if err != nil {
 				return err
 			}
+			ws.Env.Out = stdio.Out // dòng hướng dẫn khôi phục của bản sao lưu --discard
 			t, err := app.CancelTask(cmd.Context(), ws, o)
 			if err != nil {
 				return err

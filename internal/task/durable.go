@@ -32,6 +32,7 @@ type Durable struct {
 	Runs                    []string               `json:"runs,omitempty"`
 	ReviewRounds            int                    `json:"review_rounds"`
 	FromFindings            []string               `json:"from_findings,omitempty"`
+	FromFindingsByHuman     bool                   `json:"from_findings_by_human,omitempty"`
 	Parent                  string                 `json:"parent,omitempty"`
 	DependsOn               []string               `json:"depends_on,omitempty"`
 	Inherited               []string               `json:"inherited,omitempty"`
@@ -84,16 +85,17 @@ func ToDurable(s State) Durable {
 		PlanningContractVersion: s.PlanningContractVersion, ReviewRounds: s.ReviewRounds, Parent: s.Parent,
 		NextFinding: s.NextFinding, ReviewDecided: s.ReviewDecided, FixedReviewRound: s.FixedReviewRound,
 		Questions: slices.Clone(s.Questions), AwaitingAnswer: s.AwaitingAnswer, ReviewExhausted: s.ReviewExhausted, ExtraFixRounds: s.ExtraFixRounds, FastFixed: s.FastFixed,
-		History:       append([]Transition{}, s.History...),
-		Criteria:      slices.Clone(s.Criteria),
-		Errors:        slices.Clone(s.Errors),
-		Runs:          slices.Clone(s.Runs),
-		FromFindings:  slices.Clone(s.FromFindings),
-		DependsOn:     slices.Clone(s.DependsOn),
-		Inherited:     slices.Clone(s.Inherited),
-		AgentChoices:  cloneMap(s.AgentChoices),
-		Artifacts:     cloneMap(s.Artifacts),
-		Verifications: nil,
+		History:             append([]Transition{}, s.History...),
+		Criteria:            slices.Clone(s.Criteria),
+		Errors:              slices.Clone(s.Errors),
+		Runs:                slices.Clone(s.Runs),
+		FromFindings:        slices.Clone(s.FromFindings),
+		FromFindingsByHuman: s.FromFindingsByHuman,
+		DependsOn:           slices.Clone(s.DependsOn),
+		Inherited:           slices.Clone(s.Inherited),
+		AgentChoices:        cloneMap(s.AgentChoices),
+		Artifacts:           cloneMap(s.Artifacts),
+		Verifications:       nil,
 	}
 	if s.Classification != nil {
 		c := *s.Classification
@@ -131,6 +133,7 @@ func (d Durable) ApplyTo(s *State) {
 	s.AgentChoices, s.Artifacts = cloneMap(d.AgentChoices), cloneMap(d.Artifacts)
 	s.History, s.Criteria, s.Errors, s.Runs = append([]Transition{}, d.History...), slices.Clone(d.Criteria), slices.Clone(d.Errors), slices.Clone(d.Runs)
 	s.FromFindings, s.DependsOn, s.Inherited = slices.Clone(d.FromFindings), slices.Clone(d.DependsOn), slices.Clone(d.Inherited)
+	s.FromFindingsByHuman = d.FromFindingsByHuman
 	if d.Classification != nil {
 		c := *d.Classification
 		c.IsolationTasks = slices.Clone(c.IsolationTasks)

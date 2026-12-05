@@ -624,6 +624,8 @@ type State struct {
 	ReviewRounds int           `json:"review_rounds"`
 	// FromFindings là ID các phát hiện review mà phiếu này được lập để sửa (`task new --from-findings`).
 	FromFindings []string `json:"from_findings,omitempty"`
+	// FromFindingsByHuman: phiếu được người lập từ phát hiện (không phải agent); chỉ khi đó Bint tự đóng phát hiện gốc lúc phiếu done.
+	FromFindingsByHuman bool `json:"from_findings_by_human,omitempty"`
 	// Parent là ID phiếu cha (kế hoạch) của phiếu này (`task new --parent`); DependsOn là ID các phiếu phải done
 	// trước khi phiếu này sẵn sàng (`bint task ready`). Ở State (không ở task.yml) để chỉ đi qua đường có kiểm
 	// ID/chu trình. Inherited là tên các trường đã chép từ phiếu cha lúc lập (scope.allow, scope.deny, references, constraints).
