@@ -103,9 +103,11 @@ func goalAnswerNote(t *task.Task, answer string, drop, refreeze bool) string {
 // đóng băng và trả tệp lỗi về b-goal (goalprobecheck.go).
 const probeRunRule = "Trước khi viết, ĐỌC định nghĩa thật (struct và trường, hằng, chữ ký hàm/phương thức) của mọi kiểu/hàm ĐÃ CÓ mà test dùng tới, " +
 	"đừng đoán tên trường hay hình dạng kiểu: test phải biên dịch được với mã hiện tại, trừ ký hiệu mới mà yêu cầu/tiêu chí nêu tên. " +
-	"Chạy riêng test bằng lệnh hẹp nhất, RỒI chạy cả các bước typecheck/lint mà `verify.command` của phiếu áp lên tệp test (vd. `tsc`, `go vet`, eslint; " +
+	"Chỉ chạy tệp thăm dò của chính bạn bằng lệnh hẹp nhất (vd. `go test` của gói đó, chọn đúng tên test) và typecheck/biên dịch gói chứa nó (vd. `go vet` của gói, `tsc` không phát tệp; " +
 	"test runner như vitest không typecheck). Đỏ vì hành vi thiếu là bình thường; lỗi biên dịch/typecheck/lint/môi trường nằm trong chính tệp test thì sửa test " +
-	"(fixture dựng bằng hàm/kiểu thật của dự án, không ép kiểu bừa). Trước khi đóng băng Bint chạy `verify.command` đầy đủ và trả tệp còn lỗi của chính nó về bước này."
+	"(fixture dựng bằng hàm/kiểu thật của dự án, không ép kiểu bừa). CẤM tự chạy test cả repo, cả module hay mọi gói (`go test ./...`, `go test -p 1 ./...`, " +
+	"`npm test`/`pnpm test` toàn bộ, `make test`/`make check`): rất lâu (đã đo 19 phút cho một lệnh) mà không đổi được kết quả. Trước khi đóng băng Bint tự chạy " +
+	"`verify.command` đầy đủ và trả tệp còn lỗi của chính nó về bước này."
 
 // bprimeGoalBlock là phần đề bài riêng của b-goal B′: luật của thăm dò. Yêu cầu gốc và tiêu chí đã nằm trong phiếu/khối cuối đề bài.
 func bprimeGoalBlock(t *task.Task) string {

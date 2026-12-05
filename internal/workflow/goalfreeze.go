@@ -212,6 +212,13 @@ func (r *Runner) afterGoal(ctx context.Context, rs *runState) bool {
 		}
 	}
 	r.refreshLastPlan(ctx, rs)
+	if bprime && rs.probeFiles == nil && rs.t.State.Status == task.StatusInProgress && r.probeEarlyStop(rs) {
+		// Dừng sớm cho b-goal tuần tự (cùng điều kiện với đường thăm dò nền ở bprimeAfterCore): thước đo vừa đóng băng đã xanh trên lõi, không có lượt mở rộng.
+		if !r.bprimeSkipExtend(ctx, rs) {
+			return false
+		}
+		return r.implementDone(ctx, rs, rs.currentImplement().ID, false)
+	}
 	if bprime && rs.probeFiles == nil && !r.probeConfirmGate(rs) {
 		return false // b-goal tuần tự của B′ (workflow.probe_confirm); đường song song hỏi trong bprimeAfterCore
 	}
@@ -366,10 +373,16 @@ func (r *Runner) refreezeGoal(rs *runState) {
 // tiêu, không chạy cả gói. root là cây chứa tệp đóng băng (rỗng thì không thu hẹp và không chọn). narrow là phần chọn khi lệnh là lệnh thu
 // hẹp của bgraph (nil khi không), để goalGate kiểm lần chạy có phủ gói không (coverGap).
 func (r *Runner) goalCommand(t *task.Task, root string) (cmd string, narrow *affected.Selection) {
+	return r.goalCommandFor(t, root, t.State.GoalTest.Paths())
+}
+
+// goalCommandFor như goalCommand cho tập tệp test paths cụ thể. probeSelfCheck gọi nó TRƯỚC khi đóng băng (State.GoalTest còn nil) với đúng các tệp thăm dò
+// sẽ đóng băng, để lệnh dựng ra trùng với lệnh cổng mốc (goalGate) và rs.goalPre dùng lại được, không chạy cả tập gói bị ảnh hưởng của tác vụ.
+func (r *Runner) goalCommandFor(t *task.Task, root string, paths []string) (cmd string, narrow *affected.Selection) {
 	cmd = strings.TrimSpace(t.Ticket.Verify.Command)
 	if root != "" {
 		sel := SelectAffected(context.Background(), root, t.State.Base,
-			SelectOpts{BintConfigFull: r.Cfg.Workflow.Verify.BintConfigFull, TasksDir: r.Tasks.Dir, Only: t.State.GoalTest.Paths(),
+			SelectOpts{BintConfigFull: r.Cfg.Workflow.Verify.BintConfigFull, TasksDir: r.Tasks.Dir, Only: paths,
 				Dynamic: r.Cfg.Workflow.Verify.Dynamic, DynamicRecord: r.Cfg.Workflow.Verify.DynamicRecord, Runners: RunnersOf(r.Cfg),
 				VerifyCommand: cmd})
 		bgraphFull := sel.Scope == affected.TierFull
@@ -385,14 +398,16 @@ func (r *Runner) goalCommand(t *task.Task, root string) (cmd string, narrow *aff
 		if ac := strings.TrimSpace(r.Cfg.Workflow.Verify.AffectedCommand); bgraphFull && ac != "" &&
 			(strings.Contains(ac, "{test_files}") || strings.Contains(ac, "{test_dirs}")) {
 			// bgraph không dựng được lệnh cho tệp đóng băng (vd. kiểm tra viết bằng shell): lệnh chạy danh sách tệp của cấu hình.
-			cmd = eval.ExpandTestCommand(ac, t.State.GoalTest.Paths())
+			cmd = eval.ExpandTestCommand(ac, paths)
 		}
 	}
-	return goalRunOnly(cmd, root, t.State.GoalTest.Paths()), narrow
+	return goalRunOnly(cmd, root, paths), narrow
 }
 
 var (
-	goTestPrefixRe = regexp.MustCompile(`^go test(\s|$)`)
+	// goTestPrefixRe nhận `go test` đứng đầu lệnh, tuỳ chọn sau một hoặc nhiều tiền tố `cd <thư mục> && ` hoặc `cd <thư mục>; ` (dạng verify.command của
+	// monorepo: `cd voice/backend/svc && go test ./...`). Nhóm 1 là tiền tố cd (giữ nguyên khi chèn -run).
+	goTestPrefixRe = regexp.MustCompile(`^((?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)\s*(?:&&|;)\s*)*)go test(\s|$)`)
 	goalHasRunRe   = regexp.MustCompile(`(^|\s)-{1,2}(test\.)?run(=|\s|$)`)
 )
 
@@ -400,7 +415,8 @@ var (
 // báo hàm Test* (ít nhất một). Tệp không phải Go, tệp không đọc/phân tích được, hoặc có Fuzz*/Example* (cũng chạy dưới -run) thì giữ lệnh cũ:
 // thà chạy rộng hơn còn hơn bỏ sót test.
 func goalRunOnly(cmd, root string, files []string) string {
-	if root == "" || !goTestPrefixRe.MatchString(cmd) || goalHasRunRe.MatchString(cmd) {
+	m := goTestPrefixRe.FindStringSubmatch(cmd)
+	if root == "" || m == nil || goalHasRunRe.MatchString(cmd) {
 		return cmd
 	}
 	var names []string
@@ -419,7 +435,7 @@ func goalRunOnly(cmd, root string, files []string) string {
 	}
 	slices.Sort(names)
 	names = slices.Compact(names)
-	return `go test -run "^(` + strings.Join(names, "|") + `)$"` + strings.TrimPrefix(cmd, "go test")
+	return m[1] + `go test -run "^(` + strings.Join(names, "|") + `)$"` + strings.TrimPrefix(cmd, m[1]+"go test")
 }
 
 // goTestFuncs liệt kê hàm `func TestXxx(t *testing.T)` cấp gói của tệp; ok=false khi không phân tích được hoặc tệp có hàm Fuzz*/Example*.
@@ -514,17 +530,27 @@ func (r *Runner) goalGate(ctx context.Context, rs *runState, reason string) bool
 func (r *Runner) goalRunOnce(ctx context.Context, rs *runState, root, cmd string, narrow *affected.Selection, reason string) (sig string, ok bool) {
 	t := rs.t
 	var v task.Verification
-	if pre := rs.goalPre; pre != nil && pre.Command == cmd && pre.Worktree == task.WorktreeFingerprint(ctx, root) {
-		// Lệnh cổng không thu hẹp được (trùng verify.command) và cây chưa đổi kể từ lần kiểm tệp test trước khi đóng băng: dùng lại, không chạy lần hai.
+	vcmd := strings.TrimSpace(t.Ticket.Verify.Command)
+	pre := rs.goalPre
+	if pre != nil && (pre.Command != cmd || pre.Worktree != task.WorktreeFingerprint(ctx, root)) {
+		pre = nil
+	}
+	gapPre := pre != nil && narrow != nil && pre.Passed && coverGap(root, narrow, vcmd, RunnersOf(r.Cfg), pre.Log)
+	if pre != nil && !gapPre {
+		// Lệnh cổng trùng lệnh kiểm tệp test trước khi đóng băng (probeSelfCheck) và cây chưa đổi kể từ đó: dùng lại, không chạy lần hai.
 		v = *pre
 		v.Reason = reason
 	} else {
 		log := t.LogPath(fmt.Sprintf("goal-%d.log", len(t.State.GoalChecks)+1))
+		if gapPre {
+			// Lần kiểm trước đã cho thấy lệnh thu hẹp không phủ gói có test mục tiêu chỉ build với tag của lệnh gốc: chạy thẳng lệnh gốc.
+			cmd, narrow = goalRunOnly(vcmd, root, t.State.GoalTest.Paths()), nil
+		}
 		res, ok := r.runGateShell(ctx, rs, root, cmd, log, "goal")
 		if !ok {
 			return "", false
 		}
-		if vcmd := strings.TrimSpace(t.Ticket.Verify.Command); narrow != nil && res.OK() && coverGap(root, narrow, vcmd, RunnersOf(r.Cfg), log) {
+		if narrow != nil && res.OK() && coverGap(root, narrow, vcmd, RunnersOf(r.Cfg), log) {
 			// Lệnh thu hẹp không phủ gói có test mục tiêu chỉ build với tag của lệnh gốc: chạy lệnh gốc (vẫn chỉ test mục tiêu khi được).
 			cmd = goalRunOnly(vcmd, root, t.State.GoalTest.Paths())
 			if res, ok = r.runGateShell(ctx, rs, root, cmd, log, "goal"); !ok {

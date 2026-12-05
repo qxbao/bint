@@ -292,6 +292,7 @@ func TestBPrimeReorderGoal(t *testing.T) {
 	// Loại 2: driver session B′ — tuần tự lõi → b-goal → mở rộng → review; rào đọc đi qua bản ghi session-step.
 	t.Run("session B′", func(t *testing.T) {
 		const L = "session"
+		noEarlyStop(t) // thăm dò giả đã xanh trên lõi; ca này đo nhánh có lượt mở rộng
 		var h *harness
 		var featN int
 		var goalDeny, reviewDeny []string

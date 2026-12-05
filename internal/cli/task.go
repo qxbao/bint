@@ -1481,6 +1481,7 @@ không tính vào cổng done. Agent gọi được; cùng luật xác nhận l�
 			if err != nil {
 				return err
 			}
+			ws.Env.Out = stdio.Err // dòng "đang chờ lần kiểm khác" (check.go lockCheck) đi stderr, không lẫn --json
 			cr, err := app.CheckTask(cmd.Context(), ws, app.TaskCheckOptions{Ref: args[0]})
 			if err != nil {
 				return err

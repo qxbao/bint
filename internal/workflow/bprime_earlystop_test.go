@@ -128,3 +128,66 @@ func TestBPrimeFixRoundUsesRemainingBudget(t *testing.T) {
 		t.Errorf("trần bằng timeout_minutes thì giữ lời cũ: %q", s)
 	}
 }
+
+// Đường tuần tự (driver session, hoặc thăm dò nền không dựng được): b-goal chạy sau lõi trong afterGoal. Thước đo đóng băng đã xanh trên lõi thì vào
+// review không qua lượt mở rộng, như đường song song (đợt VOIP: 4/21 tác vụ thăm dò xanh vẫn chạy lượt mở rộng ~60 phút tổng).
+func TestBPrimeEarlyStopSequentialSkipsExtension(t *testing.T) {
+	featN := 0
+	h := bpHarness(t, bpOpts{variant: config.VariantBPrime, goal: func(_ context.Context, e *Env, _ string) error { return roWriteProbe(e) },
+		feat: func(_ context.Context, h *harness, _ *Env, _ string) error {
+			featN++
+			h.write("app.txt", "v2\n")
+			h.write("done.txt", "ok\n")
+			return nil
+		}})
+	r := h.runner()
+	tk := h.newSession(r, NewTaskOptions{Request: vagueGoalReq})
+	id := tk.State.ID
+	steps, last := h.drive(r, id, false)
+	if last.Action != ActionDone {
+		t.Fatalf("dừng ở %+v (%s)", last, last.Reason)
+	}
+	if got := strings.Join(steps, ","); got != "b-req,b-feat,b-goal,b-review" {
+		t.Errorf("thứ tự bước = %s, muốn b-req,b-feat,b-goal,b-review (không có lượt mở rộng)", got)
+	}
+	if featN != 1 {
+		t.Errorf("b-feat chạy %d lần, muốn 1", featN)
+	}
+	tk = loadTask(t, h, id)
+	if tk.State.GoalTest == nil || tk.State.BPrimePhase != bprimePhaseDone {
+		t.Errorf("thước đo phải đóng băng và pha done: %+v pha %q", tk.State.GoalTest, tk.State.BPrimePhase)
+	}
+	if v := tk.State.LastVerification(); v == nil || !v.Passed {
+		t.Errorf("phải có kiểm chứng xanh trên cây đã gộp thăm dò (cổng done): %+v", v)
+	}
+	if rp := h.prompts[StepReview]; !strings.Contains(rp, "SOÁT ĐỘ PHỦ CỦA THƯỚC ĐO") {
+		t.Errorf("review sau dừng sớm phải có khối soát độ phủ")
+	}
+}
+
+// Đường tuần tự: thước đo đỏ trên lõi thì vẫn có lượt mở rộng.
+func TestBPrimeEarlyStopSequentialNotWhenProbeRed(t *testing.T) {
+	featN := 0
+	h := bpHarness(t, bpOpts{variant: config.VariantBPrime,
+		goal: func(_ context.Context, e *Env, _ string) error {
+			if err := roWriteProbe(e); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(e.Root, filepath.FromSlash(roHelperRel)), []byte("test -f ext.txt\n"), 0o644)
+		},
+		feat: func(_ context.Context, h *harness, _ *Env, _ string) error {
+			featN++
+			h.write("app.txt", "v2\n")
+			h.write("done.txt", "ok\n")
+			if featN >= 2 {
+				h.write("ext.txt", "ok\n")
+			}
+			return nil
+		}})
+	r := h.runner()
+	tk := h.newSession(r, NewTaskOptions{Request: vagueGoalReq})
+	steps, _ := h.drive(r, tk.State.ID, false)
+	if got := strings.Join(steps, ","); !strings.HasPrefix(got, "b-req,b-feat,b-goal,b-feat") {
+		t.Errorf("thước đo đỏ phải có lượt mở rộng: %s", got)
+	}
+}

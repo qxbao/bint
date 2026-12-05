@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -206,5 +207,169 @@ func TestAutoCheckWhenTreeQuiet(t *testing.T) {
 	b.wg.Wait()
 	if n := len(h.load(id).State.Checks); n != before+1 {
 		t.Errorf("cây không đổi kể từ lần tự kiểm mà vẫn kiểm lại: %d lần", n-before)
+	}
+}
+
+// Single-flight: agent gọi `bint task check` cùng lúc autoCheck của driver trên cùng cây thì lệnh chỉ chạy một lần, cả hai nhận cùng kết quả
+// (bên đến sau chờ khoá, đọc lại state rồi dùng lại lần kiểm vừa ghi) và chỉ có một dòng trong State.Checks.
+func TestTaskCheckConcurrentSingleFlight(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	e := h.runner().Env
+	ctx := context.Background()
+
+	var mu sync.Mutex
+	runs := 0
+	old := checkRunShell
+	checkRunShell = func(ctx context.Context, root, command string, timeout time.Duration, log string, env []string) eval.CmdResult {
+		mu.Lock()
+		runs++
+		mu.Unlock()
+		time.Sleep(400 * time.Millisecond) // đủ lâu để lần gọi thứ hai chạm vào khoá
+		return old(ctx, root, command, timeout, log, env)
+	}
+	t.Cleanup(func() { checkRunShell = old })
+
+	h.write("a/a.go", "package a\n\nfunc A() int { return 7 }\n")
+	before := len(h.load(id).State.Checks)
+	var wg sync.WaitGroup
+	results := make([]CheckResult, 2)
+	errs := make([]error, 2)
+	for i := range results {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			e2 := *e // như hai tiến trình: mỗi bên có Env riêng, chỉ chung tệp khoá và state trên đĩa
+			reason := checkReason
+			if i == 1 {
+				reason = checkAutoReason
+			}
+			_, results[i], errs[i] = e2.check(ctx, id, reason)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil || results[i].Skipped != "" || !results[i].Check.Passed {
+			t.Fatalf("lần %d: %+v %v", i, results[i], err)
+		}
+	}
+	if runs != 1 {
+		t.Errorf("lệnh kiểm chạy %d lần, muốn đúng 1", runs)
+	}
+	if n := len(h.load(id).State.Checks) - before; n != 1 {
+		t.Errorf("ghi %d lần kiểm, muốn 1", n)
+	}
+	if results[0].Check.At != results[1].Check.At || results[0].Check.Log != results[1].Check.Log || results[0].Cached == results[1].Cached {
+		t.Errorf("một bên chạy, một bên dùng lại cùng kết quả: %+v / %+v", results[0], results[1])
+	}
+}
+
+// Chờ khoá kiểm hẹp phải tôn trọng ctx huỷ.
+func TestTaskCheckLockHonoursCancel(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	e := h.runner().Env
+	tk := h.load(id)
+	unlock, err := e.lockCheck(context.Background(), tk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	h.write("a/a.go", "package a\n\nfunc A() int { return 9 }\n")
+	if _, _, err := e.Check(ctx, id); err == nil || ctx.Err() == nil {
+		t.Fatalf("muốn lỗi ctx khi khoá có chủ, được %v", err)
+	}
+}
+
+// Cây bị SỬA (phần đã theo dõi đổi) trong lúc lệnh kiểm chạy: kết quả ứng với cây cũ nên Worktree ghi rỗng, bên chờ khoá/lần kiểm sau không nhận
+// nó làm kết quả của cây mới mà chạy lại.
+func TestTaskCheckTreeChangedDuringRunIsNotReused(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	e := h.runner().Env
+	ctx := context.Background()
+
+	runs := 0
+	old := checkRunShell
+	checkRunShell = func(ctx context.Context, root, command string, timeout time.Duration, log string, env []string) eval.CmdResult {
+		runs++
+		if runs == 1 {
+			h.write("a/a.go", "package a\n\nfunc A() int { return 99 }\n") // agent sửa mã giữa chừng
+		}
+		return old(ctx, root, command, timeout, log, env)
+	}
+	t.Cleanup(func() { checkRunShell = old })
+
+	h.write("a/a.go", "package a\n\nfunc A() int { return 2 }\n")
+	tk, res, err := e.Check(ctx, id)
+	if err != nil || res.Cached {
+		t.Fatalf("lần 1: %+v %v", res, err)
+	}
+	if last := lastRanCheck(tk); last == nil || last.Worktree != "" {
+		t.Fatalf("cây đổi trong lúc chạy: Worktree phải rỗng, có %+v", last)
+	}
+	_, res, err = e.Check(ctx, id)
+	if err != nil || res.Cached || runs != 2 {
+		t.Fatalf("lần 2 phải chạy lại trên cây mới (runs=%d): %+v %v", runs, res, err)
+	}
+	// Cây yên: lần 3 dùng lại lần 2 (lệnh tự sinh tệp chưa theo dõi như ran.txt không làm mất dùng lại).
+	if _, res, err = e.Check(ctx, id); err != nil || !res.Cached || runs != 2 {
+		t.Fatalf("lần 3 phải dùng lại (runs=%d): %+v %v", runs, res, err)
+	}
+}
+
+// Kết quả của lệnh khác (verify.command đã đổi) không được dùng lại dù cây không đổi.
+func TestTaskCheckDifferentCommandNotReused(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	e := h.runner().Env
+	ctx := context.Background()
+	h.write("a/a.go", "package a\n\nfunc A() int { return 3 }\n")
+	if _, res, err := e.Check(ctx, id); err != nil || res.Cached {
+		t.Fatalf("lần 1: %+v %v", res, err)
+	}
+	if _, res, err := e.Check(ctx, id); err != nil || !res.Cached {
+		t.Fatalf("cùng lệnh, cây yên phải dùng lại: %+v %v", res, err)
+	}
+	if _, err := e.Tasks.Update(id, e.now(), func(tk *task.Task) error {
+		for i := range tk.State.Checks {
+			tk.State.Checks[i].Command = "lệnh cũ khác"
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, res, err := e.Check(ctx, id); err != nil || res.Cached {
+		t.Fatalf("lệnh khác không được dùng lại: %+v %v", res, err)
+	}
+}
+
+// Khoá có chủ: in đúng một dòng chờ ra Env.Out (cho agent biết vì sao lệnh đứng), rồi thoát khi ctx huỷ.
+func TestTaskCheckWaitMessageOnce(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	e := h.runner().Env
+	var out strings.Builder
+	e.Out = &out
+	unlock, err := e.lockCheck(context.Background(), h.load(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancel()
+	h.write("a/a.go", "package a\n\nfunc A() int { return 4 }\n")
+	if _, _, err := e.Check(ctx, id); err == nil {
+		t.Fatal("muốn lỗi ctx")
+	}
+	if n := strings.Count(out.String(), "đang chờ lần kiểm khác"); n != 1 {
+		t.Errorf("dòng chờ in %d lần, muốn 1: %q", n, out.String())
 	}
 }

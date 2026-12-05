@@ -47,6 +47,14 @@ func TestGoalRunOnly(t *testing.T) {
 		{"không có hàm Test", base, []string{"x/none_test.go"}, base},
 		{"không phân tích được", base, []string{"x/broken_test.go"}, base},
 		{"tệp không đọc được", base, []string{"x/missing_test.go"}, base},
+		{"cd <dir> && go test", "cd voice/svc && go test ./...", []string{"x/b_test.go"}, `cd voice/svc && go test -run "^(TestA|TestC)$" ./...`},
+		{"cd <dir>; go test", "cd voice/svc; go test -count=1 ./x", []string{"x/b_test.go"}, `cd voice/svc; go test -run "^(TestA|TestC)$" -count=1 ./x`},
+		{"cd có nháy, nhiều cd", `cd "a b" && cd svc&&go test ./...`, []string{"x/b_test.go"}, `cd "a b" && cd svc&&go test -run "^(TestA|TestC)$" ./...`},
+		{"cd + đã có -run", "cd svc && go test -run TestOnly ./...", []string{"x/a_test.go"}, "cd svc && go test -run TestOnly ./..."},
+		{"cd + không phải go test", "cd svc && npm test", []string{"x/a_test.go"}, "cd svc && npm test"},
+		{"cd + tiền tố giống go test", "cd svc && go testing ./x", []string{"x/a_test.go"}, "cd svc && go testing ./x"},
+		{"cd + có Fuzz", "cd svc && go test ./...", []string{"x/fuzz_test.go"}, "cd svc && go test ./..."},
+		{"go test sau lệnh khác không phải cd", "make gen && go test ./...", []string{"x/a_test.go"}, "make gen && go test ./..."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := goalRunOnly(tc.cmd, root, tc.files); got != tc.want {

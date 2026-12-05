@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"bint/internal/affected"
 	"bint/internal/config"
 	"bint/internal/task"
 )
@@ -212,5 +213,115 @@ func TestProbeSelfCheckClassic(t *testing.T) {
 	}
 	if tk.State.Status != task.StatusDone {
 		t.Errorf("status=%s, muốn done (notes=%v)", tk.State.Status, res.Notes)
+	}
+}
+
+// probeSelfCheck dựng lệnh theo đúng các tệp thăm dò sắp đóng băng (State.GoalTest còn nil) nên trùng lệnh cổng mốc sau khi đóng băng: goalPre dùng lại được,
+// không chạy cả tập gói bị ảnh hưởng rồi chạy thêm lệnh khác (đo ở VOIP: 5 gói ~51 s rồi 1-2 gói).
+func TestProbeSelfCheckCommandMatchesGoalGate(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a và c", "").TaskID
+	r := h.runner()
+	h.write("a/a.go", "package a\n\nfunc A() int { return 2 }\n")
+	h.write("c/c.go", "package c\n\nfunc C() int { return 2 }\n")
+	h.write("a/probe_test.go", "package a\n\nimport \"testing\"\n\nfunc TestProbeA(t *testing.T) {}\n")
+	paths := []string{"a/probe_test.go"}
+	tk := h.load(id)
+
+	pre, preNarrow := r.goalCommandFor(tk, h.root, paths)
+	if preNarrow == nil || !strings.Contains(pre, "./a") || strings.Contains(pre, "./c") || !strings.Contains(pre, `-run "^(TestProbeA)$"`) {
+		t.Fatalf("lệnh trước khi đóng băng phải thu hẹp theo tệp thăm dò (gói a, có -run): %q narrow=%v", pre, preNarrow)
+	}
+	tk.State.GoalTest = &task.GoalTest{Files: []task.GoalFile{{Path: paths[0]}}}
+	if post, _ := r.goalCommand(tk, h.root); post != pre {
+		t.Errorf("lệnh cổng mốc %q khác lệnh kiểm trước đóng băng %q: goalPre không dùng lại được", post, pre)
+	}
+}
+
+// goalRunOnce dùng lại kết quả của probeSelfCheck khi lệnh và cây trùng; không chạy lệnh nào.
+func TestGoalRunOnceReusesProbeCheck(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	r := h.runner()
+	ctx := context.Background()
+	h.write("a/probe_test.go", "package a\n\nimport \"testing\"\n\nfunc TestProbeA(t *testing.T) {}\n")
+	tk := h.load(id)
+	tk.State.GoalTest = &task.GoalTest{Files: []task.GoalFile{{Path: "a/probe_test.go"}}}
+	cmd, narrow := r.goalCommand(tk, h.root)
+	rs := &runState{t: tk, res: &Result{}}
+	rs.goalPre = &task.Verification{Command: cmd, Passed: false, ExitCode: 1, Log: "pre.log", Worktree: task.WorktreeFingerprint(ctx, h.root)}
+	h.clearRan()
+	if _, ok := r.goalRunOnce(ctx, rs, h.root, cmd, narrow, goalReasonBaseline); !ok {
+		t.Fatal("goalRunOnce dừng")
+	}
+	if got := h.ran(); got != "" {
+		t.Errorf("lệnh được chạy lại (%q) dù đã có kết quả trước đóng băng cho cùng lệnh và cây", got)
+	}
+	if g := rs.t.State.LastGoalCheck(); g == nil || g.Log != "pre.log" || g.Reason != goalReasonBaseline {
+		t.Errorf("muốn dùng lại kết quả trước đóng băng: %+v", g)
+	}
+}
+
+// Kết quả kiểm tệp test trước khi đóng băng xanh nhưng lệnh thu hẹp báo `[no test files]` cho gói có test chỉ build với tag của lệnh gốc (coverGap):
+// goalRunOnce không dùng lại kết quả đó mà chạy thẳng lệnh gốc. Không có khoảng hở thì dùng lại như thường (TestGoalRunOnceReusesProbeCheck).
+func TestGoalRunOnceCoverGapRunsOriginal(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	r := h.runner()
+	ctx := context.Background()
+	h.write("a/probe_test.go", "package a\n\nimport \"testing\"\n\nfunc TestProbeA(t *testing.T) {}\n")
+	h.write("tools/sim/sim.go", "package sim\n")
+	h.write("tools/sim/sim_test.go", "//go:build slow\n\npackage sim\n")
+	tk := h.load(id)
+	tk.State.GoalTest = &task.GoalTest{Files: []task.GoalFile{{Path: "a/probe_test.go"}}}
+	// Lệnh gốc là script không đọc được cờ go test: tag nào cũng có thể là của nó, nên gói tag slow bị coi là không được phủ.
+	tk.Ticket.Verify.Command = `sh -c "echo FULL > ` + filepath.ToSlash(os.Getenv("GO_MARK")) + `"`
+	vcmd := tk.Ticket.Verify.Command
+	narrowCmd := "go test ./a"
+	narrow := &affected.Selection{Scope: affected.TierGraph, Commands: []affected.Command{{Runner: "go", Argv: []string{"go", "test", "./a"}}}}
+	log := filepath.Join(t.TempDir(), "probe.log")
+	if err := os.WriteFile(log, []byte("ok  \texample.com/m/a\t0.1s\n?   \texample.com/m/tools/sim\t[no test files]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rs := &runState{t: tk, res: &Result{}}
+	rs.goalPre = &task.Verification{Command: narrowCmd, Passed: true, Log: log, Worktree: task.WorktreeFingerprint(ctx, h.root)}
+	h.clearRan()
+	if _, ok := r.goalRunOnce(ctx, rs, h.root, narrowCmd, narrow, goalReasonBaseline); !ok {
+		t.Fatal("goalRunOnce dừng")
+	}
+	g := rs.t.State.LastGoalCheck()
+	if g == nil || g.Log == log || g.Command != vcmd || !g.Passed {
+		t.Fatalf("muốn chạy lại bằng lệnh gốc %q (log mới): %+v", vcmd, g)
+	}
+	if got := h.ran(); got != "FULL" {
+		t.Errorf("lệnh gốc không chạy: ran = %q", got)
+	}
+	if narrow.Scope != affected.TierFull {
+		t.Errorf("phần chọn phải được nới ra full, có %s", narrow.Scope)
+	}
+}
+
+// goalRunOnce bỏ kết quả kiểm trước khi đóng băng khi cây đã đổi (Worktree khác): chạy lệnh cổng thật, log goal-N.log mới.
+func TestGoalRunOnceDropsPreWhenTreeChanged(t *testing.T) {
+	h := goHarness(t)
+	h.behaveFeat(func() { h.write("done.txt", "ok\n") })
+	id := h.runFeat("Thêm tính năng cho gói a", "").TaskID
+	r := h.runner()
+	ctx := context.Background()
+	h.write("a/probe_test.go", "package a\n\nimport \"testing\"\n\nfunc TestProbeA(t *testing.T) {}\n")
+	tk := h.load(id)
+	tk.State.GoalTest = &task.GoalTest{Files: []task.GoalFile{{Path: "a/probe_test.go"}}}
+	cmd, narrow := r.goalCommand(tk, h.root)
+	rs := &runState{t: tk, res: &Result{}}
+	rs.goalPre = &task.Verification{Command: cmd, Passed: false, ExitCode: 1, Log: "pre.log", Worktree: "cay-cu-khong-khop"}
+	if _, ok := r.goalRunOnce(ctx, rs, h.root, cmd, narrow, goalReasonBaseline); !ok {
+		t.Fatal("goalRunOnce dừng")
+	}
+	g := rs.t.State.LastGoalCheck()
+	if g == nil || g.Log == "pre.log" || !strings.HasSuffix(filepath.ToSlash(g.Log), "goal-1.log") || !g.Passed {
+		t.Fatalf("muốn chạy lệnh cổng thật (goal-1.log, xanh), có %+v", g)
 	}
 }

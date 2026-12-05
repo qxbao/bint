@@ -973,7 +973,8 @@ cổng `done`; finalize không chạy thêm lần nào. Bản ghi cũ chọn b�
 được coi là phủ trọn: finalize kiểm chứng lại một lần theo bgraph.
 
 **Kiểm hẹp** (`bint task check`) chọn kể từ ảnh chụp cây của lần kiểm hẹp xanh trước (Bint giữ nó bằng ref `refs/bint/green/<id>`),
-lần đầu kể từ mốc tác vụ. **Cổng mục tiêu** chỉ chạy các đơn vị test chứa tệp đóng băng; bgraph không dựng được lệnh cho chúng
+lần đầu kể từ mốc tác vụ. Hai lần gọi đồng thời trên cùng cây (agent gọi `bint task check` lúc Bint tự kiểm khi cây đứng yên) chạy lệnh đúng
+một lần: bên đến sau chờ khoá `.check.lock` trong thư mục tác vụ rồi dùng lại kết quả vừa ghi. **Cổng mục tiêu** chỉ chạy các đơn vị test chứa tệp đóng băng; bgraph không dựng được lệnh cho chúng
 (ví dụ kiểm tra viết bằng shell) thì dùng `workflow.verify.affected_command` trên danh sách tệp (`{test_files}`/`{test_dirs}`) nếu
 đặt, không thì `verify.command`.
 

@@ -5,12 +5,14 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"bint/internal/affected"
 	"bint/internal/eval"
+	"bint/internal/fslock"
 	"bint/internal/task"
 )
 
@@ -109,18 +111,43 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 		res.Check = v
 		return nt, res, err
 	}
-	switch {
-	case cmd == "":
-		return skip("phiếu chưa có verify.command (bint task set --verify-command)", nil)
-	case !e.VerifyConfirmed(t) && e.Cfg.Security.RequireApprovalForCommands:
-		return skip("lệnh kiểm chứng chưa được người xác nhận; Bint không chạy lệnh do agent đề xuất (bint task approve "+t.State.ID+")", nil)
+	// notRunnable: lý do không được chạy lệnh theo state hiện có của t (kiểm hai lần: trước khoá, và sau khi tải lại state dưới khoá).
+	notRunnable := func() string {
+		switch {
+		case cmd == "":
+			return "phiếu chưa có verify.command (bint task set --verify-command)"
+		case !e.VerifyConfirmed(t) && e.Cfg.Security.RequireApprovalForCommands:
+			return "lệnh kiểm chứng chưa được người xác nhận; Bint không chạy lệnh do agent đề xuất (bint task approve " + t.State.ID + ")"
+		}
+		return ""
+	}
+	if why := notRunnable(); why != "" {
+		return skip(why, nil)
 	}
 	root, err := e.RootFor(t)
 	if err != nil {
 		return t, res, err
 	}
-	fp := task.WorktreeFingerprint(ctx, root)
-	if last := lastRanCheck(t); last != nil && fp != "" && last.Worktree == fp {
+	// Single-flight liên tiến trình: agent gọi `bint task check` (tiến trình riêng) cùng lúc autoCheck của driver trên cùng cây thì chỉ một bên chạy lệnh;
+	// bên kia chờ khoá rồi đọc lại state và dùng kết quả vừa ghi. Khoá giữ từ so fingerprint tới khi ghi xong (record).
+	unlock, err := e.lockCheck(ctx, t)
+	if err != nil {
+		return t, res, err
+	}
+	defer unlock()
+	// Tải lại state dưới khoá (có thể đã có lần kiểm mới, hoặc người đổi/xác nhận lệnh trong lúc chờ) và dựng lại lệnh từ state mới.
+	nt, err := e.Tasks.Load(ref)
+	if err != nil {
+		return t, res, err
+	}
+	t = nt
+	cmd = strings.TrimSpace(t.Ticket.Verify.Command)
+	if why := notRunnable(); why != "" {
+		return skip(why, nil)
+	}
+	res.Background = lastBackground(t)
+	fp, trackedBefore := task.WorktreeFingerprints(ctx, root)
+	if last := lastRanCheck(t); last != nil && fp != "" && last.Worktree == fp && last.Command == cmd {
 		// Cây không đổi kể từ lần kiểm gần nhất (thường do Bint tự chạy khi cây đứng yên): trả lại kết quả đó, không tốn thêm một lần go test.
 		res.Check, res.Cached, res.Note = *last, true, bgRedNote(t)
 		if !last.Passed {
@@ -169,12 +196,21 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 	}
 	// Như Verify: fingerprint và ảnh chụp cây lấy SAU khi chạy (lệnh test có thể sinh tệp), để khớp cây cuối của b-feat. Ảnh chụp không được (sandbox chặn
 	// ghi .git) thì Tree rỗng: kiểm nền không khởi chạy từ lần này, chỉ từ lần Bint tự chạy ngoài sandbox.
+	// Ngoại lệ: phần đã theo dõi của cây (HEAD, diff) đổi trong lúc lệnh chạy nghĩa là agent sửa mã giữa chừng, kết quả này ứng với cây cũ chứ không phải cây
+	// vừa chụp: ghi Worktree rỗng để không bên nào (kể cả bên chờ khoá) nhận nó làm kết quả của cây mới. Tệp CHƯA theo dõi mới xuất hiện thì vẫn tính vào
+	// fingerprint sau (lệnh test thường tự sinh tệp, vd. coverage); đó là rủi ro còn lại nếu agent tạo tệp mới đúng lúc lệnh chạy.
+	fpAfter, trackedAfter := task.WorktreeFingerprints(ctx, root)
+	if trackedAfter != trackedBefore {
+		fpAfter = ""
+	}
 	v := task.Verification{At: e.at(), Command: cmd, Confirmed: true, ExitCode: r.ExitCode, Passed: !run || r.OK(), TimedOut: r.TimedOut, Log: log,
-		Worktree: task.WorktreeFingerprint(ctx, root), By: by, RunID: e.RunID, Reason: reason, Scope: string(sel.Scope), Selection: &sel}
+		Worktree: fpAfter, By: by, RunID: e.RunID, Reason: reason, Scope: string(sel.Scope), Selection: &sel}
 	if run {
 		v.Ran = ran
 	}
-	v.Tree, _ = WorktreeSnapshot(ctx, root)
+	if trackedAfter == trackedBefore {
+		v.Tree, _ = WorktreeSnapshot(ctx, root) // cây đổi giữa chừng thì không chụp: lần kiểm sau không được lấy ảnh chụp này làm mốc "đã kiểm xanh" (narrowSelection)
+	}
 	t, err = record(v)
 	if err != nil {
 		return t, res, err
@@ -191,6 +227,43 @@ func (e *Env) check(ctx context.Context, ref, reason string) (*task.Task, CheckR
 		}
 	}
 	return t, res, nil
+}
+
+// checkLockName là tệp khoá single-flight của kiểm hẹp trong thư mục tác vụ. Không bao giờ xoá/đổi tên (AGENTS.md: khoá liên tiến trình).
+const checkLockName = ".check.lock"
+
+// checkLockPoll là chu kỳ thử lại khi khoá kiểm hẹp đang có chủ; biến để kiểm thử.
+var checkLockPoll = 50 * time.Millisecond
+
+// lockCheck lấy khoá độc quyền của kiểm hẹp cho tác vụ t (fslock.Try: hệ điều hành nhả khi tiến trình chết; nhả bằng đóng handle). Chờ tới khi lấy được
+// hoặc ctx huỷ.
+func (e *Env) lockCheck(ctx context.Context, t *task.Task) (func(), error) {
+	f, err := os.OpenFile(filepath.Join(t.Dir, checkLockName), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	told := false
+	for {
+		busy, err := fslock.Try(f, true)
+		if err != nil {
+			f.Close()
+			return nil, err
+		}
+		if !busy {
+			return func() { f.Close() }, nil
+		}
+		if !told && e.Out != nil {
+			// Một dòng, một lần: để agent biết vì sao lệnh đứng (lần kiểm khác của tác vụ này đang chạy, thường do Bint tự kiểm khi cây đứng yên).
+			told = true
+			fmt.Fprintf(e.Out, "đang chờ lần kiểm khác của tác vụ này xong (tối đa %d phút)…\n", e.Cfg.Workflow.VerifyTimeoutMinutes)
+		}
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, ctx.Err()
+		case <-time.After(checkLockPoll):
+		}
+	}
 }
 
 // narrowSelection chọn test bị ảnh hưởng kể từ ảnh chụp của lần kiểm hẹp XANH gần nhất (since là commit giữ cây đó), không thì kể từ mốc tác vụ.

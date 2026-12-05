@@ -144,7 +144,7 @@ func (r *Runner) closeProbe(rs *runState, p *bprimeProbe) {
 	case p.err != "":
 		status = "failed"
 	}
-	rs.res.Steps = append(rs.res.Steps, StepResult{Step: StepGoal, RunID: p.child, Harness: p.harness, Model: cmp.Or(p.res.Model, p.sr.reqModel),
+	rs.res.Steps = append(rs.res.Steps, StepResult{Step: StepGoal, RunID: p.child, Harness: p.harness, Model: cmp.Or(p.res.Model, p.sr.reqModel), Effort: p.sr.reqEffort,
 		CostUSD: p.res.CostUSD, Duration: time.Since(p.started).Round(time.Second).String(), Error: p.err, Status: status,
 		Profile: p.sr.profileID(), SessionID: handle})
 	payload := map[string]any{"status": status, "end_reason": p.err, "model": p.res.Model, "task_id": rs.t.State.ID,
@@ -241,6 +241,9 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 	if mn, ok := agent.(eval.ModelNamer); ok {
 		sr.reqModel = mn.RequestedModel()
 	}
+	if en, ok := agent.(eval.EffortNamer); ok {
+		sr.reqEffort = en.RequestedEffort()
+	}
 	if p := eval.EffectiveProfile(agent, eval.AgentRequest{}); p != nil {
 		sr.prof = p
 	}
@@ -250,8 +253,8 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 	}
 	mcpPath, mcpTools, cleanMCP := r.stepMCP(sr, t.State.ID)
 	denySettings, cleanDeny := r.stepDenyReadSettings(sr, true)
-	r.emitRun(child, spool.WorkflowStarted, map[string]any{"workflow": StepGoal, "parent_run_id": rs.runID, "harness": sr.harness, "model": sr.reqModel,
-		"bint_version": r.Version, "task_id": t.State.ID})
+	r.emitRun(child, spool.WorkflowStarted, withEffort(map[string]any{"workflow": StepGoal, "parent_run_id": rs.runID, "harness": sr.harness, "model": sr.reqModel,
+		"bint_version": r.Version, "task_id": t.State.ID}, sr.reqEffort))
 	if nt, err := r.Tasks.Update(t.State.ID, r.now(), func(t *task.Task) error { t.State.LinkRun(child); return nil }); err == nil {
 		rs.t = nt
 	}
@@ -369,6 +372,26 @@ func (r *Runner) mergeProbe(ctx context.Context, rs *runState, p *bprimeProbe) [
 	return merged
 }
 
+// probeEarlyStop: dừng sớm: lõi đã làm thước đo thăm dò vừa đóng băng xanh (lần cổng mục tiêu gần nhất qua) và kiểm chứng của lõi không đỏ, nên lượt mở
+// rộng không còn mục tiêu đo được; workflow.probe_confirm bật thì vẫn phải hỏi người nên không dừng sớm. Dùng chung cho đường thăm dò nền (bprimeAfterCore)
+// và b-goal tuần tự (afterGoal).
+func (r *Runner) probeEarlyStop(rs *runState) bool {
+	g := rs.t.State.LastGoalCheck()
+	return bprimeEarlyStop && g != nil && g.Passed && redVerification(rs.t) == nil && !r.Cfg.Workflow.ProbeConfirm
+}
+
+// bprimeSkipExtend thực hiện dừng sớm (probeEarlyStop): đặt pha done, ghi chú, và kiểm chứng lại một lần trên cây hiện tại. Trả false khi workflow phải
+// dừng (kiểm chứng chặn: đã đặt trạng thái). Đợt 8: B′ đạt đủ test ẩn ở phút 60 nhưng vẫn chạy lượt mở rộng (12,5M token), review rồi vòng sửa tới phút 134;
+// đợt VOIP: 4/21 tác vụ thăm dò xanh vẫn chạy lượt mở rộng ở đường tuần tự. Review vẫn soát độ phủ của thước đo (probeCoverageBlock), nên thước đo quá
+// yếu vẫn bị bắt ở review.
+func (r *Runner) bprimeSkipExtend(ctx context.Context, rs *runState) bool {
+	r.setBPrime(rs, func(s *task.State) { s.BPrimePhase = bprimePhaseDone })
+	rs.res.Notes = append(rs.res.Notes, "luồng B′: thước đo thăm dò đã xanh ngay trên lõi và kiểm chứng không đỏ: bỏ lượt mở rộng, vào review")
+	// Tệp thăm dò vừa gộp làm cây khác cây đã kiểm chứng của lõi: kiểm chứng lại một lần trên cây hiện tại (dùng lại kiểm nền nếu đúng cây),
+	// nếu không cổng hoàn tất chặn vì "mã đã thay đổi sau lần kiểm chứng cuối".
+	return strings.TrimSpace(rs.t.Ticket.Verify.Command) == "" || r.reuseBackground(ctx, rs) || r.verifyAfterImplement(ctx, rs)
+}
+
 // bprimeAfterCore chạy trong afterStep (bước implement B′), sau kiểm chứng và trước implementDone. handled=true: nó đã quyết định (cont là kết quả afterStep).
 func (r *Runner) bprimeAfterCore(ctx context.Context, rs *runState) (cont, handled bool) {
 	if !task.IsBPrime(rs.t) {
@@ -443,15 +466,8 @@ func (r *Runner) bprimeAfterCore(ctx context.Context, rs *runState) (cont, handl
 		}
 		return false, false
 	}
-	if g := rs.t.State.LastGoalCheck(); bprimeEarlyStop && g != nil && g.Passed && redVerification(rs.t) == nil && !r.Cfg.Workflow.ProbeConfirm {
-		// Dừng sớm: lõi đã làm thước đo thăm dò vừa đóng băng xanh và kiểm chứng của lõi không đỏ, nên lượt mở rộng không còn mục tiêu đo được.
-		// Đợt 8: B′ đạt đủ test ẩn ở phút 60 nhưng vẫn chạy lượt mở rộng (12,5M token), review rồi vòng sửa tới phút 134. Review vẫn soát độ phủ
-		// của thước đo (probeCoverageBlock), nên thước đo quá yếu vẫn bị bắt ở review.
-		r.setBPrime(rs, func(s *task.State) { s.BPrimePhase = bprimePhaseDone })
-		rs.res.Notes = append(rs.res.Notes, "luồng B′: thước đo thăm dò đã xanh ngay trên lõi và kiểm chứng không đỏ: bỏ lượt mở rộng, vào review")
-		// Tệp thăm dò vừa gộp làm cây khác cây đã kiểm chứng của lõi: kiểm chứng lại một lần trên cây hiện tại (dùng lại kiểm nền nếu đúng cây),
-		// nếu không cổng hoàn tất chặn vì "mã đã thay đổi sau lần kiểm chứng cuối".
-		if strings.TrimSpace(rs.t.Ticket.Verify.Command) != "" && !r.reuseBackground(ctx, rs) && !r.verifyAfterImplement(ctx, rs) {
+	if r.probeEarlyStop(rs) {
+		if !r.bprimeSkipExtend(ctx, rs) {
 			return false, true
 		}
 		return false, false

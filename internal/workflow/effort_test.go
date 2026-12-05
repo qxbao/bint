@@ -106,3 +106,52 @@ func TestSessionNonClaudeRoleRunsAsProcess(t *testing.T) {
 		t.Fatalf("effort codex cho goal = %q", got)
 	}
 }
+
+// Thăm dò nền của B′ (bprime_probe.go) tự dựng agent: StepResult.Effort và workflow.started của lượt b-goal cũng mang effort.
+func TestProbeRecordsRequestedEffort(t *testing.T) {
+	h := bpHarness(t, bpOpts{variant: config.VariantBPrime, goal: func(_ context.Context, e *Env, _ string) error { return roWriteProbe(e) }})
+	r := h.runner()
+	base := r.Agent
+	r.Agent = func(spec StepSpec, mc *float64, mt *int) (eval.Agent, error) {
+		ag, err := base(spec, mc, mt)
+		if err != nil {
+			return nil, err
+		}
+		if fa, ok := ag.(*fakeAgent); ok && spec.ID == StepGoal {
+			return &effortAgent{fakeAgent: fa, effort: "high"}, nil
+		}
+		return ag, nil
+	}
+	res, err := r.Run(context.Background(), RunOptions{Workflow: StepDo, Request: vagueGoalReq})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var goal *StepResult
+	for i := range res.Steps {
+		if res.Steps[i].Step == StepGoal {
+			goal = &res.Steps[i]
+		}
+	}
+	if goal == nil || goal.Effort != "high" {
+		t.Fatalf("StepResult.Effort của b-goal: %+v", res.Steps)
+	}
+	files, err := spool.Pending(h.spool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, f := range files {
+		es, err := spool.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range es {
+			if e.Type == spool.WorkflowStarted && e.Payload["workflow"] == StepGoal && e.RunID == goal.RunID && e.Payload["effort"] == "high" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Errorf("workflow.started của b-goal thiếu effort %q", "high")
+	}
+}

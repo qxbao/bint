@@ -400,6 +400,14 @@ func ChangedFiles(ctx context.Context, root, base string) ([]string, error) {
 // nội dung tệp chưa theo dõi. Dùng để biết lần kiểm chứng cuối có còn ứng với mã
 // hiện tại không. Trả "" nếu không xác định được.
 func WorktreeFingerprint(ctx context.Context, root string) string {
+	full, _ := WorktreeFingerprints(ctx, root)
+	return full
+}
+
+// WorktreeFingerprints trả WorktreeFingerprint (full) cùng bản băm chỉ phần đã theo dõi (tracked: HEAD và thay đổi đã/chưa stage, không tính tệp chưa
+// theo dõi). check dùng tracked để biết cây có bị SỬA trong lúc lệnh kiểm chạy không, phân biệt với tệp chưa theo dõi do chính lệnh sinh ra. Cả hai
+// rỗng nếu không xác định được.
+func WorktreeFingerprints(ctx context.Context, root string) (full, tracked string) {
 	h := sha256.New()
 	head := gitrepo.HeadCommit(ctx, root)
 	h.Write([]byte(head + "\x00"))
@@ -409,12 +417,13 @@ func WorktreeFingerprint(ctx context.Context, root string) string {
 	}
 	diff, err := gitrepo.Run(ctx, root, "diff", "--binary", "--no-ext-diff", ref, "--", ".", ":(exclude)"+LedgerDir)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	h.Write([]byte(diff))
+	tracked = hex.EncodeToString(h.Sum(nil))[:32]
 	others, err := gitrepo.Run(ctx, root, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	names := strings.Split(others, "\x00")
 	sort.Strings(names)
@@ -428,5 +437,5 @@ func WorktreeFingerprint(ctx context.Context, root string) string {
 			f.Close()
 		}
 	}
-	return hex.EncodeToString(h.Sum(nil))[:32]
+	return hex.EncodeToString(h.Sum(nil))[:32], tracked
 }

@@ -58,7 +58,7 @@ func (r *Runner) probeSelfCheck(ctx context.Context, rs *runState, paths []strin
 	// Riêng khi bgraph thu hẹp được thành `go test` (goalCommand, mang cờ build của verify.command) thì dùng lệnh đó: `go test` biên dịch tệp test
 	// nên lỗi kiểu/cú pháp vẫn lộ ra, và luồng gọn không phải chạy cả bộ. Cùng lệnh, cùng cây thì cổng mốc dùng lại kết quả (rs.goalPre).
 	cmd := strings.TrimSpace(t.Ticket.Verify.Command)
-	ran, narrow := r.goalCommand(t, root)
+	ran, narrow := r.goalCommandFor(t, root, paths) // đúng lệnh goalGate sẽ dựng sau khi đóng băng paths
 	if narrow != nil && len(narrow.Commands) > 0 &&
 		!slices.ContainsFunc(narrow.Commands, func(c affected.Command) bool { return c.Runner != "go" }) {
 		cmd = ran
