@@ -126,8 +126,9 @@ func TestGoalBReqBaselineAndSkillGates(t *testing.T) {
 		// b-do 28800→29300 cho tiêu chí b-ui khi yêu cầu đổi giao diện (docs/b-ui-plan.md mục 1).
 		// b-do 29300→29600 cho Bước 1d: Bint tự commit khi done, --no-commit khi người dùng muốn tự commit (workflow.commit).
 		// b-do 29600→34400 cho repo nhiều module (2f460f3), run wait (297d3fc), chờ reset hạn mức (1f5c9dd), cách làm trong TUI của blocker (7076d7c),
-		// reason_code kèm đường lui cho phiếu cũ (5cebc43). Hạ lại khi skill chuyển sang tiếng Anh.
-		limits := map[string]int{"b-do": 34400, "b-req": 18800}
+		// reason_code kèm đường lui cho phiếu cũ (5cebc43).
+		// b-do 34400→33500 sau khi dịch sang tiếng Anh (32498 byte, dư ~3%; tiếng Anh gần như không đổi số byte nhưng giảm ~45% token).
+		limits := map[string]int{"b-do": 33500, "b-req": 18800}
 		for _, name := range []string{"b-do", "b-req"} {
 			s, ok := skills.Get(name)
 			if !ok {

@@ -57,7 +57,7 @@ Người dùng muốn duyệt giữa các bước: chạy từng bước bằng 
 `--step b-fix`, rồi `--step b-review`; mỗi lệnh chạy đúng bước kế tiếp của tác vụ (kèm cổng sau bước) rồi dừng. Báo
 kết quả từng bước, chờ họ đồng ý trước bước sau.
 
-Driver session (người dùng nói "dùng subagent", hoặc `workflow.driver: session`): làm theo Bước 2b của `/b-do` với
+Driver session (người dùng nói "dùng subagent", hoặc `workflow.driver: session`): làm theo Step 2b của `/b-do` với
 `--workflow b-debug`: `bint run next <id> --json --no-wait` → công cụ Agent với `prompt` nguyên văn →
 `bint run complete <id> --run <run_id> --agent-id <agentId> --json`. Bước gán harness khác Claude trả
 `action: "process"` kèm `command` (dạng `bint run b-debug --task <id> --step <bước> --json`): chạy đúng lệnh đó.
@@ -71,7 +71,7 @@ Driver session (người dùng nói "dùng subagent", hoặc `workflow.driver: s
   `bint task approve <id>` là của người dùng.
 - **Test chưa tái hiện lỗi** (`reason_code: repro_gate`; kiểm chứng vẫn qua sau b-repro): xem test b-repro đã viết, xem lệnh kiểm chứng có bao phủ
   test mới không (`bint task set <id> --verify-command`), hoặc bổ sung mô tả lỗi, rồi resume để chạy lại b-repro.
-- Còn lại (`land_conflict`, `open_questions`, `protected_paths`, `budget_exhausted`, `review_rounds_exhausted` / `review_not_converging`): xử lý như Bước 3 của `/b-do`; không lách.
+- Còn lại (`land_conflict`, `open_questions`, `protected_paths`, `budget_exhausted`, `review_rounds_exhausted` / `review_not_converging`): xử lý như Step 3 của `/b-do`; không lách.
 
 `failed`/`interrupted`: báo lỗi của bước (`bint task show <id>`); chỉ resume khi nguyên nhân đã được xử lý.
 

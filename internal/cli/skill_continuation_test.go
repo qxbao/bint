@@ -29,16 +29,16 @@ func TestSkillsDescribeSessionContinuation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "Yêu cầu mơ hồ") {
+	if !strings.Contains(string(b), "Ambiguous request") {
 		t.Error("b-do thiếu quy tắc định tuyến yêu cầu mơ hồ")
 	}
 	// GĐ3: driver process cũng nối tiếp planner cũ sau khi người trả lời (không còn "vào thẳng b-feat").
-	for _, want := range []string{"nối tiếp phiên planner cũ", "bint run resume <id> --fresh", "bint run b-do --task <id> --fresh"} {
+	for _, want := range []string{"continues the old planner session", "bint run resume <id> --fresh", "bint run b-do --task <id> --fresh"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("b-do thiếu mô tả nối tiếp của driver process: %q", want)
 		}
 	}
-	if strings.Contains(string(b), "`bint run resume <id>` như cũ, vào thẳng b-feat") {
+	if strings.Contains(string(b), "`bint run resume <id>` as before, straight to b-feat") {
 		t.Error("b-do còn câu cũ: driver process resume vào thẳng b-feat")
 	}
 	for _, cmd := range []string{

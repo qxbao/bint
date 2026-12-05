@@ -213,14 +213,14 @@ func TestCoreSkillBDoFastPathAndPhaseReport(t *testing.T) {
 	s, _ := Get("b-do")
 	flat := strings.Join(strings.Fields(s.Body()), " ")
 	for _, want := range []string{
-		"/b-do-fast", "mới xong 1/N giai đoạn", "nguyên văn", "Bước 1c", "kiểm chứng cuối không qua",
-		"`reason_code: large_plan`", "tóm tắt kế hoạch cho người dùng", "Chỉ khi họ đồng ý", "workflow.small_plan_max_files",
+		"/b-do-fast", "mới xong 1/N giai đoạn", "verbatim", "Step 1c", "final verification failed",
+		"`reason_code: large_plan`", "summarize the plan for the user", "Only when they agree", "workflow.small_plan_max_files",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-do thiếu %q", want)
 		}
 	}
-	for _, gone := range []string{"**Ngoại lệ — yêu cầu ngắn, mơ hồ, rủi ro thấp**", "**không kèm** `--plan`/`--no-plan`/`--depth`", "classification.fast: true"} {
+	for _, gone := range []string{"**Exception — short, ambiguous, low-risk request**", "**without** `--plan`/`--no-plan`/`--depth`", "classification.fast: true"} {
 		if strings.Contains(flat, gone) {
 			t.Errorf("b-do còn dặn tự chọn đường nhanh: %q", gone)
 		}
@@ -262,9 +262,9 @@ func TestCoreSkillsQuestionAndChoices(t *testing.T) {
 	do, _ := Get("b-do")
 	body := strings.Join(strings.Fields(do.Body()), " ")
 	for _, want := range []string{"--answer", "bint run next <id> --resume --answer", "--accept", "--fix-round", "bint task cancel <id>",
-		"Không tự chạy `--accept` hay `--fix-round`", "choices", "workflow.max_review_rounds",
-		// Bước 3 đưa cả lệnh CLI lẫn cách làm trong TUI (trường tui của choices, tui_hints cho lệnh nhắc trong reason).
-		"`tui`", "`tui_hints`", "`bint tui`", "đừng tự suy ra phím"} {
+		"Never run `--accept` or `--fix-round` yourself", "choices", "workflow.max_review_rounds",
+		// Step 3 đưa cả lệnh CLI lẫn cách làm trong TUI (trường tui của choices, tui_hints cho lệnh nhắc trong reason).
+		"`tui`", "`tui_hints`", "`bint tui`", "never infer keys yourself"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("b-do thiếu %q", want)
 		}
@@ -315,7 +315,7 @@ func TestCoreSkillBReviewUsesTaskDiff(t *testing.T) {
 func TestCoreSkillsMentionWorktreeIsolation(t *testing.T) {
 	want := map[string][]string{
 		"b-do": {"isolation_reason", "concurrent_task", "--worktree", "--shared", "bint task land <id>", "xung đột khi đưa về",
-			"--3way", "chỉ người", "bint task cancel <id>", "landed", "cây cô lập"},
+			"--3way", "only a human", "bint task cancel <id>", "landed", "isolated tree"},
 		"b-review": {"worktree riêng", "bint task diff <id>", "không `bint task land`"},
 		"b-feat":   {"worktree riêng", "bint/<id>", "bint run b-do|b-feat --task <id>"},
 	}
@@ -348,15 +348,15 @@ func TestBDoDriverSessionBranch(t *testing.T) {
 	}
 	body := b.Body()
 	for _, want := range []string{"--driver session", "bint run next <id> --json --no-wait", "bint run complete <id> --run <run_id> --agent-id <agentId> --json",
-		"--failed", "action: \"process\"", "action: \"blocked\"", "driver process", "bint run abort <id>", "subagent_type", "công cụ Agent",
-		"**không tự làm**", "không tự sửa mã, không `bint task approve`"} {
+		"--failed", "action: \"process\"", "action: \"blocked\"", "driver process", "bint run abort <id>", "subagent_type", "the Agent tool",
+		"**never do**", "never fix code yourself, never `bint task approve`"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("b-do thiếu %q", want)
 		}
 	}
 	// G4: chạy song song bằng subagent, rào chắn đường dẫn worktree bằng hook (không còn câu "chưa có").
-	for _, want := range []string{"Chạy song song nhiều việc bằng subagent", "`--worktree`", "run_in_background: true", "một phiếu riêng",
-		"chỉ tác vụ đó", "`blocked`", "bint-implementer", "cd <worktree> &&"} {
+	for _, want := range []string{"Run several jobs in parallel with subagents", "`--worktree`", "run_in_background: true", "one ticket per job",
+		"only that task", "`blocked`", "bint-implementer", "cd <worktree> &&"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("b-do thiếu hướng dẫn chạy song song %q", want)
 		}
@@ -369,8 +369,8 @@ func TestBDoDriverSessionBranch(t *testing.T) {
 	}
 	// Mọi bản xuất bản (Claude và .agents) mang cùng nhánh.
 	for _, tg := range []Target{ClaudeTarget, AgentsTarget} {
-		if !strings.Contains(ForTarget(b, tg).Body(), "Bước 2b") {
-			t.Errorf("%s thiếu Bước 2b", tg.Dir)
+		if !strings.Contains(ForTarget(b, tg).Body(), "Step 2b") {
+			t.Errorf("%s thiếu Step 2b", tg.Dir)
 		}
 	}
 }
@@ -384,14 +384,14 @@ func TestBDoChecksSubagentStopHook(t *testing.T) {
 	}
 	for _, tg := range []Target{ClaudeTarget, AgentsTarget} {
 		body := ForTarget(b, tg).Body()
-		for _, want := range []string{"Kiểm hook `SubagentStop`", "bint doctor --json", "hook claude", "bint init --hooks",
-			"không đo được", "Không tự chạy `bint init`", "notes", "chưa cài hook SubagentStop"} {
+		for _, want := range []string{"Check the `SubagentStop` hook", "bint doctor --json", "hook claude", "bint init --hooks",
+			"unmeasured", "Never run `bint init` yourself", "notes", "chưa cài hook SubagentStop"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: b-do thiếu chỉ dẫn kiểm hook %q", tg.Dir, want)
 			}
 		}
 		// Việc kiểm nằm trước lệnh lập phiếu --driver session.
-		if i, j := strings.Index(body, "Kiểm hook `SubagentStop`"), strings.Index(body, "1. Lập phiếu như Bước 1 nhưng thêm `--driver session`"); i < 0 || j < 0 || i > j {
+		if i, j := strings.Index(body, "Check the `SubagentStop` hook"), strings.Index(body, "1. Write the ticket as in Step 1 but add `--driver session`"); i < 0 || j < 0 || i > j {
 			t.Errorf("%s: kiểm hook phải đứng trước bước lập phiếu driver session", tg.Dir)
 		}
 		// Orchestrator không được tự chạy bint init.
@@ -494,7 +494,7 @@ func TestCoreSkillsNoSubagentsAndNonConvergence(t *testing.T) {
 	if !strings.Contains(do.Body(), "KHÔNG HỘI TỤ") {
 		t.Error("b-do phải nêu điều kiện dừng khi review báo KHÔNG HỘI TỤ")
 	}
-	for _, want := range []string{"last_green", "open_findings", "bint task restore-green", "chỉ người dùng chạy"} {
+	for _, want := range []string{"last_green", "open_findings", "bint task restore-green", "for the user only"} {
 		if !strings.Contains(strings.Join(strings.Fields(do.Body()), " "), want) {
 			t.Errorf("b-do thiếu %q (điểm verify xanh)", want)
 		}
@@ -542,10 +542,10 @@ func TestCoreSkillBDoWaitGuidance(t *testing.T) {
 	s, _ := Get("b-do")
 	flat := strings.Join(strings.Fields(s.Body()), " ")
 	for _, want := range []string{
-		"`bint run wait <id> --json`", "chỉ cho phiếu do tiến trình khác chạy", "`run_in_background`", "`--since <RFC3339 ngay trước lúc resume>`",
-		"đặt `--timeout` dưới giới hạn lệnh của harness", "gọi lại khi `outcome` là `timeout`", "Đọc **`outcome`**",
-		"`blocked` (10", "`idle` (11", "Driver session (`bint run next`) không dùng `wait`", "Không tự viết vòng `sleep`/`grep`",
-		"đúng một lần `sleep`", "`bint run status <id>`",
+		"`bint run wait <id> --json`", "only for a ticket run by another process", "`run_in_background`", "`--since <RFC3339 just before the resume>`",
+		"set `--timeout` below the harness's command limit", "call again when `outcome` is `timeout`", "Read **`outcome`**",
+		"`blocked` (10", "`idle` (11", "The driver session (`bint run next`) does not use `wait`", "Never write your own `sleep`/`grep` loop",
+		"exactly one `sleep`", "`bint run status <id>`",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-do thiếu %q", want)
@@ -583,7 +583,7 @@ func TestCoreSkillsMatchReasonCodeNotReasonText(t *testing.T) {
 	}
 	// Đường lui cho phiếu cũ không có reason_code: b-do liệt kê tiền tố `reason` cũ; goal_suspect đã bỏ (không phân biệt được).
 	do := flatOf("b-do")
-	for _, s := range []string{"`reason_code` vắng hoặc rỗng", "`kế hoạch lớn:`", "`b-feat hỏi người dùng:`", "`lát N/M dừng chờ bạn`", "`xung đột khi đưa về:`", "`vòng review`"} {
+	for _, s := range []string{"`reason_code` absent or empty", "`kế hoạch lớn:`", "`b-feat hỏi người dùng:`", "`lát N/M dừng chờ bạn`", "`xung đột khi đưa về:`", "`vòng review`"} {
 		if !strings.Contains(do, s) {
 			t.Errorf("b-do thiếu đường lui cho phiếu cũ: %q", s)
 		}
@@ -599,7 +599,8 @@ func TestCoreSkillsMatchReasonCodeNotReasonText(t *testing.T) {
 	// Không còn khớp câu chữ của reason để nhận diện loại blocker.
 	for _, name := range []string{"b-do", "b-ypass", "b-debug", "b-do-fast"} {
 		flat := flatOf(name)
-		for _, gone := range []string{"`reason` bắt đầu", "`reason` có `", "bắt đầu `review không hội tụ`", "| `kế hoạch lớn:` |", "| `xung đột khi đưa về:` |"} {
+		for _, gone := range []string{"`reason` bắt đầu", "`reason` có `", "bắt đầu `review không hội tụ`", "| `kế hoạch lớn:` |", "| `xung đột khi đưa về:` |",
+			"`reason` starts with", "`reason` has `", "starts with `review không hội tụ`"} {
 			if strings.Contains(flat, gone) {
 				t.Errorf("%s còn nhận diện blocker bằng câu chữ của reason: %q", name, gone)
 			}

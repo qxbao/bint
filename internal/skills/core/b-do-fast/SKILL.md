@@ -33,7 +33,7 @@ chí để b-feat dùng skill `b-ui` (`<dir>` là `.claude/skills` hoặc `.agen
 
 `--fast` không đi cùng `--plan`/`--no-plan`/`--depth` và chỉ dùng với workflow b-do. Kiểm JSON: `classification.fast` phải là `true`.
 Bint thấy phạm vi chạm đường dẫn bảo vệ thì giữ b-req (`classification.fast: false`, `classification.reason` nêu lý do): báo người dùng
-rồi theo `/b-do` (Bước 2–4) thay vì ép đường nhanh. Có câu hỏi trong `assessment.questions` thì hỏi người dùng, ghi bằng
+rồi theo `/b-do` (Step 2–4) thay vì ép đường nhanh. Có câu hỏi trong `assessment.questions` thì hỏi người dùng, ghi bằng
 `bint task set <id> --verify-command '…' --criteria '…'`.
 
 Đã lập phiếu không cờ mà người dùng muốn đường nhanh: `bint run b-do --task <id> --fast --json` (chỉ khi phiếu còn `created`).
@@ -44,19 +44,19 @@ rồi theo `/b-do` (Bước 2–4) thay vì ép đường nhanh. Có câu hỏi 
 bint run b-do --task <id> --json
 ```
 
-Driver session (`--driver session` hoặc `workflow.driver: session`) thì chạy các bước bằng subagent theo "Bước 2b" của `/b-do`
+Driver session (`--driver session` hoặc `workflow.driver: session`) thì chạy các bước bằng subagent theo "Step 2b" của `/b-do`
 (`bint run next` → subagent → `bint run complete`); bước đầu là b-feat. Cô lập (`--worktree`/`--shared`), giới hạn chi phí, hook
 `SubagentStop` và cách báo tiến độ giống `/b-do`.
 
 ## Bước 3 — Khi Bint dừng chờ người (`task_status: blocked`)
 
-Xử lý như Bước 3 của `/b-do`: chuyển nguyên văn `reason`/`questions`/`choices` cho người dùng, chờ họ trả lời rồi `bint run resume <id>`
+Xử lý như Step 3 của `/b-do`: chuyển nguyên văn `reason`/`questions`/`choices` cho người dùng, chờ họ trả lời rồi `bint run resume <id>`
 (kèm `--answer` khi b-feat hỏi). Riêng đường nhanh: sau vòng sửa duy nhất, `reason_code` là `final_verify_failed` (kiểm chứng còn đỏ) hoặc `review_rounds_exhausted`
 (review xác nhận thấy phát hiện chưa sửa / hồi quy mới; `reason` nêu "đường nhanh") — báo rõ điều đó, đưa ba lựa chọn từ `choices` (chấp nhận / cho sửa thêm một vòng / huỷ)
 và chờ họ chọn. Đừng tự sửa rồi `bint task verify` để resume không cờ: Bint từ chối, chỉ người quyết.
 
 ## Bước 4 — Báo cáo
 
-Như Bước 4 của `/b-do`: task ID, các bước đã chạy (nói rõ **không có b-req vì người dùng chọn đường nhanh**), agent và chi phí từng
+Như Step 4 của `/b-do`: task ID, các bước đã chạy (nói rõ **không có b-req vì người dùng chọn đường nhanh**), agent và chi phí từng
 bước, tệp đã sửa, kết quả kiểm chứng và kiểm tra mục tiêu, phát hiện review còn mở (kèm `status`) và `unaddressed_findings` (medium chưa
 ai xử lý), và nếu có "mới xong 1/N giai đoạn", ghi chú review xác nhận hay "chưa được review lại" thì báo nguyên văn.

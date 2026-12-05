@@ -509,7 +509,7 @@ và chỉ khi đủ cả: (1) plan ghi `Kết luận: nhỏ`; (2) không có dò
 phiên riêng nối tiếp từ `b-req`; `notes` ghi "cỡ kế hoạch: nhỏ"; kiểm chứng, review và kiểm tra mục tiêu giữ như đường đầy đủ. **Lớn**: có `Confirm` tương tác (terminal)
 thì hỏi có/không (đồng ý ⇒ đi tiếp, `notes` ghi người đã đồng ý); không thì tác vụ `blocked` ở `planned` với `reason` mở đầu `kế hoạch lớn:` nêu từng lý do và lệnh
 `bint run resume <id>` (driver session: `bint run next <id> --resume`); resume chạy `b-feat`, **không chạy lại `b-req`** (cổng không đặt `awaiting_human` và giữ
-`State.LastPlan`). Cổng không bị bỏ qua bởi lần dừng khác đặt trước nó (lint `b-req`, lệnh kiểm chứng, câu hỏi mở): dấu `State.PlanSize` ghi cổng đã áp chưa, và `b-feat` đầu tiên sau `b-req` (`preflightFeat`) áp cổng nếu chưa — người/agent sửa lint rồi resume vẫn gặp cổng với kế hoạch lớn. Skill `/b-do` Bước 3 dặn orchestrator tóm tắt kế hoạch cho người dùng và chỉ resume khi họ đồng ý. Cổng chỉ áp cho `b-do` gốc: flow tuỳ biến chạy tiếp
+`State.LastPlan`). Cổng không bị bỏ qua bởi lần dừng khác đặt trước nó (lint `b-req`, lệnh kiểm chứng, câu hỏi mở): dấu `State.PlanSize` ghi cổng đã áp chưa, và `b-feat` đầu tiên sau `b-req` (`preflightFeat`) áp cổng nếu chưa — người/agent sửa lint rồi resume vẫn gặp cổng với kế hoạch lớn. Skill `/b-do` Step 3 dặn orchestrator tóm tắt kế hoạch cho người dùng và chỉ resume khi họ đồng ý. Cổng chỉ áp cho `b-do` gốc: flow tuỳ biến chạy tiếp
 như cũ và `b-req` chạy riêng vẫn dừng ở `planned`.
 
 **Lát mỏng và chốt một chiều (`workflow.slice_timeout_minutes`).** Benchmark Bint-vs-plain cho thấy `b-feat` một khối kéo 20–47 phút, bị cắt giữa chừng thì không có gì
@@ -579,7 +579,7 @@ hoặc `tệp:dòng` có thật. Thiếu `repro` hợp lệ thì Bint ghi mức 
 **Không tự cắt phạm vi: dòng `G-N` và "mới xong 1/N".** Khi thật sự tách, `plan.md` ghi mỗi giai đoạn đúng một dòng `- G-N: mục tiêu — phạm vi — phụ thuộc` dưới
 `## Đề xuất tách giai đoạn` (`G-1` là phiếu này; cho phép `[ ]`/`[x]`, bỏ dòng trong code fence). Bint đọc các dòng này (`task.PlanPhases`): từ hai giai đoạn thì
 `notes` sau `b-req` ghi "kế hoạch chia N giai đoạn, phiếu này chỉ làm G-1" và `notes` lúc hoàn tất (JSON và bản in của `bint run`) ghi **`mới xong 1/N giai đoạn`**
-kèm các giai đoạn chưa làm và lệnh lập phiếu con (`bint task new "<mục tiêu>" --parent <id> --depends-on <id>`). Skill `b-do` Bước 4 nêu nguyên văn dòng đó và đề nghị lập
+kèm các giai đoạn chưa làm và lệnh lập phiếu con (`bint task new "<mục tiêu>" --parent <id> --depends-on <id>`). Skill `b-do` Step 4 nêu nguyên văn dòng đó và đề nghị lập
 phiếu con theo Bước 1c; Bint không tự lập hay chạy phiếu con (cần người đồng ý). Plan không có dòng `G-N` thì không ghi gì (plan cũ không đổi hành vi).
 
 **Nối tiếp phiên `b-req` → `b-feat` (driver process).** `b-req` kết thúc bình thường (không dừng chờ người) thì Bint ghi `last_plan`
@@ -671,7 +671,7 @@ bint task ready [--parent <id>] [--json]                             # phiếu c
   con (`--json` thêm `children` chỉ khi có).
 - Giới hạn: khoá chỉ theo từng phiếu, nên hai `task set --depends-on` chạy song song (A→B và B→A) có thể cùng qua
   kiểm chu trình; `task ready` chịu được dữ liệu như vậy (phiếu trong chu trình không bao giờ sẵn sàng).
-- Agent: skill `b-do` (Bước 1c) dạy khi nào tách yêu cầu lớn thành phiếu cha + phiếu con giai đoạn có `depends_on`, lập chúng bằng `task new --parent/--depends-on`, rồi lặp `task ready --parent <cha> --json` + `run b-do --task <id>` tới khi hết phiếu sẵn sàng hoặc một phiếu dừng. `b-req` đọc tài liệu phiếu cha khi phiếu có `parent`, đề xuất tách giai đoạn trong `plan.md` (mục "Đề xuất tách giai đoạn") và không tự lập phiếu con dưới `bint run`.
+- Agent: skill `b-do` (Step 1c) dạy khi nào tách yêu cầu lớn thành phiếu cha + phiếu con giai đoạn có `depends_on`, lập chúng bằng `task new --parent/--depends-on`, rồi lặp `task ready --parent <cha> --json` + `run b-do --task <id>` tới khi hết phiếu sẵn sàng hoặc một phiếu dừng. `b-req` đọc tài liệu phiếu cha khi phiếu có `parent`, đề xuất tách giai đoạn trong `plan.md` (mục "Đề xuất tách giai đoạn") và không tự lập phiếu con dưới `bint run`.
 - TUI (màn Tác vụ): hàng danh sách có `◇` (sẵn sàng) / `⧗` (chờ); phím `P` bật cây kế hoạch (nhánh vẽ bằng ký tự nối cây, phiếu được phụ thuộc đứng trước); phím `R` mở hộp chỉ đọc Đồ thị phụ thuộc của kế hoạch chứa phiếu đang chọn: các bậc theo thứ tự topo, mỗi phiếu kèm trạng thái, dấu sẵn sàng/chờ, phụ thuộc chưa xong, phiếu sẵn sàng kế tiếp; chu trình và phụ thuộc không đọc được hiện riêng.
 
 #### Phiếu trong Git: `.bint/tasks/` và `bint task sync`

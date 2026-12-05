@@ -44,7 +44,7 @@ nhánh đang chạy, chỉ thêm tiền tố và cờ.
 
 | Chốt (`reason_code`) | Đề xuất | Hỏi khi |
 |---|---|---|
-| `large_plan` | Đọc requirement/plan/tasks. Kế hoạch bám yêu cầu thì tiếp tục (resume). Có giai đoạn hoãn (`G-N`) thì lập phiếu con theo Bước 1c của b-do rồi chạy lần lượt | kế hoạch làm khác hẳn phạm vi người dùng nêu |
+| `large_plan` | Đọc requirement/plan/tasks. Kế hoạch bám yêu cầu thì tiếp tục (resume). Có giai đoạn hoãn (`G-N`) thì lập phiếu con theo Step 1c của b-do rồi chạy lần lượt | kế hoạch làm khác hẳn phạm vi người dùng nêu |
 | `open_questions` (câu hỏi mở của b-req) | Trả lời từ mã, tài liệu, tri thức (`bint context "<câu hỏi>"`), ưu tiên phương án đảo ngược được và khớp quy ước sẵn có; ghi `— Trả lời (b-ypass): …` qua `bint task write` | câu trả lời quyết định hành vi sản phẩm người dùng thấy mà repo không gợi ý gì |
 | `feat_question` / `feat_no_changes` | Trả lời như trên bằng `--answer "<câu trả lời>"`. Luồng B′ + `feat_question` mà câu hỏi nói thước đo (bài kiểm tra thăm dò) sai: xem dòng `goal_frozen_modified` | như trên |
 | `review_rounds_exhausted`, `review_not_converging`, `final_verify_failed` | Chỉ khi `choices` có `--accept` / `--fix-round` (`review_rounds_exhausted`, `review_not_converging` và `final_verify_failed` dừng sau hết vòng sửa; `final_verify_failed` dừng ở finalize thì không có): kiểm chứng xanh và phát hiện còn lại chỉ `low`/`nit`: `--accept`; còn phát hiện `medium` trở lên có hướng sửa, hoặc test đỏ: `--fix-round` (thêm tối đa một vòng mỗi tác vụ). Không có các lệnh đó: gỡ nguyên nhân (kiểm chứng đỏ) rồi resume, hoặc hỏi người | sau vòng thêm vẫn đỏ hoặc vẫn không hội tụ; `choices` không có lệnh nào dùng được |
@@ -74,4 +74,4 @@ Kể cả khi bypass, các việc sau vẫn chờ người dùng (nêu lệnh, c
 ## Nhật ký bypass và báo cáo
 
 Giữ một **nhật ký bypass** trong phiên: mỗi quyết định thay người một dòng `tác vụ · chốt · lựa chọn · lý do · lệnh đã chạy`. Báo cáo
-cuối (Bước 4 của b-do) mở đầu bằng nhật ký này, đủ mọi dòng, rồi mới tới phần còn lại, để người dùng rà lại từng chỗ bạn đã quyết thay.
+cuối (Step 4 của b-do) mở đầu bằng nhật ký này, đủ mọi dòng, rồi mới tới phần còn lại, để người dùng rà lại từng chỗ bạn đã quyết thay.

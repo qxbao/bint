@@ -249,7 +249,7 @@ func TestInstallFlowsRejectsNamesOfOtherSkills(t *testing.T) {
 	if exists(root, ".claude/skills/vo-hong/SKILL.md") || exists(root, ".claude/skills/overlays") {
 		t.Fatal("flow trùng tên skill lỗi lint/tên dành riêng không được xuất bản")
 	}
-	if !strings.Contains(readFile(t, root, ".claude/skills/b-do/SKILL.md"), "b-do — điều phối") {
+	if !strings.Contains(readFile(t, root, ".claude/skills/b-do/SKILL.md"), "b-do — orchestrate the agents") {
 		t.Fatal("skill gốc b-do bị đổi")
 	}
 	for _, n := range []string{"mine", "vo-hong", "core-retry", "b-do", "b-mine", "overlays"} {

@@ -32,26 +32,26 @@ skills:
     variants:
       agents: ac52d414df96d261
   b-debug:
-    sha256: d2eca8630aef6695
+    sha256: b8075e3129149515
     published:
       - .agents/skills/b-debug/SKILL.md
       - .claude/skills/b-debug/SKILL.md
     variants:
-      agents: 888746ebd96d3509
+      agents: 23ebb5ae7475ef20
   b-do:
-    sha256: 875332fcc22b6717
+    sha256: 5f950906f2e5c6c9
     published:
       - .agents/skills/b-do/SKILL.md
       - .claude/skills/b-do/SKILL.md
     variants:
-      agents: e0f8f3733cd014ea
+      agents: 244ed64526215982
   b-do-fast:
-    sha256: 268752227b76a48c
+    sha256: 1f1b321e2ff134b2
     published:
       - .agents/skills/b-do-fast/SKILL.md
       - .claude/skills/b-do-fast/SKILL.md
     variants:
-      agents: 7f9361144bf46f35
+      agents: b4d42d188ac0e4e7
   b-feat:
     sha256: 08d27e90f149371f
     published:
@@ -149,12 +149,12 @@ skills:
       .claude/skills/b-ui/floor.md: ce8368dcd8e2dfd7
       .claude/skills/b-ui/scripts/floor.sh: bc58ec96f8da67c0
   b-ypass:
-    sha256: e6da07b20f781164
+    sha256: e6cf0bdf7e9586b0
     published:
       - .agents/skills/b-ypass/SKILL.md
       - .claude/skills/b-ypass/SKILL.md
     variants:
-      agents: dc8782e624cf60e8
+      agents: 767872f11b53912b
   b-ypass-max:
     sha256: 38942dedbb7d38e5
     published:

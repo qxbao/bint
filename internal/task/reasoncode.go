@@ -9,7 +9,7 @@ import "slices"
 // (workflow.Runner.block/fail/interrupt), nên `bint run status`, `resume`, `next` sau đó vẫn đọc lại được; phiếu cũ không có mã thì rỗng.
 // Dừng chờ người hay dừng hẳn mà không phân loại được thì `other`. Thêm mã mới: thêm hằng ở đây VÀ vào ReasonCodes (kèm mô tả).
 const (
-	// Dừng chờ người, có lối ra riêng trong b-do (Bước 3).
+	// Dừng chờ người, có lối ra riêng trong b-do (Step 3).
 	CodeLandConflict           = "land_conflict"              // đưa về cây gốc xung đột (tác vụ worktree): người gỡ rồi resume, hoặc `land --3way`
 	CodeLandConflictUnresolved = "land_conflict_unresolved"   // sau `land --3way` cây gốc còn dấu xung đột: người gỡ tay rồi resume/land
 	CodeLargePlan              = "large_plan"                 // kế hoạch vượt ngưỡng cỡ kế hoạch: người xem kế hoạch rồi mới cho chạy b-feat
