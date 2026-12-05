@@ -121,8 +121,14 @@ func (r *Runner) planAutoRetry(rs *runState, sr *stepRun, stop *task.StepStop, c
 		return nil
 	}
 	rs.autoTries++
+	// Thông báo nêu giờ reset hạn mức: chờ tới đó thay vì theo lịch ngắn (quotareset.go); không tách được thì giữ lịch.
+	wait, resetNote := quotaResetWait(reason, r.now(), dec.Wait)
+	dec.Wait = wait
 	pr := &pendingRetry{dec: dec, step: sr.step, reason: truncate(reason, 200)}
 	msg := fmt.Sprintf("bước %s dừng vì lỗi ngoại cảnh (%s): tự thử lại lần %d/%d sau %s, nối tiếp phiên cũ", sr.step, pr.reason, dec.Attempt, dec.Max, dec.Wait)
+	if resetNote != "" {
+		msg += "; " + resetNote
+	}
 	if rs.session {
 		// Driver session không chờ trong tiến trình: ghi thời điểm thử lại vào bước dừng; `bint run next` trả wait tới lúc đó.
 		pr.retryAt = task.Now(r.now().Add(dec.Wait))

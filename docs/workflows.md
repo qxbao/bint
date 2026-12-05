@@ -597,7 +597,7 @@ cờ chỉ đọc/ghi áp theo từng lần gọi harness, và nối tiếp làm
 
 **Tự phục hồi khi lỗi ngoại cảnh (`workflow.external_retry`).** Bước dừng lớp `external` (5xx/529 quá tải, hạn mức, mất kết nối, harness chết) mà
 nối tiếp được (có phiên, fingerprint cây không đổi) thì Bint không đánh `failed` mà chờ rồi nối tiếp phiên cũ. Khoá là danh sách thời lượng,
-phần tử thứ N là thời gian chờ trước lần tự thử thứ N; mặc định `["30s", "2m", "5m"]`, `[]` = tắt (như trước). Số lần tự thử dùng chung bộ đếm
+phần tử thứ N là thời gian chờ trước lần tự thử thứ N; mặc định `["30s", "2m", "5m"]`, `[]` = tắt (như trước). Riêng lỗi hạn mức mà thông báo nêu giờ reset (`usage limit reached|<epoch>`, `resets 3pm (Asia/Ho_Chi_Minh)`, `try again in 5m`, `retry after 120 seconds`; múi nêu bằng IANA hoặc `UTC`/`GMT±h`) thì lần tự thử chờ tới giờ đó (cộng 30 giây biên, không ngắn hơn bước trong lịch, tối đa 6 giờ), ghi giờ chờ vào `notes`; giờ reset xa hơn 6 giờ (hạn mức tuần), đã qua hay không đọc được thì theo lịch như trên. Số lần tự thử dùng chung bộ đếm
 nối tiếp (`maxContinueExternal` = 3 nên tối đa 3 lần dù lịch dài hơn); mỗi lần nối tiếp đi qua `beginStep` nên ngân sách `limits` vẫn áp.
 Không tự thử với lớp `intrinsic`, `timeout`, `awaiting_human`, khi người huỷ (`Ctrl-C` trong lúc chờ đưa tác vụ về `interrupted`), `--fresh`,
 bước hết hạn thuê, hay khi cây đổi trong lúc chờ. Hết lượt thì `failed`, reason kết thúc bằng "(đã tự thử lại N lần, vẫn lỗi ngoại cảnh)".
