@@ -71,6 +71,12 @@ Kết quả gồm `ticket`, `classification` (`plan`, `reason`, `depth`, `depth_
 `classification.plan` và `classification.depth` khớp quyết định của bạn (Bint có thể nâng vì đường dẫn bảo vệ). Có câu hỏi thì hỏi người
 dùng rồi `bint task set <id> --verify-command … --criteria …` trước khi chạy.
 
+Repo nhiều module (monorepo, mỗi service một `go.mod`): `verify.command` chỉ chạy các module/gói chứa `scope.allow` (vd.
+`cd <module> && go test ./...`), đừng chạy cả repo: module ngoài phạm vi có thể đỏ sẵn (không build được trên máy này) và làm phiếu đỏ
+hoặc bị chặn oan. Trước `bint run`, chạy `go vet ./...` hoặc `go test -run '^$' ./...` ở từng module trong phạm vi để biết gói nào không
+build. Thu hẹp nhưng giữ các module phụ thuộc vào module bị sửa (`replace`, `go.work`). Bint tự nhận lỗi build đỏ sẵn ở gói không đổi, nhưng
+phiếu vẫn dừng ở cổng done chờ người: thu hẹp ngay từ đầu.
+
 **Phiếu lập sai thì sửa, đừng huỷ để lập lại**: đổi đường đi bằng `bint run b-do --task <id> --plan`
 / `--no-plan` / `--depth deep` (khi tác vụ còn `created`); đổi phạm vi bằng
 `bint task set <id> --clear-scope --allow '…'`.

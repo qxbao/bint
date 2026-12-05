@@ -76,6 +76,8 @@ func (r *Runner) doneRerun(ctx context.Context, rs *runState) bool {
 	if v.Passed || v.Voided || v.AcceptedPreexisting || (v.RedClass != redPreexisting && v.RedClass != redUnstable) {
 		return true
 	}
+	// redTestsOf từ chối log có gói build-failed: đỏ build sẵn (redbuild.go) không bao giờ được workflow.preexisting_red: accept chấp nhận, chủ ý:
+	// cổng done vẫn do người quyết.
 	failed, timed, ok := redTestsOf(&v)
 	if !ok {
 		return true

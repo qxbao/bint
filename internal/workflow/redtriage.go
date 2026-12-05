@@ -95,22 +95,32 @@ const triageDefaultTimeout = 10 * time.Minute
 // redTestsOf trả các test đỏ và hết giờ đọc được từ log của v; ok=false khi không phân loại được (định dạng lạ, lỗi build, panic khác, cả gói hết giờ
 // không rõ test nào, quá nhiều test đỏ).
 func redTestsOf(v *task.Verification) (failed, timed []testreport.Test, ok bool) {
-	if v == nil || v.Log == "" {
+	failed, timed, build, ok := redReportOf(v)
+	if !ok || len(build) > 0 {
 		return nil, nil, false
+	}
+	return failed, timed, true
+}
+
+// redReportOf như redTestsOf nhưng chấp nhận gói build-failed (build): có thể không còn test đỏ nào, chỉ có lỗi build. ok=false khi không phân loại
+// được (định dạng lạ, panic khác, cả gói hết giờ không rõ test nào, quá nhiều test hoặc gói đỏ, không có gì đỏ).
+func redReportOf(v *task.Verification) (failed, timed []testreport.Test, build []string, ok bool) {
+	if v == nil || v.Log == "" {
+		return nil, nil, nil, false
 	}
 	data, err := os.ReadFile(v.Log)
 	if err != nil {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	rep := testreport.Parse(string(data))
-	if !strings.HasPrefix(rep.Format, "gotest") || len(rep.BuildFailed) > 0 || len(rep.Panicked) > 0 {
-		return nil, nil, false
+	if !strings.HasPrefix(rep.Format, "gotest") || len(rep.Panicked) > 0 || len(rep.BuildFailed) > triageMaxBuildPkgs {
+		return nil, nil, nil, false
 	}
 	all := append(slices.Clone(rep.Failed), rep.TimedOut...)
-	if len(all) == 0 || len(all) > triageMaxTests || slices.ContainsFunc(all, func(t testreport.Test) bool { return t.Package == "" || t.Name == "" }) {
-		return nil, nil, false
+	if len(all)+len(rep.BuildFailed) == 0 || len(all) > triageMaxTests || slices.ContainsFunc(all, func(t testreport.Test) bool { return t.Package == "" || t.Name == "" }) {
+		return nil, nil, nil, false
 	}
-	return rep.Failed, rep.TimedOut, true
+	return rep.Failed, rep.TimedOut, rep.BuildFailed, true
 }
 
 // goFlagsTimeoutOK tách cờ của lệnh `go test` thuần và trần -timeout của nó (mặc định của go test khi không đặt). Nhận cả cờ có giá trị
@@ -137,28 +147,44 @@ func goFlagsTimeoutOK(cmd string) ([]string, time.Duration, bool) {
 // rồi nếu còn đỏ thì trên mốc tác vụ (cũng đỏ → preexisting); còn lại là code. logBase là tiền tố tệp log ("verify-3", "check-9").
 // rerunTimed=false (cổng hẹp): test hết giờ không chạy lại vì lần chạy lại có thể tốn gấp đôi trần; hết giờ ở cổng hẹp là chưa kết luận, kiểm rộng sau đó
 // đo lại. Khi đó lần đỏ chỉ vì hết giờ là timeout ngay, không chạy gì. ok=false: không phân loại được (log lạ, không chạy lại được, bị huỷ: xem ctx.Err()).
-func (r *Runner) redRerun(ctx context.Context, rs *runState, v task.Verification, logBase string, rerunTimed bool) (class string, names []string, ok bool) {
-	failed, timed, parsed := redTestsOf(&v)
+//
+// Gói build-failed (build; có cả trong names, kèm " [build failed]") chỉ phân loại được khi mọi gói đều đỏ build sẵn ở mốc (buildPreexisting: không có
+// tệp nào của tác vụ trong gói, và gói cũng không build được ở mốc); không thì ok=false (đỏ do mã, như trước). Khi đó phần test vẫn chạy như thường,
+// nhưng lớp cuối không thể là flaky/timeout (lần kiểm chứng vẫn đỏ vì lỗi build, không được ghi thành xanh): thành preexisting.
+func (r *Runner) redRerun(ctx context.Context, rs *runState, v task.Verification, logBase string, rerunTimed bool) (class string, names, build []string, ok bool) {
+	failed, timed, build, parsed := redReportOf(&v)
 	if !parsed {
-		return "", nil, false
+		return "", nil, nil, false
 	}
 	root, err := r.RootFor(rs.t)
 	if err != nil {
-		return "", nil, false
+		return "", nil, nil, false
 	}
 	flags, limit, known := goFlagsTimeoutOf(v, root)
 	if !known {
-		return "", nil, false
+		return "", nil, nil, false
+	}
+	if len(build) > 0 && !r.buildPreexisting(ctx, rs, root, build, flags, limit, logBase, v.Log) {
+		return "", nil, nil, false
 	}
 	all := append(slices.Clone(failed), timed...)
 	names = make([]string, len(all))
 	for i, x := range all {
 		names[i] = x.String()
 	}
+	finish := func(class string) (string, []string, []string, bool) {
+		if len(build) > 0 && (class == redFlaky || class == redTimeout) {
+			class = redPreexisting
+		}
+		return class, append(names, buildNames(build)...), build, true
+	}
+	if len(all) == 0 {
+		return finish(redPreexisting)
+	}
 	rerun := all
 	if !rerunTimed {
 		if len(failed) == 0 {
-			return redTimeout, names, true
+			return finish(redTimeout)
 		}
 		rerun = failed
 	}
@@ -193,7 +219,7 @@ func (r *Runner) redRerun(ctx context.Context, rs *runState, v task.Verification
 	cur, curRep, ran := run(root, rerun, "rerun")
 	switch {
 	case ctx.Err() != nil, !ran:
-		return "", nil, false
+		return "", nil, nil, false
 	case cur.OK() && len(failed) == 0:
 		class = redTimeout
 	case cur.OK():
@@ -206,10 +232,10 @@ func (r *Runner) redRerun(ctx context.Context, rs *runState, v task.Verification
 			}
 		}
 		if ctx.Err() != nil {
-			return "", nil, false
+			return "", nil, nil, false
 		}
 	}
-	return class, names, true
+	return finish(class)
 }
 
 // limitOf là trần -timeout của lệnh đã chạy của v (mặc định của go test khi không đặt).
@@ -230,7 +256,7 @@ func (r *Runner) triageRed(ctx context.Context, rs *runState) bool {
 	if v.Passed || v.Voided || v.RedClass != "" || v.Reason != "" || v.RunID == "" {
 		return true
 	}
-	class, names, ok := r.redRerun(ctx, rs, v, fmt.Sprintf("verify-%d", n), true)
+	class, names, build, ok := r.redRerun(ctx, rs, v, fmt.Sprintf("verify-%d", n), true)
 	if ctx.Err() != nil {
 		r.interrupt(rs, "người dùng huỷ khi chạy lại test đỏ")
 		return false
@@ -263,14 +289,33 @@ func (r *Runner) triageRed(ctx context.Context, rs *runState) bool {
 		rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("kiểm chứng đỏ chỉ vì hết giờ (%s) và các test đó xanh khi chạy lại với trần %s: không phải lỗi mã, "+
 			"không mở vòng sửa; nên đặt -timeout lớn hơn trong verify.command", list, 2*limitOf(v)))
 	case redPreexisting:
+		if len(build) > 0 {
+			rs.res.Notes = append(rs.res.Notes, "kiểm chứng đỏ do lỗi build ở "+strings.Join(build, ", ")+": tác vụ không đổi tệp nào trong các gói đó và chúng cũng "+
+				"không build được ở mốc tác vụ (đỏ build sẵn từ trước): không mở vòng sửa; cổng done vẫn cần người quyết. Nên thu hẹp verify.command về "+
+				"các module/gói trong phạm vi (scope.allow) thay vì chạy cả repo")
+			if len(names) > len(build) {
+				rs.res.Notes = append(rs.res.Notes, "kiểm chứng đỏ còn ở các test trong "+list+": đỏ sẵn ở mốc hoặc không do mã theo luật phân loại test (flaky, hết giờ)")
+			}
+			break
+		}
 		rs.res.Notes = append(rs.res.Notes, "kiểm chứng đỏ ở "+list+" nhưng các test đó cũng đỏ ở mốc tác vụ (đỏ sẵn từ trước): không mở vòng sửa; "+
 			"cổng done vẫn cần người quyết (sửa riêng, hoặc xác nhận)")
+	case redCode:
+		if len(build) > 0 {
+			rs.res.Notes = append(rs.res.Notes, preexistingBuildNote(build))
+		}
 	case redUnstable:
 		rs.res.Notes = append(rs.res.Notes, "kiểm chứng đỏ ở "+list+" và chạy lại ở mốc cũng đỏ, nhưng cây mốc từng xanh ở các gói đó: coi là test nhạy tải, "+
 			"không mở vòng sửa; cổng done chạy lại tuần tự lúc máy rảnh")
 	}
 	r.logf("  phân loại kiểm chứng đỏ: %s (%s)", class, list)
 	return true
+}
+
+// preexistingBuildNote: ghi chú cho lớp code khi lần kiểm chứng còn kèm gói build đỏ sẵn ở mốc (không cần sửa, ngoài phạm vi tác vụ).
+func preexistingBuildNote(build []string) string {
+	return "các gói " + strings.Join(build, ", ") + " không build được và đỏ sẵn ở mốc tác vụ (không do thay đổi này): không cần sửa, đừng sửa module ngoài phạm vi; " +
+		"chỉ sửa phần đỏ do mã còn lại"
 }
 
 // triageGate phân loại lần kiểm hẹp cổng lõi cuối của B′ khi nó đỏ (redRerun, không chạy lại test hết giờ). Lớp khác code (hết giờ, test hay đỏ, đỏ
@@ -286,7 +331,7 @@ func (r *Runner) triageGate(ctx context.Context, rs *runState) bool {
 	if g.Passed || g.Voided || g.Skipped != "" || g.RedClass != "" || !strings.HasPrefix(g.Reason, checkGateReason) {
 		return true
 	}
-	class, names, ok := r.redRerun(ctx, rs, g, fmt.Sprintf("check-%d", n), false)
+	class, names, build, ok := r.redRerun(ctx, rs, g, fmt.Sprintf("check-%d", n), false)
 	if ctx.Err() != nil {
 		r.interrupt(rs, "người dùng huỷ khi chạy lại test đỏ của kiểm hẹp")
 		return false
@@ -309,6 +354,8 @@ func (r *Runner) triageGate(ctx context.Context, rs *runState) bool {
 	if class != redCode {
 		rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("luồng B′: kiểm hẹp cổng lõi đỏ ở %s nhưng không do mã (%s: hết giờ, test hay đỏ hoặc đỏ sẵn ở mốc): "+
 			"không mở lượt sửa lõi; kiểm rộng sau đó đo lại", list, class))
+	} else if len(build) > 0 {
+		rs.res.Notes = append(rs.res.Notes, preexistingBuildNote(build))
 	}
 	return true
 }
