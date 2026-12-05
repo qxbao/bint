@@ -79,6 +79,7 @@ var Dialect = hookcore.Dialect{
 	PromptOutput:       hookcore.ClaudeStylePromptOutput,
 	SessionStartOutput: hookcore.ClaudeStyleSessionStartOutput,
 	Usage:              TranscriptUsage,
+	UsageModels:        TranscriptModelUsage,
 	// Guardrail (H1): Claude Code hỗ trợ đủ remind (additionalContext), ask, deny và chặn Stop.
 	PreToolDecisions: []string{"deny", "ask"}, RemindPreTool: true,
 	PreToolDecide: hookcore.ClaudeStylePreToolDecide, StopOutput: hookcore.ClaudeStyleStopOutput,

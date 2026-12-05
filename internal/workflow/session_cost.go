@@ -110,10 +110,10 @@ func (r *Runner) fillSubagentUsage(rs *runState, res *eval.AgentResult, sr *step
 	}
 	if continued && len(delta.Models) == 0 {
 		zero := 0.0 // bước nối tiếp không phát sinh gì sau mốc trước; bước thường usage rỗng giữ unknown (nil) như trước GĐ2
-		res.CostUSD = &zero
+		res.CostUSD, res.CostEstimated = &zero, true
 		return
 	}
-	res.CostUSD = delta.Cost(r.Cfg.Harnesses.Claude.Pricing)
+	res.CostUSD, res.CostEstimated = delta.Cost(r.Cfg.Harnesses.Claude.Pricing), true
 	if res.CostUSD == nil {
 		rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("%s: model %q của subagent %s không có giá nên chi phí unknown — đặt harnesses.claude.pricing để tính",
 			step, u.Model(), agentID))
@@ -158,7 +158,7 @@ func (r *Runner) saveSessionSpend(rs *runState) {
 	if !rs.session || rs.runID == "" {
 		return
 	}
-	sp := &task.SessionSpend{RunID: rs.runID, Cost: rs.spent, CostUnknown: rs.costMissing, Turns: rs.turns}
+	sp := &task.SessionSpend{RunID: rs.runID, Cost: rs.spent, CostUnknown: rs.costMissing, CostEstimated: rs.costEstimated, SourceKnown: !rs.costSourceUnknown, Turns: rs.turns}
 	if t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error { t.State.SessionSpend = sp; return nil }); err == nil {
 		rs.t = t
 	}

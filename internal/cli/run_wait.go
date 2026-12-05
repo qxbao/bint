@@ -132,6 +132,8 @@ type runWaitResult struct {
 	Waiting     string   `json:"waiting,omitempty"`
 	CostUSD     *float64 `json:"cost_usd,omitempty"`
 	CostPartial bool     `json:"cost_partial,omitempty"`
+	// CostSource: estimated khi tổng có phần do Bint quy từ token (không phải harness báo), reported khi mọi phần do harness báo.
+	CostSource string `json:"cost_source,omitempty"`
 }
 
 func waitSummary(t *task.Task, outcome string, waited time.Duration) runWaitResult {
@@ -187,7 +189,7 @@ func printWaitSummary(w io.Writer, res runWaitResult) {
 		if res.CostPartial {
 			note = " (chưa đủ: có lượt không báo chi phí)"
 		}
-		fmt.Fprintf(w, "Chi phí các lượt con: %.4f USD%s\n", *res.CostUSD, note)
+		fmt.Fprintf(w, "Chi phí các lượt con: %s%s\n", costText(*res.CostUSD, res.CostSource), note)
 	}
 	if res.ResumeCommand != "" {
 		fmt.Fprintf(w, "Tiếp tục: %s\n", res.ResumeCommand)
@@ -291,6 +293,7 @@ Harness không có chế độ chạy nền: đặt --timeout dưới giới h�
 					// Chi phí cần nạp spool vào cơ sở dữ liệu: chỉ làm một lần ở cuối, không đối chiếu ghi state.
 					if tr, err := app.TaskRuns(ctx, ws, app.TaskRunsOptions{Ref: t.State.ID, NoReconcile: true}); err == nil && tr.TotalUSD != nil {
 						res.CostUSD, res.CostPartial = tr.TotalUSD, tr.TotalPartial
+						res.CostSource = tr.TotalSource
 					}
 				}
 				if asJSON {

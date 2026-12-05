@@ -7,11 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"bint/internal/config"
+	"bint/internal/eval"
 	adapters "bint/internal/harness"
 	"bint/internal/harness/claude"
 	"bint/internal/harness/hookcore"
+	"bint/internal/task"
 )
 
 func fixedUsage(model string, out int64, turns int) func(string) (*claude.Usage, string) {
@@ -74,8 +77,11 @@ func TestSessionCompleteReadsSubagentTranscript(t *testing.T) {
 	if c.Result.Model != "claude-sonnet-5-5" {
 		t.Fatalf("model %q", c.Result.Model)
 	}
-	if got := loadTask(t, h, tk.State.ID).State.SessionSpend; got == nil || math.Abs(got.Cost-want) > 1e-9 || got.Turns != 2 || got.CostUnknown {
-		t.Fatalf("SessionSpend: %+v", got)
+	if got := loadTask(t, h, tk.State.ID).State.SessionSpend; got == nil || math.Abs(got.Cost-want) > 1e-9 || got.Turns != 2 || got.CostUnknown || !got.CostEstimated {
+		t.Fatalf("SessionSpend: %+v (chi phí từ transcript phải đánh dấu CostEstimated)", got)
+	}
+	if c.Result.CostSource != "estimated" {
+		t.Fatalf("bước phải mang cost_source = estimated: %+v", c.Result)
 	}
 }
 
@@ -294,5 +300,67 @@ func TestSessionNextSubagentMatchesDefinitions(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("không có định nghĩa subagent %q", a.Subagent)
+	}
+}
+
+func TestCostSourceOfResult(t *testing.T) {
+	v := 1.0
+	for _, tc := range []struct {
+		name string
+		res  eval.AgentResult
+		want string
+	}{
+		{"harness báo", eval.AgentResult{CostUSD: &v}, "reported"},
+		{"Bint quy từ token", eval.AgentResult{CostUSD: &v, CostEstimated: true}, "estimated"},
+		{"unknown", eval.AgentResult{CostEstimated: true}, ""},
+	} {
+		if got := costSourceOf(tc.res); got != tc.want {
+			t.Errorf("%s: %q, muốn %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// SessionSpend mới ghi nguồn chi phí (SourceKnown, CostEstimated); state cũ (không có SourceKnown) giữ nguyên trạng "không chắc" qua
+// các lần ghi sau thay vì được coi là reported.
+func TestSessionSpendCostSourceAcrossUpgrade(t *testing.T) {
+	h := newHarness(t)
+	h.behave = featWrites(h, nil)
+	r := h.runner()
+	tk := h.newSession(r, NewTaskOptions{Plan: ptr(false)})
+	id := tk.State.ID
+	ctx := context.Background()
+	a, err := h.runner().Next(ctx, NextOptions{TaskRef: id})
+	if err != nil || a.Action != ActionAgent {
+		t.Fatal(a, err)
+	}
+	h.subagent(a)
+	rc := h.runner()
+	rc.SubagentUsage = fixedUsage("claude-sonnet-5-5", 100_000, 2)
+	if _, err := rc.Complete(ctx, CompleteOptions{TaskRef: id, RunID: a.RunID, AgentID: "A1"}); err != nil {
+		t.Fatal(err)
+	}
+	sp := loadTask(t, h, id).State.SessionSpend
+	if sp == nil || !sp.SourceKnown || !sp.CostEstimated {
+		t.Fatalf("SessionSpend mới: %+v", sp)
+	}
+	// Giả lập state do bản cũ ghi: có chi phí nhưng không có cờ nguồn.
+	if _, err := h.tasks.Update(id, time.Now(), func(tt *task.Task) error {
+		tt.State.SessionSpend = &task.SessionSpend{RunID: sp.RunID, Cost: sp.Cost, Turns: sp.Turns}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a2, err := h.runner().Next(ctx, NextOptions{TaskRef: id})
+	if err != nil || a2.Action != ActionAgent {
+		t.Fatal(a2, err)
+	}
+	h.subagent(a2)
+	rc = h.runner()
+	rc.SubagentUsage = fixedUsage("claude-sonnet-5-5", 100_000, 2)
+	if _, err := rc.Complete(ctx, CompleteOptions{TaskRef: id, RunID: a2.RunID, AgentID: "A2"}); err != nil {
+		t.Fatal(err)
+	}
+	if sp := loadTask(t, h, id).State.SessionSpend; sp == nil || sp.SourceKnown {
+		t.Fatalf("state cũ phải giữ nguồn không chắc: %+v", sp)
 	}
 }

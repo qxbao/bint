@@ -165,7 +165,9 @@ func newRunsCmd(stdio IO) *cobra.Command {
 					Signals     []runlog.Signal `json:"signals"`
 					Events      []ev            `json:"events"`
 					Artifacts   []art           `json:"artifacts"`
-				}{Run: toJSON(run), Label: label, LabelReason: why, Signals: sigs, Events: []ev{}, Artifacts: []art{}}
+					CostUSD     *float64        `json:"cost_usd,omitempty"`
+					CostSource  string          `json:"cost_source,omitempty"`
+				}{Run: toJSON(run), Label: label, LabelReason: why, Signals: sigs, Events: []ev{}, Artifacts: []art{}, CostUSD: d.CostUSD, CostSource: d.CostSource}
 				if out.Signals == nil {
 					out.Signals = []runlog.Signal{}
 				}
@@ -192,6 +194,9 @@ func newRunsCmd(stdio IO) *cobra.Command {
 			fmt.Fprintf(w, "Worktree:     %s\n", orDash(run.Worktree.String))
 			fmt.Fprintf(w, "Thời gian:    %s → %s (%s)\n", fmtTime(run.StartedAt.String), fmtTime(run.FinishedAt.String), fmtDuration(run))
 			fmt.Fprintf(w, "Nhãn:         %s (%s)\n", label, why)
+			if d.CostUSD != nil {
+				fmt.Fprintf(w, "Chi phí:      %s\n", costText(*d.CostUSD, d.CostSource))
+			}
 			if len(sigs) > 0 {
 				fmt.Fprintln(w, "\nTín hiệu kết quả:")
 				for _, sg := range sigs {

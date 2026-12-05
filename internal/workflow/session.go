@@ -311,7 +311,8 @@ func (r *Runner) claimSession(rs *runState, open bool) error {
 	}
 	rs.t, rs.runID, rs.res.RunID = nt, run, run
 	if spend != nil { // ngân sách b-do đã dùng ở các lệnh trước của cùng lượt cha
-		rs.spent, rs.turns, rs.costMissing, rs.costKnown = spend.Cost, spend.Turns, spend.CostUnknown, spend.Cost > 0
+		rs.spent, rs.turns, rs.costMissing, rs.costKnown, rs.costEstimated = spend.Cost, spend.Turns, spend.CostUnknown, spend.Cost > 0, spend.CostEstimated
+		rs.costSourceUnknown = spend.Cost > 0 && !spend.SourceKnown
 	}
 	r.RunID = run
 	if opened {

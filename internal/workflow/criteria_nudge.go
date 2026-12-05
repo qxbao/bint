@@ -72,6 +72,7 @@ func (r *Runner) criteriaNudge(ctx context.Context, rs *runState, sr *stepRun, r
 	sr.usageBase = base
 	res.Duration += n.Duration
 	res.CostUSD = addCost(res.CostUSD, n.CostUSD)
+	res.CostEstimated = res.CostEstimated || n.CostEstimated
 	res.InputTokens = addCount(res.InputTokens, n.InputTokens)
 	res.OutputTokens = addCount(res.OutputTokens, n.OutputTokens)
 	res.NumTurns = addCount(res.NumTurns, n.NumTurns)

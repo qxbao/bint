@@ -231,6 +231,9 @@ func (m *Model) detailLines(env ui.Env, d *app.RunDetail, w int) []string {
 	cost := ""
 	if d.CostUSD != nil {
 		cost = fmt.Sprintf("$%.4f", *d.CostUSD)
+		if d.CostSource == runlog.CostEstimated {
+			cost = "≈" + cost // Bint quy từ token, không phải số harness báo
+		}
 	}
 	kv("cost", cost)
 	tok := ""

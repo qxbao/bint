@@ -56,7 +56,7 @@ func (w *Workspace) OpenStore(ctx context.Context) (*store.Store, error) {
 
 // Ingest nạp hàng đợi spool vào cơ sở dữ liệu.
 func (w *Workspace) Ingest(ctx context.Context, s *store.Store, now time.Time) (runlog.IngestResult, error) {
-	res, err := runlog.Ingest(ctx, s, w.Paths.Spool, now, runlog.DefaultStaleAfter)
+	res, err := runlog.IngestWith(ctx, s, w.Paths.Spool, now, runlog.DefaultStaleAfter, claudeCostEstimator(w.Config))
 	if err != nil {
 		return res, fmt.Errorf("nạp spool: %w", err)
 	}

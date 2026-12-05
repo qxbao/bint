@@ -103,3 +103,52 @@ func TestPriceForOverrideAndDateSuffix(t *testing.T) {
 		t.Fatalf("lượt prompt dài phải tính bậc giá dài: %v", c)
 	}
 }
+
+// Lỗi scanner (dòng vượt giới hạn) ⇒ nil, không trả usage thiếu các dòng sau đó.
+func TestSubagentUsageScannerErrorReturnsNil(t *testing.T) {
+	old := usageScanMax
+	usageScanMax = 1 << 10 // bộ đệm đầu 1 MB là sàn: dòng 2 MB vẫn vượt
+	defer func() { usageScanMax = old }()
+	p := writeTranscript(t,
+		asst("m1", "claude-sonnet-5-5", 10, 5, 0, 0),
+		`{"type":"user","message":{"content":"`+strings.Repeat("x", 2<<20)+`"}}`,
+		asst("m2", "claude-sonnet-5-5", 20, 30, 0, 0),
+	)
+	if u := SubagentUsage(p); u != nil {
+		t.Fatalf("lỗi scanner phải trả nil, được %+v", u)
+	}
+	if ms := TranscriptModelUsage(p); ms != nil {
+		t.Fatalf("TranscriptModelUsage phải nil, được %+v", ms)
+	}
+}
+
+// Dòng cuối bị cắt (JSON hỏng, không có xuống dòng) không được tính như một thông điệp; các dòng đầy đủ trước nó vẫn tính.
+func TestSubagentUsageTruncatedLastLineIgnored(t *testing.T) {
+	good := asst("m1", "claude-sonnet-5-5", 10, 5, 0, 0)
+	cut := asst("m2", "claude-sonnet-5-5", 999, 999, 0, 0)
+	p := filepath.Join(t.TempDir(), "t.jsonl")
+	if err := os.WriteFile(p, []byte(good+"\n"+cut[:len(cut)-12]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u := SubagentUsage(p)
+	if u == nil || u.Turns != 1 || u.Models[0].Input != 10 || u.Models[0].Output != 5 {
+		t.Fatalf("%+v", u)
+	}
+}
+
+// TranscriptModelUsage (cho hook) tách theo model; nhiều model có hai mục.
+func TestTranscriptModelUsageMultiModel(t *testing.T) {
+	p := writeTranscript(t,
+		asst("m1", "claude-sonnet-5-5", 10, 5, 100, 0),
+		asst("m2", "claude-haiku-4-5", 20, 30, 0, 1000),
+		asst("m3", "claude-sonnet-5-5", 1, 1, 0, 0),
+	)
+	ms := TranscriptModelUsage(p)
+	if len(ms) != 2 || ms[0].Model != "claude-haiku-4-5" || ms[0].Input != 20 || ms[0].CacheRead != 1000 ||
+		ms[1].Model != "claude-sonnet-5-5" || ms[1].Input != 11 || ms[1].Output != 6 || ms[1].CacheWrite != 100 {
+		t.Fatalf("%+v", ms)
+	}
+	if TranscriptModelUsage(filepath.Join(t.TempDir(), "khong-co")) != nil {
+		t.Fatal("tệp không có phải nil")
+	}
+}

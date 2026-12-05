@@ -114,7 +114,9 @@ type RunDetail struct {
 	Artifacts []runlog.Artifact
 	Events    []runlog.EventRow
 	// Chi phí và token của lượt; nil khi không có.
-	CostUSD      *float64
+	CostUSD *float64
+	// CostSource: reported | estimated; rỗng = chưa rõ hoặc không có chi phí.
+	CostSource   string
 	InputTokens  *int64
 	OutputTokens *int64
 }
@@ -142,6 +144,7 @@ func ShowRun(ctx context.Context, r *RunsWS, o RunsShowOptions) (*RunDetail, err
 	if m, merr := runlog.GetRunMeta(ctx, r.Store.DB, run.RunID); merr == nil {
 		if m.CostUSD.Valid {
 			d.CostUSD = &m.CostUSD.Float64
+			d.CostSource = m.CostSource.String
 		}
 		if m.InputTokens.Valid {
 			d.InputTokens = &m.InputTokens.Int64

@@ -23,6 +23,7 @@ import (
 	"bint/internal/harness/codex"
 	"bint/internal/harness/hookcore"
 	"bint/internal/iso"
+	"bint/internal/runlog"
 	"bint/internal/skills"
 	"bint/internal/spool"
 	"bint/internal/task"
@@ -164,14 +165,16 @@ type RunOptions struct {
 
 // StepResult là kết quả một bước agent.
 type StepResult struct {
-	Step     string   `json:"step"`
-	RunID    string   `json:"run_id"`
-	Harness  string   `json:"harness,omitempty"`
-	Model    string   `json:"model,omitempty"`
-	Status   string   `json:"status"` // completed | failed | interrupted
-	CostUSD  *float64 `json:"cost_usd"`
-	Duration string   `json:"duration"`
-	Error    string   `json:"error,omitempty"`
+	Step    string   `json:"step"`
+	RunID   string   `json:"run_id"`
+	Harness string   `json:"harness,omitempty"`
+	Model   string   `json:"model,omitempty"`
+	Status  string   `json:"status"` // completed | failed | interrupted
+	CostUSD *float64 `json:"cost_usd"`
+	// CostSource: reported (harness báo) | estimated (Bint quy từ token theo bảng giá); rỗng khi không có chi phí.
+	CostSource string `json:"cost_source,omitempty"`
+	Duration   string `json:"duration"`
+	Error      string `json:"error,omitempty"`
 	// HumanWrites: tệp bị đổi trong bước chỉ đọc nhưng được miễn vì người ghi qua Bint (nhật ký ghi).
 	HumanWrites []string `json:"human_writes,omitempty"`
 	// StopClass là lớp lý do dừng (ClassifyStop; rỗng = hoàn thành bình thường), Continuable: có thể nối tiếp phiên
@@ -194,6 +197,8 @@ type Result struct {
 	// bước không báo (vd. Codex) thì null, phần đã biết nằm ở CostPartialUSD.
 	CostUSD        *float64 `json:"cost_usd"`
 	CostPartialUSD *float64 `json:"cost_usd_partial,omitempty"`
+	// CostSource của tổng: estimated nếu có bước nào do Bint quy từ token, reported nếu mọi bước đều do harness báo; rỗng khi không có tổng.
+	CostSource string `json:"cost_source,omitempty"`
 	// Questions: câu hỏi chờ người trả lời (tác vụ blocked).
 	Questions []string `json:"questions,omitempty"`
 	Notes     []string `json:"notes,omitempty"`
@@ -238,6 +243,10 @@ type runState struct {
 	costKnown bool
 	// costMissing: có bước chạy xong mà harness không báo chi phí.
 	costMissing bool
+	// costEstimated: có bước có chi phí do Bint quy từ token (không phải harness báo).
+	costEstimated bool
+	// costSourceUnknown: tổng mang từ state cũ (trước khi có SourceKnown) nên không biết phần nào do Bint ước tính: cost_source để trống.
+	costSourceUnknown bool
 	// turns: tổng số lượt agent đã dùng trong lượt điều phối (chỉ tính bước báo num_turns).
 	turns        int64
 	limit        config.PerRunLimits
@@ -1240,6 +1249,7 @@ func (r *Runner) runStep(ctx context.Context, rs *runState, step string) bool {
 			if first.CostUSD != nil && res.CostUSD != nil {
 				sum := *first.CostUSD + *res.CostUSD
 				res.CostUSD = &sum
+				res.CostEstimated = res.CostEstimated || first.CostEstimated
 			}
 		}
 	} else {
@@ -1579,7 +1589,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	if model == "" {
 		model = sr.reqModel
 	}
-	srr := StepResult{Step: step, RunID: child, Harness: sr.harness, Model: model, CostUSD: res.CostUSD, Duration: res.Duration.Round(time.Second).String(), Error: res.Error, HumanWrites: humanWrites,
+	srr := StepResult{Step: step, RunID: child, Harness: sr.harness, Model: model, CostUSD: res.CostUSD, CostSource: costSourceOf(res), Duration: res.Duration.Round(time.Second).String(), Error: res.Error, HumanWrites: humanWrites,
 		Profile: sr.profileID()}
 	status, endReason := "completed", ""
 	switch {
@@ -3120,8 +3130,20 @@ func (r *Runner) finish(rs *runState) {
 			payload["cost_usd_partial"] = c
 			rs.res.CostPartialUSD = &c
 		} else {
+			// Tổng của các lượt con: chỉ cộng một lần (con không ghi vào lượt cha), nguồn estimated nếu có con do Bint quy từ token.
 			payload["cost_usd"] = c
 			rs.res.CostUSD = &c
+			switch {
+			case rs.costEstimated:
+				rs.res.CostSource = runlog.CostEstimated
+			case rs.costSourceUnknown:
+				// state cũ (trước SourceKnown): không biết phần nào ước tính, để trống thay vì nhận là reported
+			default:
+				rs.res.CostSource = runlog.CostReported
+			}
+			if rs.res.CostSource != "" {
+				payload["cost_source"] = rs.res.CostSource
+			}
 		}
 	}
 	r.emitRun(rs.runID, spool.WorkflowFinished, payload)

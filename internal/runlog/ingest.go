@@ -32,6 +32,13 @@ type IngestResult struct {
 // Ingest nạp mọi tệp chờ trong spoolDir. An toàn khi nhiều tiến trình cùng chạy:
 // trùng lặp bị loại bởi khoá chính event_id.
 func Ingest(ctx context.Context, s *store.Store, spoolDir string, now time.Time, staleAfter time.Duration) (IngestResult, error) {
+	return IngestWith(ctx, s, spoolDir, now, staleAfter, nil)
+}
+
+// IngestWith như Ingest, kèm bộ ước tính chi phí (nil = không ước tính): lượt đã kết thúc mà harness không báo cost_usd được quy từ
+// usage_models của session.ended (cost.go), đánh dấu cost_source = estimated. Hook không tính chi phí; việc đó nằm ở bước nạp này,
+// và bước nạp không đọc tệp ngoài DB.
+func IngestWith(ctx context.Context, s *store.Store, spoolDir string, now time.Time, staleAfter time.Duration, est CostEstimator) (IngestResult, error) {
 	var res IngestResult
 	files, err := spool.Pending(spoolDir)
 	if err != nil {
@@ -50,7 +57,7 @@ func Ingest(ctx context.Context, s *store.Store, spoolDir string, now time.Time,
 			}
 			continue
 		}
-		added, dups, err := ingestFile(ctx, s.DB, events, now)
+		added, dups, err := ingestFile(ctx, s.DB, events, now, est)
 		if err != nil {
 			return res, fmt.Errorf("%s: %w", f, err)
 		}
@@ -73,7 +80,7 @@ func Ingest(ctx context.Context, s *store.Store, spoolDir string, now time.Time,
 	return res, nil
 }
 
-func ingestFile(ctx context.Context, db *sql.DB, events []spool.Event, now time.Time) (added, dups int, err error) {
+func ingestFile(ctx context.Context, db *sql.DB, events []spool.Event, now time.Time, est CostEstimator) (added, dups int, err error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, 0, err
@@ -84,7 +91,7 @@ func ingestFile(ctx context.Context, db *sql.DB, events []spool.Event, now time.
 		}
 	}()
 	for _, e := range events {
-		ok, err := applyEvent(ctx, tx, e, now)
+		ok, err := applyEvent(ctx, tx, e, now, est)
 		if err != nil {
 			return 0, 0, fmt.Errorf("sự kiện %s: %w", e.EventID, err)
 		}
@@ -98,7 +105,7 @@ func ingestFile(ctx context.Context, db *sql.DB, events []spool.Event, now time.
 }
 
 // applyEvent ghi một sự kiện; trả false nếu event_id đã tồn tại.
-func applyEvent(ctx context.Context, tx *sql.Tx, e spool.Event, now time.Time) (bool, error) {
+func applyEvent(ctx context.Context, tx *sql.Tx, e spool.Event, now time.Time, est CostEstimator) (bool, error) {
 	var exists int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE event_id = ?`, e.EventID).Scan(&exists); err != nil {
 		return false, err
@@ -135,6 +142,13 @@ func applyEvent(ctx context.Context, tx *sql.Tx, e spool.Event, now time.Time) (
 	if e.Type == spool.WorkflowFinished && e.RunID != "" {
 		if aid := str(e.Payload, "agent_id"); aid != "" {
 			if err := adoptAgentEvents(ctx, tx, runID, aid); err != nil {
+				return false, err
+			}
+		}
+	}
+	if est != nil {
+		if e.Type == spool.SessionEnded {
+			if err := estimateSessionCost(ctx, tx, runID, est); err != nil {
 				return false, err
 			}
 		}

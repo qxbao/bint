@@ -6,6 +6,7 @@ import (
 	"bint/internal/app"
 	"bint/internal/flow"
 	"bint/internal/i18n"
+	"bint/internal/runlog"
 	"bint/internal/task"
 	"bint/internal/tui/components/meter"
 	"bint/internal/tui/components/text"
@@ -63,7 +64,7 @@ func pipelineSteps(t *task.Task, r app.TaskRunsResult, loaded bool) []stepView {
 			v.glyph, v.role = "▶", theme.Accent
 		}
 		if loaded && s.Count > 0 {
-			v.cost, v.costOK = meter.Money(s.CostUSD, s.CostMissing), true
+			v.cost, v.costOK = moneyOf(s.CostUSD, s.CostMissing, s.CostEstimated), true
 		}
 		out = append(out, v)
 	}
@@ -83,7 +84,7 @@ func (m *Model) spotlightLines(env ui.Env, t *task.Task, w int) []string {
 	badge := meter.Badge(th, role, m.statusName(st.Status))
 	head := badge + " " + th.S(theme.Muted, short(st.ID))
 	if loaded && r.TotalUSD != nil || loaded && r.TotalPartial {
-		cost := m.t("tk.spot.total") + " " + meter.Money(r.TotalUSD, r.TotalPartial)
+		cost := m.t("tk.spot.total") + " " + moneyOf(r.TotalUSD, r.TotalPartial, r.TotalSource == runlog.CostEstimated)
 		if pad := w - text.Width(ansiStrip(head)) - text.Width(cost) - 2; pad >= 0 {
 			head += strings.Repeat(" ", pad+2) + th.S(theme.Key, cost)
 		}

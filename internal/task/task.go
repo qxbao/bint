@@ -823,7 +823,12 @@ type SessionSpend struct {
 	RunID string  `json:"run_id"` // lượt cha; lượt cha mới (sau resume) bắt đầu từ 0
 	Cost  float64 `json:"cost_usd"`
 	// CostUnknown: có bước chạy xong mà không biết chi phí (không có transcript hoặc model không có giá).
-	CostUnknown bool  `json:"cost_unknown,omitempty"`
+	CostUnknown bool `json:"cost_unknown,omitempty"`
+	// CostEstimated: có bước có chi phí do Bint quy từ token (không phải harness báo); lượt cha mang nguồn estimated.
+	CostEstimated bool `json:"cost_estimated,omitempty"`
+	// SourceKnown: CostEstimated đã được ghi từ đầu lượt cha (bản mới). Trạng thái cũ (trước khi có trường này) không có: nguồn của tổng
+	// không chắc nên cost_source của lượt cha để trống thay vì reported.
+	SourceKnown bool  `json:"source_known,omitempty"`
 	Turns       int64 `json:"turns"`
 }
 

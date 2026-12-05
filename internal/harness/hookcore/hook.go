@@ -130,6 +130,9 @@ type Dialect struct {
 	// Usage đọc token của phiên từ transcript (nil nếu harness không hỗ trợ). Giá trị nil
 	// nghĩa là không biết, không phải 0 (mục 9.2).
 	Usage func(transcriptPath string) (in, out *int64)
+	// UsageModels đọc token của phiên tách theo model và bậc giá (nil nếu harness không hỗ trợ; kết quả rỗng = không biết). Hook chỉ
+	// ghi số này vào session.ended; quy USD làm ở bước nạp (runlog), không ở hook.
+	UsageModels func(transcriptPath string) []ModelUsage
 	// Khả năng thực thi guardrail (H1). Khác biệt giữa harness nằm ở đây, không rẽ nhánh theo
 	// tên harness: PreToolDecisions là các quyết định quyền PreToolUse hiểu được ("deny",
 	// "ask"); RemindPreTool: PreToolUse chèn được ngữ cảnh nhắc nhở; PreToolDecide dựng đầu ra
@@ -593,14 +596,30 @@ func Handle(ctx context.Context, hi Input, d Dialect, env Env) (Result, error) {
 		ev.Type = spool.SessionEnded
 		ev.Payload["reason"] = hi.Reason
 		if d.Usage != nil && hi.TranscriptPath != "" {
-			in, out := d.Usage(hi.TranscriptPath)
-			if in != nil {
-				ev.Payload["input_tokens"] = *in
+			var models []ModelUsage
+			if d.UsageModels != nil {
+				models = d.UsageModels(hi.TranscriptPath)
 			}
-			if out != nil {
-				ev.Payload["output_tokens"] = *out
+			if len(models) > 0 {
+				// Một lần đọc transcript cho cả tổng token lẫn usage theo model. Không tính cost_usd ở hook (nhanh, không mở
+				// SQLite, không đọc bảng giá) và không ghi đường dẫn transcript: bước nạp (runlog.IngestWith) quy USD từ usage_models,
+				// đánh dấu cost_source = estimated.
+				var in, out int64
+				for _, m := range models {
+					in += m.Input + m.CacheWrite + m.CacheRead
+					out += m.Output
+				}
+				ev.Payload["input_tokens"], ev.Payload["output_tokens"] = in, out
+				ev.Payload["usage_models"] = models
+			} else {
+				in, out := d.Usage(hi.TranscriptPath)
+				if in != nil {
+					ev.Payload["input_tokens"] = *in
+				}
+				if out != nil {
+					ev.Payload["output_tokens"] = *out
+				}
 			}
-			// Không có bảng giá trong mã: cost_usd để trống (NULL), không suy từ token.
 		}
 		ev.EventID = EventID(h, hi.SessionID, hi.RawEvent, hi.Reason, now.Truncate(time.Second).Format(time.RFC3339))
 	case EvPostTool, EvPostToolFailure:
@@ -1195,4 +1214,16 @@ func readonlyFailClosed(hi Input, d Dialect) Result {
 		return Result{Output: d.PreToolDecide("", hcomp.ActDeny, reason)}
 	}
 	return Result{}
+}
+
+// ModelUsage là token của một model (một bậc giá) trong transcript của phiên; hook ghi danh sách này vào payload session.ended
+// (usage_models) để bước nạp quy USD. Input không gồm cache (khác input_tokens của payload là tổng gồm cache).
+type ModelUsage struct {
+	Model string `json:"model"`
+	// Long: prompt của các lượt gọi này vượt ngưỡng của bậc giá dài.
+	Long       bool  `json:"long,omitempty"`
+	Input      int64 `json:"input_tokens"`
+	Output     int64 `json:"output_tokens"`
+	CacheWrite int64 `json:"cache_creation_input_tokens"`
+	CacheRead  int64 `json:"cache_read_input_tokens"`
 }

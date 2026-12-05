@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"bint/internal/app"
+	"bint/internal/runlog"
 	"bint/internal/task"
 	"bint/internal/tui/components/meter"
 	"bint/internal/tui/components/text"
@@ -65,7 +66,7 @@ func (m *Model) stepCostLines(env ui.Env, r app.TaskRunsResult, w int) []string 
 		g, role := stepGlyph(s)
 		money, count, tok := "-", "", ""
 		if s.Count > 0 {
-			money = meter.Money(s.CostUSD, s.CostMissing)
+			money = moneyOf(s.CostUSD, s.CostMissing, s.CostEstimated)
 			count = fmt.Sprintf("×%d", s.Count)
 			if showTok {
 				tok = " " + th.S(theme.Muted, m.tokens(s.InputTokens, s.OutputTokens))
@@ -81,7 +82,7 @@ func (m *Model) stepCostLines(env ui.Env, r app.TaskRunsResult, w int) []string 
 			th.S(mrole, text.Pad(money, moneyW)) + " " + th.S(theme.Muted, text.Pad(count, countW)) + tok
 		l = append(l, text.Truncate(line, w))
 	}
-	total := meter.Money(r.TotalUSD, r.TotalPartial)
+	total := moneyOf(r.TotalUSD, r.TotalPartial, r.TotalSource == runlog.CostEstimated)
 	line := th.Bold(text.Pad(m.t("tk.runs.total"), 2+nameW))
 	if barW >= 4 {
 		line += strings.Repeat(" ", barW+1)
@@ -132,7 +133,7 @@ func (m *Model) runListLines(env ui.Env, runs []app.TaskRunRow, w int) []string 
 		if wf == "" {
 			wf = "-"
 		}
-		cost := meter.Money(x.CostUSD, false)
+		cost := moneyOf(x.CostUSD, false, x.CostSource == runlog.CostEstimated)
 		l = append(l, text.Truncate(indent+th.S(theme.Muted, short(x.RunID))+" "+th.S(role, text.Pad(x.Status, 11))+" "+text.Pad(wf, 9)+" "+text.Pad(x.Duration, 7)+" "+cost, w))
 		if x.Reason != "" {
 			l = append(l, text.Truncate(th.S(theme.Muted, indent+"    "+m.cli(x.Reason)), w))
@@ -179,4 +180,13 @@ func (m *Model) severityBadges(env ui.Env, fs []task.Finding, w int) string {
 		parts = append(parts, meter.Badge(th, role, label))
 	}
 	return text.Truncate(strings.Join(parts, " "), w)
+}
+
+// moneyOf là meter.Money, thêm "≈" khi chi phí do Bint quy từ token (không phải số harness báo).
+func moneyOf(v *float64, partial, estimated bool) string {
+	s := meter.Money(v, partial)
+	if estimated && v != nil {
+		return "≈" + s
+	}
+	return s
 }

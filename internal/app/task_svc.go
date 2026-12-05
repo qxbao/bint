@@ -983,6 +983,8 @@ type TaskRunRow struct {
 	Verify   string   `json:"verification_status,omitempty"`
 	Reason   string   `json:"end_reason,omitempty"`
 
+	// CostSource: reported | estimated (runlog.CostReported/CostEstimated); rỗng = chưa rõ (hàng cũ) hoặc không có chi phí.
+	CostSource   string `json:"cost_source,omitempty"`
 	Model        string `json:"model,omitempty"`
 	Harness      string `json:"harness,omitempty"`
 	InputTokens  *int64 `json:"input_tokens,omitempty"`
@@ -1001,9 +1003,11 @@ type TaskStepCost struct {
 	// CostUSD là phần chi phí đã biết; nil khi không lượt nào báo chi phí.
 	CostUSD *float64
 	// CostMissing: có lượt con đã kết thúc không báo chi phí (tổng chỉ là một phần).
-	CostMissing  bool
-	InputTokens  int64
-	OutputTokens int64
+	CostMissing bool
+	// CostEstimated: có lượt con có chi phí do Bint quy từ token (không phải harness báo).
+	CostEstimated bool
+	InputTokens   int64
+	OutputTokens  int64
 	// LastStatus là trạng thái lượt gần nhất của bước ("" khi chưa chạy).
 	LastStatus string
 	Duration   time.Duration
@@ -1020,6 +1024,9 @@ type TaskRunsResult struct {
 	// TotalUSD là tổng phần đã biết (nil khi không lượt con nào báo); TotalPartial khi thiếu chi phí ở đâu đó.
 	TotalUSD     *float64
 	TotalPartial bool
+	// TotalSource: nguồn của tổng — estimated nếu có lượt con do Bint quy từ token (hiển thị ≈), reported nếu mọi lượt con có chi phí đều do
+	// harness báo, rỗng khi không có tổng hoặc có lượt con cũ chưa rõ nguồn.
+	TotalSource string
 }
 
 // StepCosts tổng hợp chi phí theo bước. Chỉ cộng lượt con (có Parent): lượt điều phối mang tổng của các con nên cộng
@@ -1052,6 +1059,7 @@ func StepCosts(rows []TaskRunRow, flowSteps []string) (steps []TaskStepCost, tot
 				c += *st.CostUSD
 			}
 			st.CostUSD = &c
+			st.CostEstimated = st.CostEstimated || r.CostSource == runlog.CostEstimated
 			if total == nil {
 				z := 0.0
 				total = &z
@@ -1157,11 +1165,13 @@ func TaskRuns(ctx context.Context, ws *TaskWS, o TaskRunsOptions) (TaskRunsResul
 		if m.CostUSD.Valid {
 			c := m.CostUSD.Float64
 			row.CostUSD = &c
+			row.CostSource = m.CostSource.String
 		}
 		res.Runs = append(res.Runs, row)
 	}
 	attachLastEvents(ctx, s.DB, res.Runs)
 	res.Steps, res.TotalUSD, res.TotalPartial = StepCosts(res.Runs, flowStepIDs(ws, t.State.Workflow))
+	res.TotalSource = totalCostSource(res.Runs)
 	return res, nil
 }
 
@@ -1320,4 +1330,29 @@ type TaskChecked struct {
 func CheckTask(ctx context.Context, ws *TaskWS, o TaskCheckOptions) (TaskChecked, error) {
 	t, res, err := ws.Check(ctx, o.Ref)
 	return TaskChecked{Task: t, Result: res}, err
+}
+
+// totalCostSource là nguồn của tổng chi phí các lượt con (cùng tập lượt với StepCosts: chỉ lượt có Parent): estimated nếu có ít nhất
+// một lượt ước tính, reported nếu mọi lượt có chi phí đều báo reported, rỗng khi không có lượt nào có chi phí hoặc có lượt chưa rõ nguồn.
+func totalCostSource(rows []TaskRunRow) string {
+	src := ""
+	for _, r := range rows {
+		if r.Parent == "" || r.CostUSD == nil {
+			continue
+		}
+		switch r.CostSource {
+		case runlog.CostEstimated:
+			return runlog.CostEstimated
+		case runlog.CostReported:
+			if src == "" {
+				src = runlog.CostReported
+			}
+		default:
+			src = "?"
+		}
+	}
+	if src == "?" {
+		return ""
+	}
+	return src
 }

@@ -87,7 +87,10 @@ type AgentResult struct {
 	InputTokens  *int64
 	OutputTokens *int64
 	CostUSD      *float64
-	Model        string
+	// CostEstimated: CostUSD do Bint quy từ token theo bảng giá (transcript subagent, Codex qua OpenRouter, bước nối tiếp trừ mốc) chứ
+	// không phải số harness báo; ghi vào runs.cost_source = estimated.
+	CostEstimated bool
+	Model         string
 	// Text là câu trả lời cuối của agent (trường result), nếu harness báo.
 	Text string
 	// SkillsActivated: tên skill agent đã gọi qua công cụ Skill (không trùng, theo thứ tự

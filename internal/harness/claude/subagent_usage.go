@@ -7,7 +7,11 @@ import (
 	"sort"
 
 	"bint/internal/config"
+	"bint/internal/harness/hookcore"
 )
+
+// usageScanMax là độ dài tối đa của một dòng transcript (biến để kiểm thử thu nhỏ).
+var usageScanMax = 64 << 20
 
 // ModelUsage là token của một model trong transcript (một bậc giá).
 type ModelUsage struct {
@@ -82,7 +86,7 @@ func SubagentUsage(path string) *Usage {
 	var order []string
 	var anon []msg
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
+	sc.Buffer(make([]byte, 1<<20), usageScanMax)
 	for sc.Scan() {
 		var l struct {
 			Type    string `json:"type"`
@@ -119,6 +123,9 @@ func SubagentUsage(path string) *Usage {
 			order = append(order, l.Message.ID)
 		}
 		byID[l.Message.ID] = m
+	}
+	if sc.Err() != nil {
+		return nil // lỗi đọc (dòng quá dài, I/O): thiếu dòng nên usage sẽ thấp hơn thật; không biết, không phải số nhỏ hơn
 	}
 	if len(byID)+len(anon) == 0 {
 		return nil
@@ -157,4 +164,18 @@ func SubagentUsage(path string) *Usage {
 		return !res.Models[i].Long && res.Models[j].Long
 	})
 	return res
+}
+
+// TranscriptModelUsage là usage theo model của transcript phiên cho hook (hookcore.Dialect.UsageModels): cùng cách cộng với
+// SubagentUsage. nil khi không đọc được hoặc không có dòng usage.
+func TranscriptModelUsage(path string) []hookcore.ModelUsage {
+	u := SubagentUsage(path)
+	if u == nil {
+		return nil
+	}
+	out := make([]hookcore.ModelUsage, 0, len(u.Models))
+	for _, m := range u.Models {
+		out = append(out, hookcore.ModelUsage(m))
+	}
+	return out
 }

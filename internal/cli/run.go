@@ -244,17 +244,14 @@ func printRunResult(w io.Writer, res *workflow.Result) {
 	}
 	fmt.Fprintf(w, "\nLượt chạy: %s", res.RunID)
 	if res.CostUSD != nil {
-		fmt.Fprintf(w, "   chi phí: %.4f USD", *res.CostUSD)
+		fmt.Fprintf(w, "   chi phí: %s", costText(*res.CostUSD, res.CostSource))
 	}
 	fmt.Fprintln(w)
 	if len(res.Steps) > 0 {
 		tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
 		fmt.Fprintln(tw, "  BƯỚC\tAGENT\tLƯỢT\tKẾT QUẢ\tTHỜI GIAN\tCHI PHÍ")
 		for _, s := range res.Steps {
-			cost := "-"
-			if s.CostUSD != nil {
-				cost = fmt.Sprintf("%.4f", *s.CostUSD)
-			}
+			cost := costCell(s.CostUSD, s.CostSource)
 			who := s.Harness
 			if who == "" {
 				who = "-"
@@ -422,10 +419,7 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 			tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
 			fmt.Fprintln(tw, "RUN ID\tWORKFLOW\tCHA\tTRẠNG THÁI\tBẮT ĐẦU\tTHỜI LƯỢNG\tCHI PHÍ\tKIỂM CHỨNG")
 			for _, r := range rows {
-				cost := "-"
-				if r.CostUSD != nil {
-					cost = fmt.Sprintf("%.4f", *r.CostUSD)
-				}
+				cost := costCell(r.CostUSD, r.CostSource)
 				parent := "-"
 				if r.Parent != "" {
 					parent = r.Parent[len(r.Parent)-6:]

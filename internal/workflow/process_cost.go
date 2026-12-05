@@ -12,6 +12,7 @@ import (
 	"bint/internal/harness/codex"
 	"bint/internal/iso"
 	"bint/internal/pricing"
+	"bint/internal/runlog"
 	"bint/internal/task"
 )
 
@@ -56,6 +57,8 @@ func (r *Runner) chargeStep(rs *runState, res eval.AgentResult, payload map[stri
 		rs.spent += *res.CostUSD
 		rs.costKnown = true
 		payload["cost_usd"] = *res.CostUSD
+		payload["cost_source"] = costSourceOf(res)
+		rs.costEstimated = rs.costEstimated || res.CostEstimated
 	} else {
 		rs.costMissing = true
 	}
@@ -76,12 +79,13 @@ func (r *Runner) chargeStep(rs *runState, res eval.AgentResult, payload map[stri
 		if run == "" {
 			return nil
 		}
-		sp := task.SessionSpend{RunID: run}
+		sp := task.SessionSpend{RunID: run, SourceKnown: true}
 		if old := t.State.SessionSpend; old != nil && old.RunID == run {
 			sp = *old
 		}
 		if res.CostUSD != nil {
 			sp.Cost += *res.CostUSD
+			sp.CostEstimated = sp.CostEstimated || res.CostEstimated
 		} else {
 			sp.CostUnknown = true
 		}
@@ -100,7 +104,7 @@ func (r *Runner) chargeStep(rs *runState, res eval.AgentResult, payload map[stri
 
 // unknownUsage đặt chi phí/token/lượt của bước nối tiếp thành unknown (không đo được phần mới) kèm ghi chú.
 func unknownUsage(rs *runState, res *eval.AgentResult, step, why string) {
-	res.CostUSD, res.InputTokens, res.OutputTokens, res.NumTurns = nil, nil, nil, nil
+	res.CostUSD, res.CostEstimated, res.InputTokens, res.OutputTokens, res.NumTurns = nil, false, nil, nil, nil
 	rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("%s: chi phí của lần nối tiếp unknown — %s (max_cost_usd chỉ là chỉ dẫn)", step, why))
 }
 
@@ -173,10 +177,10 @@ func (r *Runner) claudeUsageCost(rs *runState, sr *stepRun, res *eval.AgentResul
 	}
 	if len(delta.Models) == 0 {
 		zero := 0.0 // không phát sinh lượt gọi API nào (lần nối tiếp: sau mốc)
-		res.CostUSD = &zero
+		res.CostUSD, res.CostEstimated = &zero, true
 		return
 	}
-	res.CostUSD = delta.Cost(r.Cfg.Harnesses.Claude.Pricing)
+	res.CostUSD, res.CostEstimated = delta.Cost(r.Cfg.Harnesses.Claude.Pricing), true
 	if res.CostUSD == nil {
 		rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("%s: model %q của lần nối tiếp không có giá nên chi phí unknown — đặt harnesses.claude.pricing để tính", sr.step, delta.Model()))
 	}
@@ -220,7 +224,7 @@ func (r *Runner) settleCodexUsage(rs *runState, sr *stepRun, res *eval.AgentResu
 		in, out := tu.Input, tu.Output // không có turn.completed (bị huỷ/quá giờ): rollout vẫn có bộ đếm của thread
 		res.InputTokens, res.OutputTokens = &in, &out
 	}
-	res.CostUSD = codexCost(rs, sr.step, ro.Requests, cmp.Or(ro.Model, res.Model, sr.reqModel))
+	res.CostUSD, res.CostEstimated = codexCost(rs, sr.step, ro.Requests, cmp.Or(ro.Model, res.Model, sr.reqModel)), true
 }
 
 // codexCost quy các lượt gọi của bước ra USD theo bảng giá OpenRouter (pricing.Get: cache một ngày, tự tải lại). Không có lượt
@@ -250,4 +254,16 @@ func shortID(id string) string {
 		return id[:8] + "…"
 	}
 	return id
+}
+
+// costSourceOf là nguồn chi phí của kết quả bước: estimated khi Bint quy từ token (transcript, bảng giá), reported khi harness báo;
+// rỗng khi không có chi phí (unknown).
+func costSourceOf(res eval.AgentResult) string {
+	switch {
+	case res.CostUSD == nil:
+		return ""
+	case res.CostEstimated:
+		return runlog.CostEstimated
+	}
+	return runlog.CostReported
 }

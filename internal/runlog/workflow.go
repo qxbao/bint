@@ -78,12 +78,13 @@ func applyWorkflowEffects(ctx context.Context, tx *sql.Tx, runID string, e spool
 			input_tokens        = COALESCE(?7, input_tokens),
 			output_tokens       = COALESCE(?8, output_tokens),
 			cost_usd            = COALESCE(?9, cost_usd),
+			cost_source         = CASE WHEN ?9 IS NOT NULL THEN NULLIF(?11, '') ELSE cost_source END,
 			duration_ms         = CASE WHEN started_at IS NOT NULL
 			                      THEN CAST(ROUND((julianday(?2) - julianday(started_at)) * 86400000) AS INTEGER)
 			                      ELSE duration_ms END
 			WHERE run_id = ?10 AND (finished_at IS NULL OR finished_at <= ?2)`,
 			status, ts, str(p, "end_reason"), str(p, "result_summary"), str(p, "verification_status"), str(p, "model"),
-			intOrNil(p, "input_tokens"), intOrNil(p, "output_tokens"), numOrNil(p, "cost_usd"), runID)
+			intOrNil(p, "input_tokens"), intOrNil(p, "output_tokens"), numOrNil(p, "cost_usd"), runID, costSourceOf(p))
 		return err
 	case spool.StepStarted, spool.StepFinished:
 		stepID := str(p, "step_id")
@@ -175,13 +176,15 @@ type RunMeta struct {
 	OutputTokens       sql.NullInt64
 	ResultSummary      sql.NullString
 	VerificationStatus sql.NullString
+	// CostSource: CostReported | CostEstimated; NULL = chưa rõ (hàng cũ trước migration 0011 hoặc không có chi phí).
+	CostSource sql.NullString
 }
 
 // GetRunMeta đọc các trường workflow của lượt chạy.
 func GetRunMeta(ctx context.Context, db *sql.DB, runID string) (RunMeta, error) {
 	var m RunMeta
-	err := db.QueryRowContext(ctx, `SELECT task_id, parent_run_id, cost_usd, input_tokens, output_tokens, result_summary, verification_status
-		FROM runs WHERE run_id = ?`, runID).Scan(&m.TaskID, &m.ParentRunID, &m.CostUSD, &m.InputTokens, &m.OutputTokens, &m.ResultSummary, &m.VerificationStatus)
+	err := db.QueryRowContext(ctx, `SELECT task_id, parent_run_id, cost_usd, cost_source, input_tokens, output_tokens, result_summary, verification_status
+		FROM runs WHERE run_id = ?`, runID).Scan(&m.TaskID, &m.ParentRunID, &m.CostUSD, &m.CostSource, &m.InputTokens, &m.OutputTokens, &m.ResultSummary, &m.VerificationStatus)
 	return m, err
 }
 
