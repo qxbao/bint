@@ -94,7 +94,8 @@ func TestRecordIsolatedOnDirtyTree(t *testing.T) {
 	if !inWT {
 		t.Errorf("ghi ở %q, muốn worktree tạm %q", sawRoot, wt.lastDir)
 	}
-	if sawA != "a\n" {
+	// Checkout do Bint gọi có thể ra CRLF trên Windows (autocrlf của máy); test chỉ cần nội dung HEAD, không phải nội dung đang sửa.
+	if strings.ReplaceAll(sawA, "\r\n", "\n") != "a\n" {
 		t.Errorf("worktree phải ở nội dung HEAD, thấy %q", sawA)
 	}
 	if !strings.Contains(sawRules, "dynamic_layer") {
