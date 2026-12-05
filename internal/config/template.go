@@ -44,6 +44,8 @@ func Render(p InitParams) string {
 	w("  # models: model của từng role khi role chạy trên harness đó (bint run, /b-do, bint evolve).\n")
 	w("  # Ưu tiên: --model > harnesses.<h>.models.<role> > model chung > mặc định của harness; \"\" = bỏ qua.\n")
 	w("  # Role tuỳ biến của flow (.bint/flows): thêm khoá cùng cấp dưới models, ví dụ test-writer: \"sonnet\"; role chưa đặt dùng model của role gốc theo kind của bước.\n")
+	w("  # efforts: mức suy luận (reasoning effort) theo role, cùng cú pháp models; rỗng/{} = Bint không truyền, harness tự quyết (vd. model_reasoning_effort của ~/.codex/config.toml).\n")
+	w("  # claude/antigravity: low|medium|high|xhigh|max (--effort); codex: minimal|low|medium|high|xhigh (-c model_reasoning_effort; tuỳ model, máy chủ có thể từ chối mức model không hỗ trợ); omp: chưa hỗ trợ. Ví dụ hạ riêng b-goal: efforts: { goal: medium }\n")
 	w("  claude:                   # Claude Code: quyền/công cụ đặt ở workflow.agent và eval.agent\n")
 	writeModels(&b, p, "claude")
 	w("    pricing: {}             # giá model ghi đè bảng dựng sẵn khi tính chi phí bước chạy bằng subagent (USD/triệu token); ví dụ:\n")
@@ -275,6 +277,12 @@ func writeModels(b *strings.Builder, p InitParams, harness string) {
 	for _, role := range RoleNames {
 		fmt.Fprintf(b, "      %s %s%s\n", pad(role+":", 13), quote(m.For(role)), comment)
 	}
+	// efforts: không đặt mặc định nào (harness tự quyết); chú thích nêu các mức harness nhận.
+	levels := "chưa hỗ trợ, bint doctor cảnh báo nếu đặt"
+	if l := EffortLevels[harness]; len(l) > 0 {
+		levels = strings.Join(l, "|")
+	}
+	fmt.Fprintf(b, "    efforts: {}             # mức suy luận theo role, ví dụ { goal: medium }; {} = harness tự quyết. Mức: %s\n", levels)
 }
 
 // pad thêm khoảng trắng bên phải cho thẳng cột chú thích.

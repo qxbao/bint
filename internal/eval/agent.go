@@ -137,13 +137,20 @@ type ClaudeAgent struct {
 	Cfg        config.EvalAgent
 	Model      string   // ghi đè cfg.Model
 	MaxCostUSD *float64 // limits.per_run.max_cost_usd
-	Bare       bool     // --bare: không nạp CLAUDE.md/bộ nhớ cấp người dùng (cần ANTHROPIC_API_KEY)
+	// Effort: mức suy luận (`--effort`, harnesses.claude.efforts); rỗng = không truyền, Claude Code tự quyết. Đứng trước extra_args nên extra_args ghi đè được.
+	Effort string
+	Bare   bool // --bare: không nạp CLAUDE.md/bộ nhớ cấp người dùng (cần ANTHROPIC_API_KEY)
 	// NoTools: tắt MỌI công cụ bằng cờ tường minh (--tools ""), không dựa vào mặc định quyền của
 	// Claude Code (Read/Glob/Grep có thể chạy không cần duyệt). Dùng cho agent chỉ suy luận trên
 	// đầu vào đã lọc (reflector): không có công cụ nghĩa là không đọc được tệp nào khác.
 	NoTools bool
 	// Profile là profile `bint iso` mặc định của agent (harnesses.claude.profile); nil = tài khoản thật.
 	Profile *iso.Profile
+}
+
+// EffortNamer là agent cho biết mức suy luận Bint truyền cho lượt chạy ("" = không truyền, harness tự quyết).
+type EffortNamer interface {
+	RequestedEffort() string
 }
 
 // ModelNamer là agent cho biết model được yêu cầu cho lượt chạy ("" = mặc định của harness).
@@ -160,7 +167,10 @@ func (a *ClaudeAgent) RequestedModel() string {
 	}
 	return a.Model
 }
-func (a *ClaudeAgent) ReportsCost() bool { return true }
+
+// RequestedEffort: mức effort Bint truyền qua --effort.
+func (a *ClaudeAgent) RequestedEffort() string { return a.Effort }
+func (a *ClaudeAgent) ReportsCost() bool       { return true }
 func (a *ClaudeAgent) ReadOnlyMode() string {
 	return "--disallowedTools Edit,Write,… + Bint kiểm tra cây làm việc"
 }
@@ -245,6 +255,9 @@ func (a *ClaudeAgent) ArgsFor(req AgentRequest) []string {
 	}
 	if model != "" {
 		args = append(args, "--model", model)
+	}
+	if a.Effort != "" {
+		args = append(args, "--effort", a.Effort)
 	}
 	if a.MaxCostUSD != nil {
 		args = append(args, "--max-budget-usd", strconv.FormatFloat(*a.MaxCostUSD, 'f', -1, 64))

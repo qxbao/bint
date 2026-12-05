@@ -81,6 +81,31 @@ Nếu đặt `state.dir` là đường dẫn tuyệt đối (thường trong `.b
   (`workflow.agent.model` cho Claude; `harnesses.<harness>.model` cho Codex/Antigravity) → mặc định
   của CLI. Tên mô hình không được chứa khoảng trắng; đặt chuỗi rỗng `""` ở mô hình theo role để rơi
   xuống mô hình chung.
+- **Mức suy luận theo role `harnesses.<h>.efforts.<role>`** (mặc định `{}`): cùng cú pháp và cùng cách rơi về role gốc như
+  `models` (role cố định, role tuỳ biến như `goal` ở khoá cùng cấp; `efforts.goal` chưa đặt thì theo `efforts.planner`). Rỗng
+  hoặc không đặt = Bint không truyền gì, harness tự quyết như trước (vd. `model_reasoning_effort` trong `~/.codex/config.toml`).
+  Giá trị và cách truyền (đối chiếu bằng `--help` của CLI):
+
+  | Harness | Giá trị | Cách Bint truyền |
+  |---|---|---|
+  | `claude` | `low`, `medium`, `high`, `xhigh`, `max` | `claude -p --effort <v>` |
+  | `codex` | `minimal`, `low`, `medium`, `high`, `xhigh` | `codex exec -c model_reasoning_effort="<v>"` |
+  | `antigravity` | `low`, `medium`, `high`, `xhigh`, `max` | `agy --effort <v>` |
+  | `omp` | (chưa hỗ trợ) | không truyền; `bint doctor` cảnh báo "bỏ qua" khi đặt |
+
+  Tập của codex là phần CLI nhận; mức dùng được còn phụ thuộc model, model không hỗ trợ một mức thì máy chủ có thể từ chối lượt chạy (Bint không kiểm trước). Giá trị ngoài tập của harness là lỗi cấu hình (`harnesses.codex.efforts.goal: mức "ultra" không hợp lệ`). Cờ nằm trước
+  `extra_args`, nên `extra_args` vẫn ghi đè được. Effort chỉ áp cho bước workflow của `bint run`/`/b-do` chạy bằng driver
+  process (không áp cho `bint eval`, `bint evolve`, `bint skill test`: `NewAgent` bỏ effort ở chế độ đánh giá). Driver session (`workflow.driver: session`) chạy role claude bằng subagent và subagent không nhận effort: `harnesses.claude.efforts` không áp, không được ghi vào `agent_choices`, `bint run next` ghi chú một lần ở bước subagent đầu và `bint doctor` cảnh báo; role gán codex/antigravity vẫn chạy bằng tiến trình Bint dựng (action `process`) nên nhận efforts bình thường. Lựa chọn
+  được chụp cùng harness/model vào `agent_choices.<role>.effort` của phiếu (resume không đổi dù cấu hình đổi; phiếu tạo trước
+  khi có khoá này giữ "harness tự quyết"), ghi ở `effort` của `workflow.started` và hiện ở cột AGENT của `bint run`
+  (`codex/gpt-6.2-sol (effort medium)`). Ví dụ hạ riêng `b-goal` xuống `medium` mà không đụng vai khác:
+
+  ```yaml
+  harnesses:
+    codex:
+      efforts:
+        goal: medium        # b-goal; planner/implementer/reviewer vẫn theo ~/.codex/config.toml
+  ```
 - **Bảng giá model Claude `harnesses.claude.pricing`** (mặc định `{}`): dùng để quy token của subagent (driver session) ra
   USD khi `bint run complete --agent-id`. Khoá là id model (`claude-sonnet-5-5`; hậu tố ngày như `-20251001` được bỏ khi tra),
   giá trị gồm `input_usd_per_mtok`, `output_usd_per_mtok`, `cache_write_usd_per_mtok`, `cache_read_usd_per_mtok` (USD mỗi triệu

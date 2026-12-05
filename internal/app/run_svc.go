@@ -268,20 +268,22 @@ func runWith(ctx context.Context, ws *TaskWS, wo workflow.RunOptions, harnessNam
 			}
 			return t.State.AgentChoices, nil
 		}
-		choices, err := agentChoicesForRoles(k.Config, t.State.AgentChoices, harnessName, roles, model,
-			rolesForRun(fd, t, wo.NoReview), roleBases(fd))
+		choices, err := agentChoicesForDriver(k.Config, t.State.AgentChoices, harnessName, roles, model,
+			rolesForRun(fd, t, wo.NoReview), roleBases(fd), sessionDriver(t))
 		if err != nil {
 			return nil, err
 		}
 		sel := adapters.Selection{Roles: map[string]string{}}
 		models := map[string]string{}
+		efforts := map[string]string{}
 		for role, choice := range choices {
 			if choice.Harness != "" {
 				sel.Roles[role] = choice.Harness
 			}
 			models[role] = choice.Model
+			efforts[role] = choice.Effort
 		}
-		r.Agent = workflow.HarnessAgentsWithChoices(k.Config, agentCommand, sel, models)
+		r.Agent = workflow.HarnessAgentsWithEfforts(k.Config, agentCommand, sel, models, efforts)
 		if cb.Agent != nil {
 			r.Agent = cb.Agent
 		}
@@ -462,6 +464,12 @@ func RunNext(ctx context.Context, ws *TaskWS, o RunNextOptions) (*workflow.Sessi
 	if a.Action == workflow.ActionAgent && !subagentHookInstalled(ws.K.Root) {
 		a.Notes = append(a.Notes, SubagentHookWarning)
 	}
+	if a.Action == workflow.ActionAgent && len(claudeEffortRoles(ws.K.Config)) > 0 {
+		// Một lần mỗi phiếu: chỉ ở bước subagent đầu tiên (lượt đầu của phiếu).
+		if tk, err := ws.Tasks.Load(a.TaskID); err == nil && len(tk.State.Runs) <= 1 {
+			a.Notes = append(a.Notes, SessionEffortNote)
+		}
+	}
 	return a, nil
 }
 
@@ -536,6 +544,13 @@ func agentChoices(cfg config.Config, previous map[string]task.AgentChoice, harne
 // (role tuỳ biến chưa cấu hình rơi về role gốc). Role không active chỉ giữ lại lựa chọn đã chụp trước đó.
 func agentChoicesForRoles(cfg config.Config, previous map[string]task.AgentChoice, harnessName string, roleFlags []string, model string,
 	active map[string]bool, bases map[string]string) (map[string]task.AgentChoice, error) {
+	return agentChoicesForDriver(cfg, previous, harnessName, roleFlags, model, active, bases, false)
+}
+
+// agentChoicesForDriver như agentChoicesForRoles; session = phiếu chạy theo driver session: role claude chạy bằng subagent nên
+// không ghi effort (subagent không nhận effort), role harness khác vẫn ghi vì chạy bằng tiến trình Bint dựng.
+func agentChoicesForDriver(cfg config.Config, previous map[string]task.AgentChoice, harnessName string, roleFlags []string, model string,
+	active map[string]bool, bases map[string]string, session bool) (map[string]task.AgentChoice, error) {
 	sel, err := harnessSelection(harnessName, roleFlags, "")
 	if err != nil {
 		return nil, err
@@ -567,6 +582,9 @@ func agentChoicesForRoles(cfg config.Config, previous map[string]task.AgentChoic
 				if m := cfg.Harnesses.Models(bc.Harness).For(role); m != "" {
 					choice.Model = m // models.<role> riêng trên harness đó vẫn thắng model của role gốc
 				}
+				if e := cfg.Harnesses.Efforts(bc.Harness).For(role); e != "" && config.EffortSupported(bc.Harness) {
+					choice.Effort = e // efforts.<role> riêng thắng effort của role gốc, như model
+				}
 			}
 		}
 		if !active[role] {
@@ -589,6 +607,14 @@ func agentChoicesForRoles(cfg config.Config, previous map[string]task.AgentChoic
 			choice.Model = model
 		} else if !saved || explicitRole {
 			choice.Model = configuredRoleModel(cfg, choice.Harness, role, base)
+		}
+		if !saved || explicitRole {
+			// Effort đi theo harness (chọn lại cùng lúc với harness) và không bị --model ghi đè.
+			choice.Effort = adapters.RoleEffortFor(cfg, choice.Harness, role, base)
+		}
+		if session && choice.Harness == "claude" {
+			// Driver session chạy role claude bằng subagent: effort không áp được, nên không ghi vào bản chụp (số đo A/B không sai).
+			choice.Effort = ""
 		}
 		choices[role] = choice
 	}
@@ -701,4 +727,33 @@ func roleBases(fd flow.Def) map[string]string {
 		}
 	}
 	return out
+}
+
+// sessionDriver cho biết phiếu chạy theo driver session (bước claude chạy bằng subagent của phiên đang mở).
+func sessionDriver(t *task.Task) bool {
+	return t != nil && t.State.Classification != nil && t.State.Classification.EffectiveDriver() == task.DriverSession
+}
+
+// SessionEffortNote là ghi chú của `bint run next` khi cấu hình có efforts cho Claude mà bước chạy bằng subagent của driver
+// session: subagent không nhận effort (Bint chưa có cách truyền đã kiểm chứng), nên effort chỉ áp cho bước chạy bằng tiến
+// trình harness của Bint (role gán codex/antigravity → action process).
+const SessionEffortNote = "harnesses.claude.efforts không áp cho subagent của driver session (subagent theo effort của phiên đang mở); " +
+	"chỉ role gán harness khác Claude (action process) nhận efforts"
+
+// claudeEffortRoles liệt kê role có efforts khác rỗng trong harnesses.claude.efforts (đã sắp xếp).
+func claudeEffortRoles(cfg config.Config) []string {
+	e := cfg.Harnesses.Claude.Efforts
+	var roles []string
+	for _, r := range config.RoleNames {
+		if e.For(r) != "" {
+			roles = append(roles, r)
+		}
+	}
+	for r, v := range e.Extra {
+		if v != "" {
+			roles = append(roles, r)
+		}
+	}
+	slices.Sort(roles)
+	return roles
 }

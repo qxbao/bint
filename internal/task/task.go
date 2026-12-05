@@ -989,6 +989,8 @@ func (s *State) EverInProgress() bool {
 type AgentChoice struct {
 	Harness string `json:"harness"`
 	Model   string `json:"model,omitempty"`
+	// Effort là mức suy luận đã chọn (harnesses.<h>.efforts); rỗng = Bint không truyền, harness tự quyết. Chụp cùng harness/model nên resume không đổi.
+	Effort string `json:"effort,omitempty"`
 }
 
 // LastVerification trả về lần kiểm chứng gần nhất (nil nếu chưa có).

@@ -302,6 +302,7 @@ func Doctor(ctx context.Context, dir string) *DoctorReport {
 		goFlagsCheck(ctx, r, repo.Toplevel, strings.TrimSpace(*cfg.Eval.TestCommand), cfg.Workflow.Verify.RunnerArgs)
 	}
 	dynamicChecks(ctx, r, repo.Toplevel, paths, cfg)
+	effortChecks(r, cfg)
 	setupChecks(r, repo.Toplevel, paths, cfg)
 	flowChecks(r, filepath.Dir(filepath.Dir(src.Project)), cfg)
 	knowledgeChecks(r, filepath.Dir(filepath.Dir(src.Project)), cfg)
@@ -345,6 +346,11 @@ func flowChecks(r *DoctorReport, root string, cfg config.Config) {
 		for role := range cfg.Harnesses.Models(h).Extra {
 			if _, ok := extra[role]; !ok {
 				extra[role] = "harnesses." + h + ".models." + role
+			}
+		}
+		for role := range cfg.Harnesses.Efforts(h).Extra {
+			if _, ok := extra[role]; !ok {
+				extra[role] = "harnesses." + h + ".efforts." + role
 			}
 		}
 	}
@@ -695,5 +701,35 @@ func gitIgnoreCheck(ctx context.Context, r *DoctorReport, root string, paths sta
 		r.add(name, LevelWarn, "thiếu khối bint (chạy lại `bint init`)")
 	} else {
 		r.add(name, LevelOK, "có khối bint")
+	}
+}
+
+// effortChecks cảnh báo khoá harnesses.<h>.efforts mà Bint không truyền được cho harness đó (chưa có cờ/khoá đã kiểm chứng):
+// giá trị bị bỏ qua, harness tự quyết. Giá trị ngoài tập cho phép của harness hỗ trợ là lỗi ở config.Validate.
+func effortChecks(r *DoctorReport, cfg config.Config) {
+	if roles := claudeEffortRoles(cfg); len(roles) > 0 && cfg.Workflow.Driver == config.DriverSession {
+		r.add("effort", LevelWarn, "harnesses.claude.efforts (%s): workflow.driver là session nên bước claude chạy bằng subagent, efforts không áp cho subagent của driver session (chỉ role gán harness khác Claude nhận efforts)", strings.Join(roles, ", "))
+	}
+	for _, h := range config.KnownHarnesses {
+		if config.EffortSupported(h) {
+			continue
+		}
+		e := cfg.Harnesses.Efforts(h)
+		var set []string
+		for _, role := range config.RoleNames {
+			if e.For(role) != "" {
+				set = append(set, role)
+			}
+		}
+		for role, v := range e.Extra {
+			if v != "" {
+				set = append(set, role)
+			}
+		}
+		if len(set) > 0 {
+			slices.Sort(set)
+			r.add("effort", LevelWarn, "harnesses.%s.efforts (%s): harness %s không hỗ trợ effort, bỏ qua (dùng harnesses.%s.extra_args nếu CLI có cờ riêng)",
+				h, strings.Join(set, ", "), h, h)
+		}
 	}
 }

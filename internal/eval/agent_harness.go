@@ -60,8 +60,10 @@ func binaryVersion(ctx context.Context, bin string) string {
 // `bint` của skill phải ghi được thư mục trạng thái, sandbox read-only chặn việc
 // đó); tính chỉ đọc do Bint kiểm tra lại cây làm việc sau bước (mục 15.2).
 type CodexAgent struct {
-	Binary    string
-	Model     string
+	Binary string
+	Model  string
+	// Effort: mức suy luận, truyền `-c model_reasoning_effort="<v>"` (harnesses.codex.efforts); rỗng = không truyền, Codex theo ~/.codex/config.toml. Đứng trước ExtraArgs nên extra_args ghi đè được.
+	Effort    string
 	ExtraArgs []string
 	// NoSubagents: tắt công cụ agent con của Codex (spawn_agent, wait_agent...) bằng
 	// -c features.multi_agent_v2.disable_native_tools=true. Bước workflow đặt true: benchmark Bint-vs-plain lần 3 đo
@@ -71,10 +73,11 @@ type CodexAgent struct {
 	Profile *iso.Profile
 }
 
-func (a *CodexAgent) Name() string           { return "codex" }
-func (a *CodexAgent) RequestedModel() string { return a.Model }
-func (a *CodexAgent) ReportsCost() bool      { return false }
-func (a *CodexAgent) EnforcesTurns() bool    { return false }
+func (a *CodexAgent) Name() string            { return "codex" }
+func (a *CodexAgent) RequestedModel() string  { return a.Model }
+func (a *CodexAgent) RequestedEffort() string { return a.Effort }
+func (a *CodexAgent) ReportsCost() bool       { return false }
+func (a *CodexAgent) EnforcesTurns() bool     { return false }
 func (a *CodexAgent) ReadOnlyMode() string {
 	return "sandbox workspace-write + Bint kiểm tra cây làm việc"
 }
@@ -176,6 +179,9 @@ func (a *CodexAgent) argsFor(req AgentRequest, env []string, lb []string) ([]str
 	}
 	// Cờ Codex LB ở cấp exec, trước ExtraArgs và trước `resume` (lệnh con resume không nhận -c riêng của nó).
 	args = append(args, lb...)
+	if a.Effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+tomlString(a.Effort))
+	}
 	if a.NoSubagents {
 		args = append(args, "-c", CodexNoSubagentsConfig)
 	}
@@ -442,8 +448,10 @@ func tomlStrings(ss []string) string {
 // Antigravity không có cờ MCP và không chèn được ngữ cảnh theo đường dẫn, không báo
 // chi phí và không có giới hạn số lượt.
 type AgyAgent struct {
-	Binary    string
-	Model     string
+	Binary string
+	Model  string
+	// Effort: mức suy luận, truyền `--effort <v>` (harnesses.antigravity.efforts); rỗng = không truyền. Đứng trước ExtraArgs.
+	Effort    string
 	ExtraArgs []string
 }
 
@@ -453,6 +461,7 @@ const MaxPromptBytes = 120 << 10
 
 func (a *AgyAgent) Name() string                       { return "antigravity" }
 func (a *AgyAgent) RequestedModel() string             { return a.Model }
+func (a *AgyAgent) RequestedEffort() string            { return a.Effort }
 func (a *AgyAgent) ReportsCost() bool                  { return false }
 func (a *AgyAgent) EnforcesTurns() bool                { return false }
 func (a *AgyAgent) ReadOnlyMode() string               { return "--mode plan + Bint kiểm tra cây làm việc" }
@@ -494,6 +503,9 @@ func (a *AgyAgent) ArgsFor(req AgentRequest) ([]string, error) {
 	}
 	if a.Model != "" {
 		args = append(args, "--model", a.Model)
+	}
+	if a.Effort != "" {
+		args = append(args, "--effort", a.Effort)
 	}
 	if req.Timeout > 0 {
 		args = append(args, "--print-timeout", strconv.Itoa(int(req.Timeout.Seconds()))+"s")

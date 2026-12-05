@@ -169,9 +169,47 @@ func (m RoleModels) For(role string) string {
 	return m.Extra[role]
 }
 
+// RoleEfforts là mức suy luận (reasoning effort) của từng role khi role đó chạy trên một harness: cùng hình dạng với
+// RoleModels (role cố định + Extra cho role tuỳ biến như goal) nên dùng chung kiểu. Rỗng = Bint không truyền gì, harness
+// tự quyết theo cấu hình của chính nó (vd. model_reasoning_effort trong ~/.codex/config.toml).
+type RoleEfforts = RoleModels
+
+// EffortLevels là các mức effort mỗi harness nhận được, đo bằng CLI thật (không có mục = Bint chưa biết cách truyền).
+//   - claude: `claude --effort <low|medium|high|xhigh|max>` (claude --help, 2.1.x).
+//   - codex: `-c model_reasoning_effort="<v>"`; codex-cli 0.172 nhận minimal|low|medium|high|xhigh (giá trị lạ bị máy chủ từ chối).
+//     Tập này là phần CLI nhận; mức dùng được còn phụ thuộc model: model không hỗ trợ một mức thì máy chủ có thể từ chối lượt
+//     chạy, Bint không kiểm trước.
+//   - antigravity: `agy --effort <low|medium|high|xhigh|max>` (agy --help, 1.5.x).
+//   - omp: chưa có cách truyền đã kiểm chứng; `bint doctor` cảnh báo khi đặt (dùng extra_args nếu cần).
+var EffortLevels = map[string][]string{
+	"claude":      {"low", "medium", "high", "xhigh", "max"},
+	"codex":       {"minimal", "low", "medium", "high", "xhigh"},
+	"antigravity": {"low", "medium", "high", "xhigh", "max"},
+}
+
+// EffortSupported cho biết Bint truyền được effort cho harness.
+func EffortSupported(harness string) bool { return len(EffortLevels[harness]) > 0 }
+
+// Efforts trả về bảng effort theo role của harness name.
+func (h Harnesses) Efforts(name string) RoleEfforts {
+	switch name {
+	case "claude":
+		return h.Claude.Efforts
+	case "codex":
+		return h.Codex.Efforts
+	case "antigravity":
+		return h.Antigravity.Efforts
+	case "omp":
+		return h.Omp.Efforts
+	}
+	return RoleEfforts{}
+}
+
 // ClaudeHarness là phần cấu hình riêng của Claude Code dưới harnesses.claude.
 type ClaudeHarness struct {
 	Models RoleModels `yaml:"models"`
+	// Efforts: mức suy luận theo role (xem RoleEfforts); rỗng = để Claude Code tự quyết.
+	Efforts RoleEfforts `yaml:"efforts"`
 	// Pricing: giá theo model (khoá = id model, ví dụ claude-sonnet-5-5) ghi đè bảng giá dựng sẵn khi tính chi phí bước
 	// chạy bằng subagent của driver session (docs/isolation-subagent-plan.md mục 6.6). Rỗng = chỉ dùng bảng dựng sẵn.
 	Pricing map[string]ModelPrice `yaml:"pricing"`
@@ -213,6 +251,8 @@ type HarnessAgent struct {
 	ExtraArgs []string `yaml:"extra_args"`
 	// Models: model theo role (ưu tiên hơn Model).
 	Models RoleModels `yaml:"models"`
+	// Efforts: mức suy luận theo role (xem RoleEfforts); rỗng = để harness tự quyết. omp chưa hỗ trợ (bint doctor cảnh báo).
+	Efforts RoleEfforts `yaml:"efforts"`
 	// Profile là tên profile `bint iso` (cùng tool) mà bint run / bint eval chạy harness trong ("" = không dùng
 	// profile). Antigravity và omp chưa hỗ trợ profile: Validate bắt buộc rỗng.
 	Profile string `yaml:"profile"`
@@ -1119,12 +1159,18 @@ func mergeFile(cfg *Config, path string, over map[string][]byte) (bool, error) {
 type extras struct {
 	roles  map[string]string
 	models [4]map[string]string // claude, codex, antigravity, omp
+	// efforts: như models, cho khối efforts của từng harness.
+	efforts [4]map[string]string
 }
 
 func snapshotExtras(c *Config) extras {
+	h := &c.Harnesses
 	return extras{roles: maps.Clone(c.Roles.Extra), models: [4]map[string]string{
-		maps.Clone(c.Harnesses.Claude.Models.Extra), maps.Clone(c.Harnesses.Codex.Models.Extra),
-		maps.Clone(c.Harnesses.Antigravity.Models.Extra), maps.Clone(c.Harnesses.Omp.Models.Extra)}}
+		maps.Clone(h.Claude.Models.Extra), maps.Clone(h.Codex.Models.Extra),
+		maps.Clone(h.Antigravity.Models.Extra), maps.Clone(h.Omp.Models.Extra)},
+		efforts: [4]map[string]string{
+			maps.Clone(h.Claude.Efforts.Extra), maps.Clone(h.Codex.Efforts.Extra),
+			maps.Clone(h.Antigravity.Efforts.Extra), maps.Clone(h.Omp.Efforts.Extra)}}
 }
 
 func (e extras) restore(c *Config) {
@@ -1133,6 +1179,10 @@ func (e extras) restore(c *Config) {
 	c.Harnesses.Codex.Models.Extra = keepExtra(e.models[1], c.Harnesses.Codex.Models.Extra)
 	c.Harnesses.Antigravity.Models.Extra = keepExtra(e.models[2], c.Harnesses.Antigravity.Models.Extra)
 	c.Harnesses.Omp.Models.Extra = keepExtra(e.models[3], c.Harnesses.Omp.Models.Extra)
+	c.Harnesses.Claude.Efforts.Extra = keepExtra(e.efforts[0], c.Harnesses.Claude.Efforts.Extra)
+	c.Harnesses.Codex.Efforts.Extra = keepExtra(e.efforts[1], c.Harnesses.Codex.Efforts.Extra)
+	c.Harnesses.Antigravity.Efforts.Extra = keepExtra(e.efforts[2], c.Harnesses.Antigravity.Efforts.Extra)
+	c.Harnesses.Omp.Efforts.Extra = keepExtra(e.efforts[3], c.Harnesses.Omp.Efforts.Extra)
 }
 
 // keepExtra ghép old (lớp trước) với cur (lớp vừa giải mã): khoá có ở cur thắng; không có khoá nào thì giữ nil.
@@ -1240,6 +1290,24 @@ func (c Config) Validate() error {
 				add("harnesses.%s.models.%s: %s", h, role, why)
 			} else if v := m.Extra[role]; v != strings.TrimSpace(v) || strings.ContainsAny(v, " \t\n") {
 				add("harnesses.%s.models.%s: tên model không được chứa khoảng trắng (%q)", h, role, v)
+			}
+		}
+		e := c.Harnesses.Efforts(h)
+		check := func(role, v string) {
+			// Harness chưa hỗ trợ effort (omp): không lỗi, bint doctor cảnh báo "bỏ qua".
+			if v != "" && EffortSupported(h) && !slices.Contains(EffortLevels[h], v) {
+				add("harnesses.%s.efforts.%s: mức %q không hợp lệ (chọn: %s; để trống = harness tự quyết)", h, role, v,
+					strings.Join(EffortLevels[h], " | "))
+			}
+		}
+		for _, role := range RoleNames {
+			check(role, e.For(role))
+		}
+		for _, role := range slices.Sorted(maps.Keys(e.Extra)) {
+			if why := extraRoleProblem(role); why != "" {
+				add("harnesses.%s.efforts.%s: %s", h, role, why)
+			} else {
+				check(role, e.Extra[role])
 			}
 		}
 	}

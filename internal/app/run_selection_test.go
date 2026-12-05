@@ -286,3 +286,47 @@ func TestRunWorkflowNewProtectedScopeRequiresEnabledPlanner(t *testing.T) {
 		t.Fatalf("disabled required planner: err=%v agent called=%v", err, called)
 	}
 }
+
+// Effort được chụp cạnh harness/model; goal có efforts riêng thắng planner đã chụp; resume giữ nguyên bản chụp.
+func TestAgentChoicesSnapshotEffort(t *testing.T) {
+	cfg := config.Default()
+	cfg.Harnesses.Enabled = append(cfg.Harnesses.Enabled, "codex")
+	cfg.Roles = config.Roles{Planner: "codex", Implementer: "codex", Reviewer: "codex", Evolver: "codex", Reflector: "codex"}
+	cfg.Harnesses.Codex.Efforts = config.RoleEfforts{Planner: "high", Implementer: "low", Extra: map[string]string{"goal": "medium"}}
+
+	got, err := agentChoices(cfg, nil, "", nil, "", "b-do")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range map[string]string{"planner": "high", "implementer": "low", "reviewer": "", "goal": "medium"} {
+		if got[role].Effort != want {
+			t.Errorf("%s effort = %q, muốn %q (%+v)", role, got[role].Effort, want, got[role])
+		}
+	}
+	// --model không đổi effort.
+	if got, _ := agentChoices(cfg, nil, "", nil, "gpt-cli", "b-do"); got["planner"].Effort != "high" || got["planner"].Model != "gpt-cli" {
+		t.Errorf("--model làm mất effort: %+v", got["planner"])
+	}
+
+	// Resume: cấu hình đổi nhưng bản chụp (kể cả effort) giữ nguyên.
+	cfg.Harnesses.Codex.Efforts = config.RoleEfforts{Planner: "low", Implementer: "high"}
+	again, err := agentChoices(cfg, got, "", nil, "", "b-do")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again["planner"].Effort != "high" || again["implementer"].Effort != "low" || again["goal"].Effort != "medium" {
+		t.Errorf("resume đổi effort: %+v", again)
+	}
+
+	// Goal kế thừa bản chụp planner (phiếu cũ chưa có role goal); efforts.goal riêng thắng effort planner.
+	prior := map[string]task.AgentChoice{"planner": {Harness: "codex", Model: "m", Effort: "high"}}
+	base := config.Default()
+	base.Harnesses.Enabled = append(base.Harnesses.Enabled, "codex")
+	if got, err := agentChoices(base, prior, "", nil, "", "b-do"); err != nil || got["goal"] != (task.AgentChoice{Harness: "codex", Model: "m", Effort: "high"}) {
+		t.Fatalf("goal phải theo planner đã chụp kể cả effort: %+v %v", got["goal"], err)
+	}
+	base.Harnesses.Codex.Efforts.Extra = map[string]string{"goal": "medium"}
+	if got, err := agentChoices(base, prior, "", nil, "", "b-do"); err != nil || got["goal"].Effort != "medium" || got["goal"].Model != "m" {
+		t.Fatalf("efforts.goal phải thắng effort của planner: %+v %v", got["goal"], err)
+	}
+}

@@ -260,6 +260,9 @@ func printRunResult(w io.Writer, res *workflow.Result) {
 			if s.Model != "" {
 				who += "/" + s.Model
 			}
+			if s.Effort != "" {
+				who += " (effort " + s.Effort + ")"
+			}
 			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\n", s.Step, who, s.RunID, s.Status, s.Duration, cost)
 		}
 		tw.Flush()

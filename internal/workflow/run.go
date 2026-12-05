@@ -165,10 +165,12 @@ type RunOptions struct {
 
 // StepResult là kết quả một bước agent.
 type StepResult struct {
-	Step    string   `json:"step"`
-	RunID   string   `json:"run_id"`
-	Harness string   `json:"harness,omitempty"`
-	Model   string   `json:"model,omitempty"`
+	Step    string `json:"step"`
+	RunID   string `json:"run_id"`
+	Harness string `json:"harness,omitempty"`
+	Model   string `json:"model,omitempty"`
+	// Effort: mức suy luận Bint truyền cho agent của bước (harnesses.<h>.efforts); rỗng = không truyền, harness tự quyết.
+	Effort  string   `json:"effort,omitempty"`
 	Status  string   `json:"status"` // completed | failed | interrupted
 	CostUSD *float64 `json:"cost_usd"`
 	// CostSource: reported (harness báo) | estimated (Bint quy từ token theo bảng giá); rỗng khi không có chi phí.
@@ -1111,6 +1113,8 @@ type stepRun struct {
 	maxCost           *float64
 	maxTurns          *int
 	reqModel, harness string
+	// reqEffort: mức suy luận Bint truyền cho agent ("" = harness tự quyết); chỉ có ở driver process.
+	reqEffort string
 	// agent chỉ có ở driver process; driver session không gọi harness từ tiến trình Bint.
 	agent eval.Agent
 	// prof: profile `bint iso` hiệu lực của agent (driver process; nil = không dùng). Ghi vào handle phiên và quyết định thư mục
@@ -1472,6 +1476,9 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 			sr.reqModel = mn.RequestedModel()
 		}
 		sr.agent, sr.harness = agent, agent.Name()
+		if en, ok := agent.(eval.EffortNamer); ok {
+			sr.reqEffort = en.RequestedEffort()
+		}
 		who = agent.Name()
 		if p := eval.EffectiveProfile(agent, eval.AgentRequest{}); p != nil {
 			sr.prof = p
@@ -1524,9 +1531,9 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	sr.stepID = "st_" + sr.child
 	rs.ran[step]++
 	r.emitRun(rs.runID, spool.StepStarted, map[string]any{"step_id": sr.stepID, "name": step, "status": "running"})
-	r.emitRun(sr.child, spool.WorkflowStarted, map[string]any{"workflow": step, "parent_run_id": rs.runID, "harness": sr.harness, "model": sr.reqModel,
+	r.emitRun(sr.child, spool.WorkflowStarted, withEffort(map[string]any{"workflow": step, "parent_run_id": rs.runID, "harness": sr.harness, "model": sr.reqModel,
 		"bint_version": r.Version, "git_head": gitrepo.HeadCommit(ctx, r.Root), "git_branch": gitrepo.Branch(ctx, r.Root),
-		"task_id": rs.t.State.ID})
+		"task_id": rs.t.State.ID}, sr.reqEffort))
 	if nt, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
 		t.State.LinkRun(sr.child)
 		if kind == flow.KindImplement {
@@ -1604,7 +1611,7 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	if model == "" {
 		model = sr.reqModel
 	}
-	srr := StepResult{Step: step, RunID: child, Harness: sr.harness, Model: model, CostUSD: res.CostUSD, CostSource: costSourceOf(res), Duration: res.Duration.Round(time.Second).String(), Error: res.Error, HumanWrites: humanWrites,
+	srr := StepResult{Step: step, RunID: child, Harness: sr.harness, Model: model, Effort: sr.reqEffort, CostUSD: res.CostUSD, CostSource: costSourceOf(res), Duration: res.Duration.Round(time.Second).String(), Error: res.Error, HumanWrites: humanWrites,
 		Profile: sr.profileID()}
 	status, endReason := "completed", ""
 	blockCode := task.CodeOther // mã lý do khi status = "blocked"
@@ -3438,4 +3445,12 @@ func cmpStr(a, b string) string {
 func (r *Runner) worktreeNote(t *task.Task) string {
 	return fmt.Sprintf("Thư mục làm việc: %s — worktree riêng của tác vụ (nhánh %s), tách từ cây gốc %s. Chỉ sửa trong thư mục này; "+
 		"Bint đưa thay đổi về cây gốc khi tác vụ hoàn tất (bint task land), đừng sửa cây gốc.\n", r.Root, t.State.Branch, t.State.Origin)
+}
+
+// withEffort thêm mức suy luận Bint truyền cho agent vào payload workflow.started (chỉ khi có truyền), để đo A/B theo effort.
+func withEffort(payload map[string]any, effort string) map[string]any {
+	if effort != "" {
+		payload["effort"] = effort
+	}
+	return payload
 }

@@ -127,3 +127,56 @@ func writeFakeHarness(t *testing.T, dir, name string) {
 		t.Fatal(err)
 	}
 }
+
+// Effort theo role: efforts.<role> → efforts.<role gốc>; bản chụp (kể cả rỗng) thắng cấu hình mới; harness chưa hỗ trợ bỏ qua.
+func TestHarnessAgentsEffortPerRole(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default()
+	cfg.Harnesses.Enabled = []string{"claude", "codex"}
+	cfg.Roles = config.Roles{Planner: "codex", Implementer: "codex", Reviewer: "codex", Evolver: "codex"}
+	cfg.Harnesses.Codex.Binary = bin
+	cfg.Harnesses.Codex.Efforts = config.RoleEfforts{Planner: "high", Implementer: "low", Extra: map[string]string{"goal": "medium"}}
+
+	effort := func(f AgentFactory, spec StepSpec) string {
+		t.Helper()
+		ag, err := f(spec, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ag.(eval.EffortNamer).RequestedEffort()
+	}
+	f := HarnessAgents(cfg, "", "", adapters.Selection{})
+	if got := effort(f, sp(StepReq)); got != "high" {
+		t.Errorf("planner = %q", got)
+	}
+	if got := effort(f, sp(StepFeat)); got != "low" {
+		t.Errorf("implementer = %q", got)
+	}
+	if got := effort(f, sp(StepReview)); got != "" {
+		t.Errorf("reviewer chưa đặt phải rỗng, nhận %q", got)
+	}
+	goal := StepSpec{ID: StepGoal, Role: "goal", Base: "planner"}
+	if got := effort(f, goal); got != "medium" {
+		t.Errorf("goal = %q, muốn medium (riêng, không đi theo planner)", got)
+	}
+	cfg.Harnesses.Codex.Efforts.Extra = nil
+	if got := effort(HarnessAgents(cfg, "", "", adapters.Selection{}), goal); got != "high" {
+		t.Errorf("goal chưa đặt phải theo planner, nhận %q", got)
+	}
+
+	// Bản chụp thắng cấu hình hiện hành, kể cả chụp rỗng.
+	snap := HarnessAgentsWithEfforts(cfg, "", adapters.Selection{}, nil, map[string]string{"planner": "low", "implementer": ""})
+	if got := effort(snap, sp(StepReq)); got != "low" {
+		t.Errorf("planner chụp = %q", got)
+	}
+	if got := effort(snap, sp(StepFeat)); got != "" {
+		t.Errorf("implementer chụp rỗng phải giữ rỗng, nhận %q", got)
+	}
+	// omp chưa hỗ trợ effort: không truyền dù cấu hình có.
+	if got := adapters.RoleEffortFor(config.Config{Harnesses: config.Harnesses{Omp: config.HarnessAgent{Efforts: config.RoleEfforts{Planner: "high"}}}}, "omp", "planner", "planner"); got != "" {
+		t.Errorf("omp effort = %q", got)
+	}
+}

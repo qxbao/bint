@@ -533,3 +533,50 @@ func TestNewAgentClaudeProfile(t *testing.T) {
 		t.Fatalf("profile = %v", p)
 	}
 }
+
+// Effort theo role đi từ AgentOptions xuống từng agent thực thi; lượt đánh giá (Eval) không bao giờ mang effort; omp bỏ qua.
+func TestNewAgentPassesEffort(t *testing.T) {
+	testutil.Isolate(t)
+	cfg := config.Default()
+	dir := t.TempDir()
+	mk := func(name string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	cfg.Harnesses.Claude.Profile = ""
+	cfg.Harnesses.Codex.Binary = mk("codex")
+	cfg.Harnesses.Antigravity.Binary = mk("agy")
+	cfg.Harnesses.Omp.Binary = mk("omp")
+	effort := func(name string, o AgentOptions) string {
+		t.Helper()
+		o.Config = cfg
+		ag, err := NewAgent(name, o)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return ag.(eval.EffortNamer).RequestedEffort()
+	}
+	for _, name := range []string{"claude", "codex", "antigravity"} {
+		if got := effort(name, AgentOptions{Step: "b-feat", Effort: "medium"}); got != "medium" {
+			t.Errorf("%s: effort = %q, muốn medium", name, got)
+		}
+		if got := effort(name, AgentOptions{Step: "b-feat"}); got != "" {
+			t.Errorf("%s: không đặt thì không truyền, nhận %q", name, got)
+		}
+		// Khoá số đo: lượt đánh giá không mang effort dù người gọi đặt.
+		if got := effort(name, AgentOptions{Eval: true, Effort: "high"}); got != "" {
+			t.Errorf("%s: Eval phải bỏ effort, nhận %q", name, got)
+		}
+	}
+	// omp chưa hỗ trợ: agent không có khái niệm effort.
+	ag, err := NewAgent("omp", AgentOptions{Config: cfg, Step: "b-feat", Effort: "high"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ag.(eval.EffortNamer); ok {
+		t.Error("omp không được nhận effort")
+	}
+}

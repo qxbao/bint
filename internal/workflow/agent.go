@@ -32,6 +32,12 @@ func HarnessAgents(cfg config.Config, command, model string, sel adapters.Select
 // the selected harness against the current enabled-harness policy. Chế độ chỉ đọc, role và role gốc lấy từ spec của bước
 // (flow đang chạy), không tra theo id bước.
 func HarnessAgentsWithChoices(cfg config.Config, command string, sel adapters.Selection, models map[string]string) AgentFactory {
+	return HarnessAgentsWithEfforts(cfg, command, sel, models, nil)
+}
+
+// HarnessAgentsWithEfforts như HarnessAgentsWithChoices, kèm mức suy luận đã chụp theo role (AgentChoice.Effort): role có
+// trong efforts thì dùng đúng giá trị đó (kể cả rỗng = harness tự quyết); không có thì theo harnesses.<h>.efforts hiện hành.
+func HarnessAgentsWithEfforts(cfg config.Config, command string, sel adapters.Selection, models, efforts map[string]string) AgentFactory {
 	return func(spec StepSpec, maxCost *float64, maxTurns *int) (eval.Agent, error) {
 		if command != "" {
 			return &eval.CommandAgent{Command: command}, nil
@@ -46,8 +52,12 @@ func HarnessAgentsWithChoices(cfg config.Config, command string, sel adapters.Se
 			model = adapters.RoleModelFor(cfg, h, spec.Role, spec.Base, "")
 			modelSet = model != ""
 		}
+		effort, snapshotted := efforts[spec.Role]
+		if !snapshotted {
+			effort = adapters.RoleEffortFor(cfg, h, spec.Role, spec.Base)
+		}
 		return adapters.NewAgent(h, adapters.AgentOptions{Config: cfg, Step: spec.ID, ReadOnly: spec.ReadOnly,
-			Model: model, ModelSet: modelSet, MaxCost: maxCost, MaxTurns: maxTurns})
+			Model: model, ModelSet: modelSet, Effort: effort, MaxCost: maxCost, MaxTurns: maxTurns})
 	}
 }
 

@@ -7,9 +7,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"bint/internal/config"
 )
 
 // Mẫu đầu ra thật của `codex exec --json` (codex-cli 0.167), rút gọn.
@@ -384,5 +387,57 @@ func TestCodexNoSubagentsArgs(t *testing.T) {
 	}
 	if CodexNoSubagentsConfig != "features.multi_agent_v2.disable_native_tools=true" {
 		t.Fatal("khoá cấu hình đã đo trên codex-cli 0.169")
+	}
+}
+
+// Effort đi qua cờ riêng của từng harness, đứng trước extra_args (người dùng ghi đè được) và không thêm khi rỗng.
+func TestEffortArgs(t *testing.T) {
+	has := func(args []string, flag, val string) int {
+		n := 0
+		for i := 0; i+1 < len(args); i++ {
+			if args[i] == flag && args[i+1] == val {
+				n++
+			}
+		}
+		return n
+	}
+	c := &CodexAgent{Model: "gpt-x", Effort: "medium", ExtraArgs: []string{"-c", "model_reasoning_effort=\"high\""}}
+	args, err := c.ArgsFor(AgentRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := slices.Index(args, `model_reasoning_effort="medium"`)
+	user := slices.Index(args, `model_reasoning_effort="high"`)
+	if mine < 1 || args[mine-1] != "-c" || user < mine {
+		t.Fatalf("codex phải truyền -c model_reasoning_effort trước extra_args: %v", args)
+	}
+	if got := c.RequestedEffort(); got != "medium" {
+		t.Errorf("RequestedEffort = %q", got)
+	}
+	args, _ = c.ArgsFor(AgentRequest{ResumeSessionID: "t1"})
+	if args[len(args)-3] != "resume" || slices.Index(args, `model_reasoning_effort="medium"`) > slices.Index(args, "resume") {
+		t.Errorf("-c effort phải đứng trước resume: %v", args)
+	}
+	args, _ = (&CodexAgent{Model: "gpt-x"}).ArgsFor(AgentRequest{})
+	if strings.Contains(strings.Join(args, " "), "model_reasoning_effort") {
+		t.Errorf("effort rỗng thì không truyền gì: %v", args)
+	}
+
+	a := &AgyAgent{Model: "g", Effort: "low"}
+	args, _ = a.ArgsFor(AgentRequest{Prompt: "x"})
+	if has(args, "--effort", "low") != 1 {
+		t.Errorf("agy thiếu --effort low: %v", args)
+	}
+	args, _ = (&AgyAgent{}).ArgsFor(AgentRequest{Prompt: "x"})
+	if slices.Contains(args, "--effort") {
+		t.Errorf("agy effort rỗng: %v", args)
+	}
+
+	cl := &ClaudeAgent{Cfg: config.Default().Eval.Agent, Effort: "xhigh"}
+	if has(cl.Args(), "--effort", "xhigh") != 1 || cl.RequestedEffort() != "xhigh" {
+		t.Errorf("claude thiếu --effort xhigh: %v", cl.Args())
+	}
+	if slices.Contains((&ClaudeAgent{Cfg: config.Default().Eval.Agent}).Args(), "--effort") {
+		t.Error("claude effort rỗng không được truyền --effort")
 	}
 }

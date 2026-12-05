@@ -143,6 +143,9 @@ type AgentOptions struct {
 	ReadOnly bool
 	Model    string // ghi đè từ dòng lệnh
 	ModelSet bool   // model là snapshot hiệu lực, kể cả khi rỗng (để adapter dùng mặc định CLI)
+	// Effort: mức suy luận của role (harnesses.<h>.efforts, đã chụp trong AgentChoice); "" = không truyền, harness tự quyết.
+	// Chỉ bước workflow đặt; harness chưa hỗ trợ (omp) bỏ qua.
+	Effort   string
 	MaxCost  *float64
 	MaxTurns *int
 	// Eval: tạo agent cho khung đánh giá (dùng eval.agent với Claude Code).
@@ -400,6 +403,19 @@ func RoleModelFor(cfg config.Config, h, role, base, cli string) string {
 	return m.For(base)
 }
 
+// RoleEffortFor chọn mức suy luận cho role chạy trên harness h: harnesses.<h>.efforts.<role> → efforts.<base> (role gốc
+// theo kind của bước, như RoleModelFor) → "" (Bint không truyền, harness tự quyết). Harness chưa hỗ trợ effort (omp) luôn "".
+func RoleEffortFor(cfg config.Config, h, role, base string) string {
+	if !config.EffortSupported(h) {
+		return ""
+	}
+	e := cfg.Harnesses.Efforts(h)
+	if v := e.For(role); v != "" || base == "" || base == role {
+		return v
+	}
+	return e.For(base)
+}
+
 // NewAgent tạo agent thực thi cho harness name. Lỗi rõ ràng khi adapter không thực
 // thi được hoặc chương trình không có trên máy (mục 17: hành vi khi adapter không khả dụng).
 func NewAgent(name string, o AgentOptions) (eval.Agent, error) {
@@ -417,6 +433,9 @@ func NewAgent(name string, o AgentOptions) (eval.Agent, error) {
 	prof, err := resolveProfile(name, o.Config)
 	if err != nil {
 		return nil, err
+	}
+	if o.Eval {
+		o.Effort = "" // lượt đánh giá giữ số đo: không mang effort theo role dù cấu hình có
 	}
 	ag := ex.NewAgent(o)
 	if prof != nil {
@@ -540,7 +559,7 @@ func (Claude) NewAgent(o AgentOptions) eval.Agent {
 	if o.ModelSet {
 		cfg.Model = nil // an empty saved choice must keep the CLI default
 	}
-	return &eval.ClaudeAgent{Cfg: cfg, Model: o.Model, MaxCostUSD: o.MaxCost, Bare: o.Eval && o.Bare}
+	return &eval.ClaudeAgent{Cfg: cfg, Model: o.Model, Effort: o.Effort, MaxCostUSD: o.MaxCost, Bare: o.Eval && o.Bare}
 }
 
 // bintToolRule là quy tắc mặc định cho phép bước chỉ đọc gọi Bint qua PATH.
@@ -644,7 +663,7 @@ func (Codex) NewAgent(o AgentOptions) eval.Agent {
 	}
 	// Bước workflow (b-req/b-feat/b-review và bước của flow tuỳ biến) không sinh agent con; lượt đánh giá (Eval) và
 	// skill test (Step rỗng) giữ hành vi cũ để số đo không đổi.
-	return &eval.CodexAgent{Binary: h.Binary, Model: modelName, ExtraArgs: h.ExtraArgs, NoSubagents: o.Step != "" && !o.Eval}
+	return &eval.CodexAgent{Binary: h.Binary, Model: modelName, Effort: o.Effort, ExtraArgs: h.ExtraArgs, NoSubagents: o.Step != "" && !o.Eval}
 }
 
 // ---------------------------------------------------------------------------
@@ -702,7 +721,7 @@ func (Antigravity) NewAgent(o AgentOptions) eval.Agent {
 	if o.ModelSet {
 		modelName = o.Model
 	}
-	return &eval.AgyAgent{Binary: h.Binary, Model: modelName, ExtraArgs: h.ExtraArgs}
+	return &eval.AgyAgent{Binary: h.Binary, Model: modelName, Effort: o.Effort, ExtraArgs: h.ExtraArgs}
 }
 
 // ---------------------------------------------------------------------------
