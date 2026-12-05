@@ -83,7 +83,7 @@ var ReasonCodes = []ReasonCodeInfo{
 	{CodeFinalVerifyFailed, "kiểm chứng cuối hoặc cổng mục tiêu không qua"},
 	{CodeVerifyStale, "bằng chứng kiểm chứng thiếu hoặc cũ"},
 	{CodeCriteriaUnmet, "tiêu chí chấp nhận chưa đạt hoặc chưa đối chiếu"},
-	{CodeSlicePaused, "lát mỏng dừng chờ người (--slice)"},
+	{CodeSlicePaused, "lát mỏng dừng chờ người chọn giữ, bỏ hay chạy lại lát"},
 	{CodeSliceError, "lát không chốt hoặc quay về được"},
 	{CodeSlicesUnfinished, "còn lát chưa chốt khi finalize"},
 	{CodeVerifyCommandMissing, "chưa có lệnh kiểm chứng"},

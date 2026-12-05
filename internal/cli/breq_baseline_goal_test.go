@@ -125,7 +125,9 @@ func TestGoalBReqBaselineAndSkillGates(t *testing.T) {
 		// b-do 28600→28800 cho trạng thái phát hiện (`status`, `unaddressed_findings`) và resume hết vòng sửa đòi --accept (phiếu cestlavie phase 3).
 		// b-do 28800→29300 cho tiêu chí b-ui khi yêu cầu đổi giao diện (docs/b-ui-plan.md mục 1).
 		// b-do 29300→29600 cho Bước 1d: Bint tự commit khi done, --no-commit khi người dùng muốn tự commit (workflow.commit).
-		limits := map[string]int{"b-do": 29600, "b-req": 18800}
+		// b-do 29600→34400 cho repo nhiều module (2f460f3), run wait (297d3fc), chờ reset hạn mức (1f5c9dd), cách làm trong TUI của blocker (7076d7c),
+		// reason_code kèm đường lui cho phiếu cũ (5cebc43). Hạ lại khi skill chuyển sang tiếng Anh.
+		limits := map[string]int{"b-do": 34400, "b-req": 18800}
 		for _, name := range []string{"b-do", "b-req"} {
 			s, ok := skills.Get(name)
 			if !ok {
