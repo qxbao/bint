@@ -160,6 +160,9 @@ func TestLandRechecksLandedUnderLock(t *testing.T) {
 		held.Release()
 		t.Fatal("Land không chờ khoá cây gốc")
 	}
+	if w := loadTask(t, h, id).State.Waiting; w == nil || w.Step != "land" || w.Lock != "exclusive" || !strings.Contains(w.Holder, "người khác") {
+		t.Fatalf("Land đang chờ khoá phải ghi State.Waiting (bước land): %+v", w)
+	}
 	// Lượt khác đưa về xong trong lúc lượt này chờ.
 	if _, err := h.tasks.Update(id, time.Now(), func(t *task.Task) error {
 		t.State.Landed = &task.Landing{At: time.Now().UTC().Format(time.RFC3339), By: "lượt khác"}
@@ -183,5 +186,8 @@ func TestLandRechecksLandedUnderLock(t *testing.T) {
 	}
 	if l := loadTask(t, h, id).State.Landed; l == nil || l.By != "lượt khác" {
 		t.Fatalf("Landed bị ghi đè: %+v", l)
+	}
+	if w := loadTask(t, h, id).State.Waiting; w != nil {
+		t.Fatalf("Land xong phải xoá Waiting: %+v", w)
 	}
 }

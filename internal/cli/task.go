@@ -299,10 +299,12 @@ func newTaskListCmd(stdio IO) *cobra.Command {
 				Updated  string `json:"updated_at"`
 				Goal     string `json:"goal"`
 				Reason   string `json:"reason,omitempty"`
+				// Waiting: phiếu đang chờ khoá worktree (tiến trình còn sống).
+				Waiting string `json:"waiting,omitempty"`
 			}
 			rows := []row{}
 			for _, t := range list.Tasks {
-				rows = append(rows, row{t.State.ID, t.State.Status, t.State.Workflow, t.State.UpdatedAt, t.Ticket.Goal, t.State.Reason})
+				rows = append(rows, row{t.State.ID, t.State.Status, t.State.Workflow, t.State.UpdatedAt, t.Ticket.Goal, t.State.Reason, liveWaitingText(t)})
 			}
 			if asJSON {
 				return writeJSON(stdio.Out, rows)
@@ -319,7 +321,16 @@ func newTaskListCmd(stdio IO) *cobra.Command {
 			for _, r := range rows {
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.ID, r.Status, r.Workflow, fmtRFC(r.Updated), truncateRunes(r.Goal, 70))
 			}
-			return tw.Flush()
+			if err := tw.Flush(); err != nil {
+				return err
+			}
+			// Dòng phụ dưới bảng (không đổi cột): phiếu đang chờ khoá worktree thay vì chạy.
+			for _, r := range rows {
+				if r.Waiting != "" {
+					fmt.Fprintf(stdio.Out, "  %s: %s\n", r.ID, r.Waiting)
+				}
+			}
+			return nil
 		},
 	}
 	c.Flags().BoolVarP(&all, "all", "a", false, "gồm cả tác vụ done/cancelled")

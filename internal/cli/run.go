@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -103,6 +104,9 @@ Giới hạn:
     workflow.timeout_minutes) thay vì dừng ngay, --no-wait để dừng ngay (blocked). Tác vụ luôn chạy ở
     State.Worktree của nó dù đứng ở thư mục khác.
 
+Theo dõi: bint run status <task-id> cho biết bước đang chạy, hoạt động cuối của agent và việc đang chờ khoá worktree;
+bint run wait <task-id> chặn tới khi tác vụ dừng rồi in tóm tắt (chạy nền của harness thay cho vòng sleep/grep).
+
 Ctrl-C: agent bị dừng, tác vụ chuyển interrupted; tiếp tục bằng bint run resume <task-id>.
 
 Mã thoát: 0 nếu workflow kết thúc bình thường (done, hoặc bước đơn xong); 1 nếu tác vụ
@@ -131,7 +135,7 @@ blocked / failed / interrupted.`,
 		},
 	}
 	addRunFlags(c, &rf, true)
-	c.AddCommand(newRunStatusCmd(stdio), newRunResumeCmd(stdio), newRunNextCmd(stdio), newRunCompleteCmd(stdio), newRunAbortCmd(stdio))
+	c.AddCommand(newRunStatusCmd(stdio), newRunResumeCmd(stdio), newRunNextCmd(stdio), newRunCompleteCmd(stdio), newRunAbortCmd(stdio), newRunWaitCmd(stdio))
 	return c
 }
 
@@ -371,6 +375,13 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 				if ps := t.State.PendingStep; ps != nil {
 					out["pending_step"] = map[string]any{"step": ps.Step, "run_id": ps.RunID, "lease_until": ps.LeaseUntil}
 				}
+				if rs := runningSteps(t.State.Status, rows, time.Now()); len(rs) > 0 {
+					out["running"] = rs
+				}
+				if w := t.State.Waiting.Live(); w != nil && task.Active(t.State.Status) {
+					out["waiting"] = map[string]any{"lock": w.Lock, "step": w.Step, "holder": w.Holder, "since": w.Since, "pid": w.PID,
+						"text": formatWaiting(w)}
+				}
 				if t.State.Origin != "" {
 					out["worktree"], out["branch"], out["origin"] = t.State.Worktree, t.State.Branch, t.State.Origin
 					out["landed"], out["land"] = t.State.Landed != nil, t.State.Landed
@@ -390,6 +401,12 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 				if a.Log != "" {
 					fmt.Fprintf(w, "               log: %s\n", a.Log)
 				}
+			}
+			if s := liveWaitingText(t); s != "" {
+				fmt.Fprintf(w, "  Đang chờ:    %s\n", s)
+			}
+			for _, rs := range runningSteps(t.State.Status, rows, time.Now()) {
+				fmt.Fprintf(w, "  %s\n", formatRunningStep(rs))
 			}
 			printDriverLines(w, "  ", t)
 			printCommitLine(w, "  ", t)

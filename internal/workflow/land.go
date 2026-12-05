@@ -275,9 +275,12 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 
 	// Khoá độc quyền của cây gốc: không chen giữa hai ảnh chụp của bước chỉ đọc đang chạy ở đó.
 	mins := e.Cfg.Workflow.TimeoutMinutes
+	setWaiting, doneWaiting := e.beginWaiting(st.ID, "land", LockExclusive)
+	defer doneWaiting() // idempotent; gọi tường minh ngay sau WaitLock để bản ghi không còn khi đã có khoá
 	lock, err := WaitLock(ctx, e.Tasks.Dir, origin, st.ID+" land", LockExclusive, WaitOptions{
 		Timeout: time.Duration(mins) * lockWaitUnit,
 		OnWait: func(holders string) {
+			setWaiting(holders)
 			if holders == "" {
 				holders = "chủ khoá chưa rõ"
 			}
@@ -286,6 +289,7 @@ func (e *Env) Land(ctx context.Context, ref string, o LandOptions) (*LandResult,
 			}
 		},
 	})
+	doneWaiting()
 	if err != nil {
 		if errors.Is(err, ErrLocked) {
 			return nil, fmt.Errorf("chờ khoá cây gốc quá %d phút: %w", mins, err)

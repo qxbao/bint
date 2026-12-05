@@ -139,6 +139,20 @@ func RunEvents(ctx context.Context, db *sql.DB, runID string) ([]EventRow, error
 	return out, rows.Err()
 }
 
+// LastAgentEvent trả sự kiện mới nhất do agent gây ra trong một lượt chạy (đọc/sửa tệp, chạy test, kích hoạt skill, bị hook chặn công cụ); bỏ
+// các sự kiện điều phối và ngữ cảnh (step.*, workflow.*, context.*, mcp.*, task.*...). ok=false khi lượt chưa có sự kiện nào như vậy.
+// Chỉ truy vấn một dòng (LIMIT 1 theo chỉ mục events_run_time) nên rẻ kể cả với lượt có hàng nghìn sự kiện.
+func LastAgentEvent(ctx context.Context, db *sql.DB, runID string) (e EventRow, ok bool, err error) {
+	err = db.QueryRowContext(ctx, `SELECT event_id, event_type, source, timestamp, payload
+		FROM events WHERE run_id = ? AND (event_type LIKE 'file.%' OR event_type IN ('test.completed', 'skill.activated', 'hook.tool_denied'))
+		ORDER BY timestamp DESC, event_id DESC LIMIT 1`, runID).
+		Scan(&e.EventID, &e.Type, &e.Source, &e.Timestamp, &e.Payload)
+	if errors.Is(err, sql.ErrNoRows) {
+		return EventRow{}, false, nil
+	}
+	return e, err == nil, err
+}
+
 // Artifact là tệp hoặc lệnh liên kết với lượt chạy.
 type Artifact struct {
 	Kind  string

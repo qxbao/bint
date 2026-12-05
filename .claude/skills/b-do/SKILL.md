@@ -166,8 +166,16 @@ bint run b-do --task <id> --json            # đường đi đã chốt ở phi�
 - Tác vụ `worktree`: `bint run` tự tạo worktree ở lần chạy đầu, chạy mọi bước trong đó, và ở bước
   Finalize **đưa thay đổi về cây này** (`bint task land`) rồi mới `done`. Verify đã chạy trên cây cô
   lập: nói rõ điều đó khi báo cáo (cây gốc có thể còn thay đổi khác chưa được kiểm cùng).
-- Lệnh chạy lâu (mỗi bước tới `workflow.timeout_minutes`): chạy **nền** nếu harness cho phép, tiến độ xem bằng
-  `bint run status <id>`. Không khởi chạy lần hai trên cùng tác vụ.
+- Lệnh chạy lâu (mỗi bước tới `workflow.timeout_minutes`): chạy **nền** nếu harness cho phép; `bint run` chạy nền đã tự báo khi thoát
+  nên không cần theo dõi thêm. `bint run wait <id> --json` **chỉ cho phiếu do tiến trình khác chạy** (TUI, phiên khác, chạy tách rời), gọi
+  sau khi phiếu đã rời trạng thái dừng (vừa resume thì thêm `--since <RFC3339 ngay trước lúc resume>`): chạy ở chế độ nền của harness
+  (Claude Code: `run_in_background`) rồi chờ thông báo. Harness không có chạy nền (Codex…) thì đặt `--timeout` dưới giới hạn lệnh của
+  harness và gọi lại khi `outcome` là `timeout`. Đọc **`outcome`** trong JSON thay vì chỉ mã thoát: `done` (0), `blocked` (10, làm theo
+  Bước 3), `failed`/`cancelled`/`interrupted` (1), `idle` (11: không ai chạy phiếu, làm theo `resume_command`), `timeout` (124). Driver
+  session (`bint run next`) không dùng `wait`. Không tự viết vòng `sleep`/`grep` trên `bint run status`, không dò PID, không đọc log trong
+  thư mục state trừ khi cần chẩn đoán (chờ tới `retry_at` ở dưới là ngoại lệ, đúng một lần `sleep`). Người dùng hỏi tiến độ thì
+  `bint run status <id>`: bước đang chạy kèm hoạt động cuối của agent, và việc chờ khoá worktree của phiếu khác. Không khởi chạy lần hai
+  trên cùng tác vụ.
 - Người dùng muốn đổi agent: `--role implementer=codex`, `--harness <h>` (mọi bước), `--model <m>`. Không tự đổi.
 - Người dùng muốn **duyệt giữa các bước**: chạy từng bước `bint run b-req|b-feat|b-review --task <id> --json`, báo kết quả và chờ
   họ đồng ý trước bước sau. Khi đó vòng sửa và bước hoàn thành do bạn gọi: còn phát hiện `bug` mức `critical`/`high` thì

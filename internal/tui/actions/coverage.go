@@ -37,6 +37,7 @@ var Data = Coverage{
 		"hook omp":           "harness gọi qua hook, không phải thao tác của người; trạng thái hook hiện ở Hệ thống › Harness (HarnessRuntime)",
 		"run next":           "giao thức của phiên điều phối (orchestrator) chạy bước bằng subagent, không phải thao tác của người; bước đang chạy bằng subagent hiện ở thẻ Phiếu và bảng tác vụ",
 		"run complete":       "giao thức của phiên điều phối (orchestrator) chạy bước bằng subagent, không phải thao tác của người; bước đang chạy bằng subagent hiện ở thẻ Phiếu và bảng tác vụ",
+		"run wait":           "phiên điều phối (orchestrator) chạy nền để chờ phiếu dừng và nhận tóm tắt, không phải thao tác của người; trạng thái, hoạt động và chờ khoá hiện ở màn Tác vụ",
 		"knowledge audit":    "agent rà soát tri thức qua skill b-knowledge-audit (liệt kê mục cần xem, tự áp mục chỉ dời dòng), không phải thao tác của người; mục cần xem và nhận định hiện ở màn Tri thức",
 		"knowledge verdict":  "agent lưu nhận định về một mục (không đổi trạng thái), không phải thao tác của người; người xem và áp bằng knowledge.verdicts_apply ở màn Tri thức",
 		"knowledge cite":     "agent báo trích dẫn tri thức trong lượt bint run (gắn BINT_RUN_ID), không phải thao tác của người; trích dẫn được nạp vào knowledge_citations cùng sự kiện của hook",

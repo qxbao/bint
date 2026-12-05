@@ -1376,6 +1376,40 @@ func truncate(s string, n int) string {
 // verifyTimeoutUnit là đơn vị của workflow.verify_timeout_minutes (biến để test rút ngắn).
 var verifyTimeoutUnit = time.Minute
 
+// beginWaiting ghi State.Waiting của tác vụ id (tiến trình này bắt đầu chờ khoá worktree) để `bint run status` / `bint task list` hiện "chờ
+// khoá" thay vì chỉ created. Trả hàm ghi lại chủ khoá (gọi mỗi lần OnWait) và hàm xoá bản ghi (gọi khi hết chờ, kể cả khi lỗi); lỗi ghi chỉ
+// làm mất phần hiển thị, không làm hỏng việc.
+func (e *Env) beginWaiting(id, step string, mode LockMode) (set func(holders string), done func()) {
+	w := &task.Waiting{Lock: leaseModeName(mode), Step: step, Since: e.at(), PID: os.Getpid()}
+	wrote := false
+	write := func(holders string) {
+		wrote = true
+		cp := *w
+		cp.Holder = truncate(holders, 160)
+		_, _ = e.Tasks.Update(id, e.now(), func(t *task.Task) error {
+			t.State.Waiting = &cp
+			return nil
+		})
+	}
+	// done idempotent (gọi được cả ngay sau khi lấy khoá lẫn qua defer). Chỉ xoá bản ghi của chính lượt chờ này: so cả bước, để hai bước chạy
+	// song song (b-goal của B′) không xoá bản ghi của nhau. Lỗi ghi thì thử lại một lần.
+	return write, func() {
+		if !wrote {
+			return
+		}
+		wrote = false
+		clear := func(t *task.Task) error {
+			if cur := t.State.Waiting; cur != nil && cur.Since == w.Since && cur.PID == w.PID && cur.Step == w.Step {
+				t.State.Waiting = nil
+			}
+			return nil
+		}
+		if _, err := e.Tasks.Update(id, e.now(), clear); err != nil {
+			_, _ = e.Tasks.Update(id, e.now(), clear)
+		}
+	}
+}
+
 // beginActivity ghi State.Activity của tác vụ id (việc dài vừa bắt đầu) để TUI hiện ngay lệnh đang chạy; lỗi ghi chỉ làm mất phần
 // hiển thị, không làm hỏng việc. Trả hàm xoá Activity (gọi khi xong, kể cả khi lỗi).
 func (e *Env) beginActivity(id, kind, cmd, log string) func() {

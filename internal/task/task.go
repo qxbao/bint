@@ -516,6 +516,36 @@ const (
 	ActivityRerun  = "rerun"  // chạy lại riêng test đỏ để phân loại
 )
 
+// Waiting ghi tiến trình bint của tác vụ đang chờ khoá worktree (State.Waiting): ghi khi bắt đầu chờ (hoặc chủ khoá đổi), xoá khi lấy được
+// khoá hay thôi chờ, để `bint run status` / `bint task list` phân biệt "đang chờ khoá" với "chưa chạy" khi trạng thái vẫn là created.
+type Waiting struct {
+	Lock   string `json:"lock"`             // chế độ khoá bước cần: "shared" | "exclusive"
+	Step   string `json:"step,omitempty"`   // bước cần khoá (b-feat, verify, worktree, ...)
+	Holder string `json:"holder,omitempty"` // mô tả chủ khoá ("<tác vụ> <bước> giữ khoá ..."); rỗng nếu chưa rõ
+	Since  string `json:"since"`
+	PID    int    `json:"pid,omitempty"` // tiến trình bint đang chờ (bản ghi của tiến trình đã chết bị bỏ qua)
+}
+
+// Live trả bản ghi chờ khoá còn hiệu lực: nil khi không có hoặc tiến trình đang chờ đã chết.
+func (w *Waiting) Live() *Waiting {
+	if w == nil || (w.PID > 0 && !RunnerAlive(&Runner{PID: w.PID})) {
+		return nil
+	}
+	return w
+}
+
+// Describe là câu ngắn "chờ khoá <loại> cho bước <bước> (do <chủ khoá>)".
+func (w *Waiting) Describe() string {
+	s := "chờ khoá worktree " + w.lockLabel()
+	if w.Step != "" {
+		s += " cho bước " + w.Step
+	}
+	if w.Holder != "" {
+		s += " (do " + w.Holder + ")"
+	}
+	return s
+}
+
 // State là trạng thái tác vụ (state.json), chỉ Bint ghi.
 type State struct {
 	Schema   int    `json:"schema"`
@@ -530,6 +560,8 @@ type State struct {
 	// Activity là việc dài Bint đang tự chạy cho tác vụ (lệnh kiểm chứng, cổng mục tiêu): ghi khi bắt đầu, xoá khi xong, để TUI và
 	// `bint run status` hiện ngay lệnh đang chạy và log của nó thay vì chờ kết quả.
 	Activity *Activity `json:"activity,omitempty"`
+	// Waiting: tiến trình điều phối đang chờ khoá worktree của bước (xem Waiting).
+	Waiting *Waiting `json:"waiting,omitempty"`
 	// AgentChoices ghi lựa chọn harness/model hiệu lực theo role để resume không đổi agent khi cấu hình đổi.
 	AgentChoices map[string]AgentChoice `json:"agent_choices,omitempty"`
 	CreatedAt    string                 `json:"created_at"`
@@ -1264,4 +1296,15 @@ func (t *Task) WriteArtifact(name, content string) (string, error) {
 	}
 	p := filepath.Join(t.Dir, file)
 	return p, fsafe.WriteAtomic(p, []byte(strings.TrimRight(content, "\n")+"\n"), 0o600)
+}
+
+// lockLabel là tên chế độ khoá cho người đọc (cùng chữ với log "chờ khoá": có quyền ghi | chỉ đọc).
+func (w *Waiting) lockLabel() string {
+	switch w.Lock {
+	case "exclusive":
+		return "có quyền ghi"
+	case "shared":
+		return "chỉ đọc"
+	}
+	return w.Lock
 }

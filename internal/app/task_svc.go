@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -957,6 +959,8 @@ func CancelTask(ctx context.Context, ws *TaskWS, o TaskCancelOptions) (*task.Tas
 type TaskRunsOptions struct {
 	Ref      string `arg:"id" form:"required,suggest=tasks"`
 	NoIngest bool
+	// NoReconcile: vẫn nạp spool nhưng không đối chiếu tiến trình điều phối (không ghi state.json); `bint run wait` dùng.
+	NoReconcile bool
 }
 
 func TaskRunsDefaults(config.Config) TaskRunsOptions { return TaskRunsOptions{} }
@@ -985,6 +989,9 @@ type TaskRunRow struct {
 	OutputTokens *int64 `json:"output_tokens,omitempty"`
 	// DurationMS không vào JSON (Duration đã là chuỗi); dùng để cộng thời lượng theo bước.
 	DurationMS *int64 `json:"-"`
+	// LastEvent: sự kiện agent mới nhất của lượt bước đang chạy (nil với lượt đã xong hay chưa có). Không vào JSON của runs[]: run status --json
+	// nêu nó ở running[].
+	LastEvent *TaskRunLastEvent `json:"-"`
 }
 
 // TaskStepCost là tổng hợp các lượt con của một bước flow.
@@ -1117,7 +1124,7 @@ func TaskRuns(ctx context.Context, ws *TaskWS, o TaskRunsOptions) (TaskRunsResul
 			return res, err
 		}
 	}
-	if !o.NoIngest {
+	if !o.NoIngest && !o.NoReconcile {
 		t = ws.Reconcile(t)
 	}
 	res.Task = t
@@ -1153,8 +1160,84 @@ func TaskRuns(ctx context.Context, ws *TaskWS, o TaskRunsOptions) (TaskRunsResul
 		}
 		res.Runs = append(res.Runs, row)
 	}
+	attachLastEvents(ctx, s.DB, res.Runs)
 	res.Steps, res.TotalUSD, res.TotalPartial = StepCosts(res.Runs, flowStepIDs(ws, t.State.Workflow))
 	return res, nil
+}
+
+// TaskRunLastEvent là sự kiện mới nhất của một lượt đang chạy (hoạt động cuối của agent).
+type TaskRunLastEvent struct {
+	Type   string `json:"type"`
+	Detail string `json:"detail,omitempty"` // đường dẫn / lệnh / skill rút gọn
+	At     string `json:"at"`
+}
+
+// RunningRows chọn các lượt "bước" đang chạy: lượt con (có cha) ở trạng thái running, và lượt chạy riêng (không cha, vd. b-feat --task)
+// chỉ khi nó không có lượt con đang chạy (lượt điều phối cha chỉ bọc các bước). Trả chỉ số trong rows.
+func RunningRows(rows []TaskRunRow) []int {
+	hasChild := map[string]bool{}
+	for _, r := range rows {
+		if r.Status == "running" && r.Parent != "" {
+			hasChild[r.Parent] = true
+		}
+	}
+	var out []int
+	for i, r := range rows {
+		if r.Status != "running" || (r.Parent == "" && hasChild[r.RunID]) {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
+}
+
+// attachLastEvents ghi sự kiện mới nhất (một truy vấn LIMIT 1 mỗi lượt) cho các lượt bước đang chạy; lỗi truy vấn chỉ làm mất phần
+// hiển thị.
+func attachLastEvents(ctx context.Context, db *sql.DB, rows []TaskRunRow) {
+	for _, i := range RunningRows(rows) {
+		r := &rows[i]
+		ev, ok, err := runlog.LastAgentEvent(ctx, db, r.RunID)
+		if err != nil || !ok {
+			continue
+		}
+		r.LastEvent = &TaskRunLastEvent{Type: ev.Type, Detail: EventDetail(ev.Payload), At: ev.Timestamp}
+	}
+}
+
+// EventDetail rút gọn payload JSON của sự kiện thành một cụm ngắn: đường dẫn, lệnh hay skill (rỗng nếu không có gì đáng nêu).
+func EventDetail(payload string) string {
+	var p map[string]any
+	if json.Unmarshal([]byte(payload), &p) != nil {
+		return ""
+	}
+	str := func(k string) string { s, _ := p[k].(string); return strings.TrimSpace(s) }
+	d := ""
+	switch {
+	case str("path") != "":
+		d = str("path")
+	case str("command") != "":
+		d = str("command")
+	case str("skill") != "":
+		d = str("skill")
+	case str("tool") != "":
+		d = str("tool")
+	case str("step") != "":
+		d = str("step")
+	default:
+		if ps, ok := p["paths"].([]any); ok && len(ps) > 0 {
+			if s, ok := ps[0].(string); ok {
+				d = s
+				if len(ps) > 1 {
+					d += fmt.Sprintf(" (+%d)", len(ps)-1)
+				}
+			}
+		}
+	}
+	d = strings.Join(strings.Fields(d), " ")
+	if r := []rune(d); len(r) > 100 {
+		d = string(r[:99]) + "…"
+	}
+	return d
 }
 
 // harnessSelection dựng lựa chọn harness từ cờ (dùng chung run và run resume); lỗi là UsageError.

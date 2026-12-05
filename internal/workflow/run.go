@@ -1907,15 +1907,19 @@ func (r *Runner) lockStep(ctx context.Context, rs *runState, step string, mode L
 		return l, true
 	}
 	mins := r.Cfg.Workflow.TimeoutMinutes
+	setWaiting, doneWaiting := r.beginWaiting(rs.t.State.ID, step, mode)
+	defer doneWaiting() // idempotent; gọi tường minh ngay sau WaitLock để bản ghi không còn khi đã có khoá
 	l, err := WaitLock(ctx, r.Tasks.Dir, r.Root, owner, mode, WaitOptions{
 		Timeout: time.Duration(mins) * lockWaitUnit,
 		OnWait: func(holders string) {
+			setWaiting(holders)
 			if holders == "" {
 				holders = "chủ khoá chưa rõ"
 			}
 			r.logf("⏳ chờ khoá do %s (bước %s cần khoá %s)", holders, step, mode)
 		},
 	})
+	doneWaiting()
 	switch {
 	case err == nil:
 		return l, true

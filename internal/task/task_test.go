@@ -256,11 +256,15 @@ func TestStoreUpdateResolveAndReconcile(t *testing.T) {
 	s.Update(b.State.ID, now, func(t *Task) error {
 		host, _ := os.Hostname()
 		t.State.Runner = &Runner{PID: 999999999, Host: host, RunID: "R1"}
+		t.State.Waiting = &Waiting{Lock: "exclusive", Step: "b-feat", Since: Now(now), PID: 999999999}
 		return nil
 	})
 	re, _ = s.Load(b.State.ID)
 	if run, changed := re.Reconcile(now); !changed || run != "R1" || re.State.Status != StatusInterrupted || re.State.ResumeFrom != StatusInProgress {
 		t.Fatalf("reconcile: %v %v %+v", run, changed, re.State)
+	}
+	if re.State.Waiting != nil {
+		t.Fatalf("reconcile phải xoá Waiting của tiến trình đã chết: %+v", re.State.Waiting)
 	}
 	// Tiến trình còn sống (chính mình) thì không đổi.
 	re.ClaimRunner("R2", now)

@@ -532,3 +532,20 @@ func TestCoreSkillsGoalMatrixScopeAndMergedConfig(t *testing.T) {
 		}
 	}
 }
+
+// b-do theo dõi phiếu bằng `bint run wait` đúng chỗ: chỉ phiếu do tiến trình khác chạy, đọc `outcome`, không vòng sleep/grep, driver session
+// không dùng wait, harness không chạy nền đặt --timeout.
+func TestCoreSkillBDoWaitGuidance(t *testing.T) {
+	s, _ := Get("b-do")
+	flat := strings.Join(strings.Fields(s.Body()), " ")
+	for _, want := range []string{
+		"`bint run wait <id> --json`", "chỉ cho phiếu do tiến trình khác chạy", "`run_in_background`", "`--since <RFC3339 ngay trước lúc resume>`",
+		"đặt `--timeout` dưới giới hạn lệnh của harness", "gọi lại khi `outcome` là `timeout`", "Đọc **`outcome`**",
+		"`blocked` (10", "`idle` (11", "Driver session (`bint run next`) không dùng `wait`", "Không tự viết vòng `sleep`/`grep`",
+		"đúng một lần `sleep`", "`bint run status <id>`",
+	} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("b-do thiếu %q", want)
+		}
+	}
+}
