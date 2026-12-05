@@ -287,7 +287,7 @@ func (e *Env) NewTask(ctx context.Context, o NewTaskOptions) (*task.Task, task.A
 		return nil, task.Assessment{}, err
 	}
 	e.emit(tk, spool.TaskLinked, map[string]any{"workflow": o.Workflow})
-	return tk, e.Assess(tk), nil
+	return tk, e.assessWithOverlap(tk), nil
 }
 
 // chooseCommit chọn chế độ commit cho phiếu mới: --no-commit > workflow.commit > auto.
@@ -508,7 +508,7 @@ func (e *Env) SetTicketSynced(ref string, ed TicketEdit) (*task.Task, task.Asses
 		return nil, task.Assessment{}, nil, err
 	}
 	e.emitSynced(t, sync)
-	return t, e.Assess(t), sync.notes, nil
+	return t, e.assessWithOverlap(t), sync.notes, nil
 }
 
 // guardConfirmedVerify chặn agent ghi đè verify.command người đã xác nhận bằng một lệnh khác: lệnh mới chưa được

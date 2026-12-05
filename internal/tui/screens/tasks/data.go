@@ -125,7 +125,7 @@ func LoadDetail(ctx context.Context, dir, id string, readOnly bool) (Detail, err
 	if err != nil {
 		return Detail{}, err
 	}
-	d, err := app.ShowTask(ctx, ws, app.TaskShowOptions{Ref: id, NoReconcile: readOnly})
+	d, err := app.ShowTask(ctx, ws, app.TaskShowOptions{Ref: id, NoReconcile: readOnly, NoOverlap: true})
 	if err != nil {
 		return Detail{}, err
 	}

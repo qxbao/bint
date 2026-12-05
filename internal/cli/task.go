@@ -543,7 +543,7 @@ func newTaskSetCmd(stdio IO) *cobra.Command {
 	var ef editFlags
 	var asJSON bool
 	var depends []string
-	var clearDeps, fromReq, dropReqOnly bool
+	var clearDeps, fromReq, dropReqOnly, worktree, shared bool
 	c := &cobra.Command{
 		Use:   "set <task-id>",
 		Short: "Sửa phiếu tác vụ (mục tiêu, kiểm chứng, tiêu chí, phạm vi, autonomy)",
@@ -555,7 +555,12 @@ không còn hiệu lực. Agent không đặt được autonomy: auto.
 requirement.md có AC mà task.yml chưa có (b-req tự thêm) và lần đổi sẽ xoá hoặc ghi đè chúng,
 lệnh bị từ chối: chép AC sang phiếu trước bằng --criteria-from-requirement (đồng bộ một chiều
 requirement.md → task.yml, không đi cùng --criteria/--clear-criteria), hoặc thêm
---drop-requirement-only để bỏ hẳn.`,
+--drop-requirement-only để bỏ hẳn.
+
+--worktree / --shared (loại trừ nhau) đổi chế độ cô lập đã chọn lúc lập phiếu, để khỏi huỷ rồi lập lại: chỉ khi tác vụ
+created hoặc planned (sau b-req, chưa b-feat), chưa có tệp đã đổi và không có lượt chạy đang sống. --worktree: lượt chạy kế
+dựng worktree riêng. --shared: nếu b-req đã dựng worktree thì chỉ đổi khi worktree sạch, rồi gỡ worktree và nhánh bint/<id>;
+worktree còn thay đổi thì từ chối (không tự đưa về hay sao lưu). Tác vụ đã sửa mã thì lỗi, nêu lý do.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ws, err := openTasks(cmd)
@@ -568,6 +573,7 @@ requirement.md → task.yml, không đi cùng --criteria/--clear-criteria), ho�
 			o.ClearCriteria, o.ClearScope = ef.clearCriteria, ef.clearScope
 			o.DependsOn, o.ClearDependsOn = depends, clearDeps
 			o.CriteriaFromRequirement, o.DropRequirementOnly = fromReq, dropReqOnly
+			o.Worktree, o.Shared = worktree, shared
 			o.GoalSet, o.VerifyCommandSet, o.AutonomySet = ef.changed(cmd)
 			u, err := app.SetTask(cmd.Context(), ws, o)
 			if err != nil {
@@ -575,11 +581,20 @@ requirement.md → task.yml, không đi cùng --criteria/--clear-criteria), ho�
 			}
 			if asJSON {
 				return writeJSON(stdio.Out, map[string]any{"task_id": u.Task.State.ID, "goal": u.Task.Ticket.Goal, "status": u.Task.State.Status,
-					"notes": nonNilSlice(u.Notes), "ticket": u.Task.Ticket, "assessment": u.Assessment})
+					"notes": nonNilSlice(u.Notes), "ticket": u.Task.Ticket, "assessment": u.Assessment,
+					"isolation": u.Task.State.Isolation(), "isolation_notes": nonNilSlice(isolationSwitchNotes(u))})
 			}
 			fmt.Fprintf(stdio.Out, "Đã cập nhật %s: %s\n", u.Task.State.ID, u.Task.Ticket.Goal)
 			for _, n := range u.Notes {
 				fmt.Fprintf(stdio.Out, "  đồng bộ tiêu chí: %s\n", n)
+			}
+			if sw := u.Isolation; sw != nil {
+				if sw.From != sw.To {
+					fmt.Fprintf(stdio.Out, "  cô lập: %s → %s\n", sw.From, sw.To)
+				}
+				for _, n := range sw.Notes {
+					fmt.Fprintf(stdio.Out, "  cô lập: %s\n", n)
+				}
 			}
 			printTicketBrief(stdio.Out, ws.Env, u.Task, u.Assessment)
 			return nil
@@ -590,6 +605,8 @@ requirement.md → task.yml, không đi cùng --criteria/--clear-criteria), ho�
 	c.Flags().BoolVar(&clearDeps, "clear-depends-on", false, "xoá mọi phụ thuộc cũ trước khi thêm")
 	c.Flags().BoolVar(&fromReq, "criteria-from-requirement", false, "đặt lại tiêu chí theo các dòng AC của requirement.md (đồng bộ một chiều requirement.md → task.yml)")
 	c.Flags().BoolVar(&dropReqOnly, "drop-requirement-only", false, "cho đổi tiêu chí dù sẽ xoá hoặc ghi đè AC chỉ có trong requirement.md (mặc định từ chối)")
+	c.Flags().BoolVar(&worktree, "worktree", false, "đổi sang chạy trong worktree riêng (để chạy song song); chỉ khi tác vụ chưa sửa mã; loại trừ --shared")
+	c.Flags().BoolVar(&shared, "shared", false, "đổi sang sửa thẳng trên cây đang làm, gỡ worktree riêng chưa có thay đổi; chỉ khi tác vụ chưa sửa mã; loại trừ --worktree")
 	c.Flags().BoolVar(&asJSON, "json", false, jsonWriteHelp)
 	return c
 }
@@ -1510,4 +1527,12 @@ không tính vào cổng done. Agent gọi được; cùng luật xác nhận l�
 	}
 	c.Flags().BoolVar(&asJSON, "json", false, "xuất JSON")
 	return c
+}
+
+// isolationSwitchNotes là ghi chú của lần đổi chế độ cô lập trong `task set` (rỗng khi không đổi).
+func isolationSwitchNotes(u app.TaskUpdated) []string {
+	if u.Isolation == nil {
+		return nil
+	}
+	return u.Isolation.Notes
 }

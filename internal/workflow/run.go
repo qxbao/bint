@@ -464,6 +464,9 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 			}
 		}
 		rs.t, assess = t, r.Assess(t)
+		if !o.Resume {
+			assess.Notes = append(assess.Notes, r.ScopeOverlapNotes(t)...)
+		}
 		if o.Step != "" && rs.flowBlock == "" {
 			if err := r.checkStepRequest(rs, o); err != nil {
 				return nil, err

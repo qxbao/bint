@@ -91,14 +91,14 @@ func (e *Env) sharedTasksOn(root, except string) []string {
 // b-req ở cây chung không bị tính khi chọn chế độ cô lập (chooseIsolation bỏ phiếu chỉ lập kế hoạch), nhưng Run đổi
 // workflow của nó sang b-do/b-feat khi chạy tiếp: tới lúc đó phải kiểm lại, nếu không hai tác vụ cùng ghi cây chung.
 //
-// Chỉ áp cho phiếu shared do auto chọn (IsolationReasonDefault) chưa từng in_progress: --shared của người và cấu hình
+// Chỉ áp cho phiếu shared do auto chọn (IsolationReasonDefault) hoặc do agent đổi sang (IsolationReasonAgent) chưa từng in_progress: --shared của người và cấu hình
 // workflow.isolation là chấp nhận có chủ đích; phiếu cũ không có Classification giữ hành vi cũ. Tác vụ khác đang
 // blocked mà chưa từng in_progress (bị chính cổng này giữ lại) chưa ghi gì nên không tính, nếu không hai phiếu
 // chặn nhau mãi.
 func (e *Env) sharedWriteConflicts(t *task.Task) []string {
 	st := &t.State
 	if st.Isolation() != task.IsolationShared || st.Worktree == "" || st.EverInProgress() ||
-		st.Classification == nil || st.Classification.IsolationReason != task.IsolationReasonDefault {
+		st.Classification == nil || !gatedIsolationReason(st.Classification.IsolationReason) {
 		return nil
 	}
 	var out []string
@@ -490,4 +490,10 @@ func (e *Env) removeLockFiles(wt string) error {
 func isUnder(dir, p string) bool {
 	rel, err := filepath.Rel(pathutil.BestEffort(dir), pathutil.BestEffort(p))
 	return err == nil && rel != "." && rel != ".." && !strings.HasPrefix(filepath.ToSlash(rel), "../") && !filepath.IsAbs(rel)
+}
+
+// gatedIsolationReason: lý do chọn shared mà cổng sharedWriteConflicts còn áp. Người (--shared, `task set --shared`) và cấu hình
+// là chấp nhận có chủ đích nên được miễn; chế độ do auto chọn, và chế độ do agent tự đổi sang, thì không được vượt cổng này.
+func gatedIsolationReason(r string) bool {
+	return r == task.IsolationReasonDefault || r == task.IsolationReasonAgent
 }

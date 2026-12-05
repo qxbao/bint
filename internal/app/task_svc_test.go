@@ -75,6 +75,8 @@ func TestTaskOptionsValidateTable(t *testing.T) {
 		{"criteria kết quả sai", TaskCriteriaOptions{Index: 1, Result: "ok"}.Validate(), "met hoặc unmet"},
 		{"criteria ok", TaskCriteriaOptions{Index: 2, Result: "UNMET"}.Validate(), ""},
 		{"set thiếu id", TaskSetOptions{}.Validate(), "cần ID"},
+		{"set --worktree + --shared", TaskSetOptions{Ref: "x", Worktree: true, Shared: true}.Validate(), "loại trừ nhau"},
+		{"set --worktree ok", TaskSetOptions{Ref: "x", Worktree: true}.Validate(), ""},
 		{"approve thiếu id", TaskApproveOptions{}.Validate(), "cần ID"},
 		{"runs thiếu id", TaskRunsOptions{}.Validate(), "cần ID"},
 	}
@@ -356,5 +358,29 @@ func TestRunWorkflowServiceCallbacksAndRuns(t *testing.T) {
 	o.Autonomy = "auto"
 	if _, err := RunWorkflow(ctx, ws, o); !errors.Is(err, ErrAgentForbidden) {
 		t.Fatalf("agent đặt autonomy auto: %v", err)
+	}
+}
+
+// task set --shared/--worktree kèm sửa phiếu: điều kiện đổi chế độ hỏng (ở đây: trong một bước workflow, BINT_RUN_ID) thì
+// phiếu không bị sửa dở; ngoài bước workflow thì cả hai cùng áp.
+func TestSetTaskIsolationChecksBeforeEditing(t *testing.T) {
+	ws, _, id := taskRepo(t)
+	ctx := context.Background()
+	asHuman(t)
+	ws.Human = true
+	before, _ := ws.Tasks.Load(id)
+
+	ws.RunID = "RUN1"
+	if _, err := SetTask(ctx, ws, TaskSetOptions{Ref: id, Shared: true, Goal: "mục tiêu mới", GoalSet: true}); !errors.Is(err, workflow.ErrIsolationSwitch) {
+		t.Fatalf("trong bước workflow phải từ chối: %v", err)
+	}
+	if got, _ := ws.Tasks.Load(id); got.Ticket.Goal != before.Ticket.Goal || got.State.Isolation() != before.State.Isolation() {
+		t.Fatalf("phiếu không được đổi: %q %s", got.Ticket.Goal, got.State.Isolation())
+	}
+
+	ws.RunID = ""
+	u, err := SetTask(ctx, ws, TaskSetOptions{Ref: id, Worktree: true, Goal: "mục tiêu mới", GoalSet: true})
+	if err != nil || u.Isolation == nil || u.Task.State.Isolation() != task.IsolationWorktree || u.Task.Ticket.Goal != "mục tiêu mới" {
+		t.Fatalf("ngoài bước workflow phải đổi cả hai: %+v %v", u, err)
 	}
 }

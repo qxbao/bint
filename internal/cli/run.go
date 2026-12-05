@@ -362,7 +362,7 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 			if asJSON {
 				out := map[string]any{"task_id": t.State.ID, "status": t.State.Status, "reason": t.State.Reason,
 					"resume_from": t.State.ResumeFrom, "runs": rows, "isolation": t.State.Isolation(),
-					"isolation_reason": isolationReason(t), "driver": taskDriver(t)}
+					"isolation_reason": isolationReason(t), "driver": taskDriver(t), "scope_overlaps": nonNil(ws.ScopeOverlapNotes(t))}
 				if ls := t.State.LastStep; ls != nil {
 					out["last_step"] = ls
 				}
@@ -393,6 +393,9 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 			}
 			fmt.Fprintf(w, "\n  %s\n", t.Ticket.Goal)
 			printIsolationLines(w, "  ", t)
+			for _, n := range ws.ScopeOverlapNotes(t) {
+				fmt.Fprintf(w, "  ! %s\n", n)
+			}
 			if a := t.State.Activity; a != nil && (a.PID <= 0 || task.RunnerAlive(&task.Runner{PID: a.PID})) {
 				fmt.Fprintf(w, "  Đang chạy:   %s: %s (từ %s)\n", a.Kind, a.Command, fmtRFC(a.Started))
 				if a.Log != "" {

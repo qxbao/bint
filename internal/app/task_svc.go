@@ -317,6 +317,8 @@ func ListTasks(_ context.Context, ws *TaskWS, o TaskListOptions) (TaskList, erro
 type TaskShowOptions struct {
 	Ref         string `arg:"task-id" form:"required,suggest=tasks"`
 	NoReconcile bool
+	// NoOverlap: không tính cảnh báo chồng phạm vi (Assessment.Notes); TUI đặt vì nó nạp lại chi tiết rất thường xuyên.
+	NoOverlap bool
 }
 
 func TaskShowDefaults(config.Config) TaskShowOptions { return TaskShowOptions{} }
@@ -373,6 +375,9 @@ func ShowTask(ctx context.Context, ws *TaskWS, o TaskShowOptions) (TaskDetail, e
 		return d, err
 	}
 	d = TaskDetail{Task: t, Assessment: ws.Assess(t), Review: rev, VerifyConfirmed: ws.VerifyConfirmed(t), Setup: ws.SetupStatus(t)}
+	if !o.NoOverlap {
+		d.Assessment.Notes = append(d.Assessment.Notes, ws.ScopeOverlapNotes(t)...)
+	}
 	in, derr := ws.DoneInputFor(ctx, t)
 	d.Blockers = task.DoneBlockers(t, in)
 	if derr != nil {
@@ -424,9 +429,12 @@ type TaskSetOptions struct {
 	CriteriaFromRequirement bool `flag:"criteria-from-requirement" form:"advanced"`
 	// DropRequirementOnly: cho đổi tiêu chí dù sẽ xoá/ghi đè AC chỉ có trong requirement.md (mặc định từ chối).
 	DropRequirementOnly bool `flag:"drop-requirement-only" form:"advanced"`
-	GoalSet             bool
-	VerifyCommandSet    bool
-	AutonomySet         bool
+	// Worktree, Shared: đổi chế độ cô lập của phiếu chưa sửa mã (created/planned, chưa có tệp đổi, không có lượt chạy sống); loại trừ nhau.
+	Worktree         bool `flag:"worktree" form:"advanced"`
+	Shared           bool `flag:"shared" form:"advanced"`
+	GoalSet          bool
+	VerifyCommandSet bool
+	AutonomySet      bool
 	// DependsOn, ClearDependsOn: quan hệ phụ thuộc (`--depends-on`, `--clear-depends-on`, chỉ CLI; không có thẻ flag).
 	DependsOn      []string
 	ClearDependsOn bool
@@ -453,6 +461,9 @@ func (o TaskSetOptions) Validate() error {
 	if o.CriteriaFromRequirement && (o.ClearCriteria || len(o.Criteria) > 0) {
 		return Usagef("--criteria-from-requirement không đi cùng --criteria/--clear-criteria: tiêu chí lấy từ requirement.md")
 	}
+	if o.Worktree && o.Shared {
+		return Usagef("--worktree và --shared loại trừ nhau")
+	}
 	return nil
 }
 
@@ -462,10 +473,46 @@ type TaskUpdated struct {
 	Assessment task.Assessment
 	// Notes: ghi chú đồng bộ tiêu chí sang requirement.md/tasks.md (rỗng khi tiêu chí không đổi hoặc chưa có artifact).
 	Notes []string
+	// Isolation: kết quả đổi chế độ cô lập (--worktree/--shared); nil khi không yêu cầu.
+	Isolation *workflow.IsolationSwitch
 }
 
-// SetTask sửa phiếu. Đặt autonomy: auto chỉ dành cho người.
-func SetTask(_ context.Context, ws *TaskWS, o TaskSetOptions) (TaskUpdated, error) {
+// SetTask sửa phiếu. Đặt autonomy: auto chỉ dành cho người. --worktree/--shared đổi chế độ cô lập của phiếu chưa sửa mã:
+// kiểm điều kiện trước, rồi sửa phiếu, rồi mới đổi chế độ, nên lỗi điều kiện không để lại sửa phiếu dở.
+func SetTask(ctx context.Context, ws *TaskWS, o TaskSetOptions) (TaskUpdated, error) {
+	if err := o.Validate(); err != nil {
+		return TaskUpdated{}, err
+	}
+	mode := isolationFlag(o.Worktree, o.Shared)
+	if mode == "" {
+		return setTaskFields(ws, o)
+	}
+	if err := ws.CheckIsolationSwitch(ctx, o.Ref, mode); err != nil {
+		return TaskUpdated{}, err
+	}
+	var u TaskUpdated
+	if o.fields().empty() && !o.CriteriaFromRequirement && len(o.DependsOn) == 0 && !o.ClearDependsOn {
+		// Chỉ đổi chế độ cô lập: không chạm phiếu.
+		sw, err := ws.SwitchIsolation(ctx, o.Ref, mode)
+		if err != nil {
+			return TaskUpdated{}, err
+		}
+		return TaskUpdated{Task: sw.Task, Assessment: ws.Assess(sw.Task), Isolation: sw}, nil
+	}
+	u, err := setTaskFields(ws, o)
+	if err != nil {
+		return TaskUpdated{}, err
+	}
+	sw, err := ws.SwitchIsolation(ctx, o.Ref, mode)
+	if err != nil {
+		return TaskUpdated{}, fmt.Errorf("đã sửa phiếu nhưng chưa đổi được chế độ cô lập: %w", err)
+	}
+	u.Task, u.Isolation = sw.Task, sw
+	return u, nil
+}
+
+// setTaskFields sửa phiếu (các trường phiếu, phụ thuộc). Đặt autonomy: auto chỉ dành cho người.
+func setTaskFields(ws *TaskWS, o TaskSetOptions) (TaskUpdated, error) {
 	if err := o.Validate(); err != nil {
 		return TaskUpdated{}, err
 	}

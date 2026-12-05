@@ -488,6 +488,9 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	rerunMsg := ""
 	var pre *ContinueDecision // quyết định nối tiếp tính trước chuyển trạng thái (câu hỏi b-req đã trả lời)
 	var contNotes []string
+	if !o.Resume && rs.t.State.Status == task.StatusCreated {
+		contNotes = append(contNotes, r.ScopeOverlapNotes(rs.t)...) // cảnh báo chồng phạm vi chỉ ở bước đầu tiên của phiếu (còn created), không lặp mỗi next
+	}
 	if task.Paused(rs.t.State.Status) { // chỉ tới đây khi o.Resume
 		note := noteResume(rs.t, o.Answer)
 		to, why := r.resumeTarget(rs, o.Accept, o.FixRound, note)

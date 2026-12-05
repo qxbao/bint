@@ -130,7 +130,7 @@ func (e *Env) SetTicketAndDependencies(ref string, ed TicketEdit, add []string, 
 		return nil, task.Assessment{}, nil, err
 	}
 	e.emitSynced(t, sync)
-	return t, e.Assess(t), sync.notes, nil
+	return t, e.assessWithOverlap(t), sync.notes, nil
 }
 
 // Children trả các phiếu con (State.Parent == id), cũ nhất trước.

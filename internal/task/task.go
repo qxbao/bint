@@ -250,6 +250,7 @@ const (
 const (
 	IsolationReasonConcurrent = "concurrent_task" // auto: cây đang có tác vụ khác chưa kết thúc
 	IsolationReasonUser       = "user"            // cờ --worktree / --shared
+	IsolationReasonAgent      = "agent"           // `bint task set --worktree/--shared` do agent gõ (không phải lựa chọn có chủ đích của người)
 	IsolationReasonConfig     = "config"          // workflow.isolation: shared | worktree
 	IsolationReasonDefault    = "default"         // auto, không có tác vụ nào khác
 )
