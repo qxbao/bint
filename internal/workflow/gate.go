@@ -20,6 +20,14 @@ import (
 type Choice struct {
 	Label   string `json:"label"`
 	Command string `json:"command"`
+	// TUI là cách làm tương đương trong TUI (phiếu, phím, ô form); tầng CLI điền khi dựng đầu ra, rỗng nếu lệnh không có hành động TUI.
+	TUI string `json:"tui,omitempty"`
+}
+
+// TUIHint là lệnh người phải chạy nhắc trong lý do/ghi chú của tác vụ dừng (ngoài Choices), kèm cách làm trong TUI. Tầng CLI điền.
+type TUIHint struct {
+	Command string `json:"command"`
+	TUI     string `json:"tui"`
 }
 
 // resumeWith là lệnh tiếp tục tác vụ theo driver của lượt này kèm cờ flags (`bint run resume <id> --answer …` hoặc

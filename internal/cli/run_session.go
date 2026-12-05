@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"bint/internal/app"
+	"bint/internal/config"
 	"bint/internal/workflow"
 )
 
@@ -80,16 +81,18 @@ func printSessionAction(w io.Writer, a *workflow.SessionAction) {
 		fmt.Fprintf(w, "! %s\n", n)
 	}
 	printChoices(w, a.Choices)
+	printTUIHints(w, a.TUIHints)
 	printGreen(w, a.TaskID, a.LastGreen, a.OpenFindings)
 	if a.Prompt != "" {
 		fmt.Fprintf(w, "\n--- prompt cho subagent ---\n%s\n", strings.TrimRight(a.Prompt, "\n"))
 	}
 }
 
-func finishSession(stdio IO, asJSON bool, a *workflow.SessionAction) error {
+func finishSession(stdio IO, asJSON bool, cfg config.Config, a *workflow.SessionAction) error {
 	if a == nil { // phòng thủ: lõi không được trả hành động rỗng, nhưng CLI không được panic nếu lỗi đó tái phát
 		return withCode(ExitError, fmt.Errorf("lõi không trả hành động nào (lỗi nội bộ); chạy lại bint run next"))
 	}
+	annotateSessionTUI(cfg, a)
 	if asJSON {
 		if err := writeJSON(stdio.Out, a); err != nil {
 			return err
@@ -118,7 +121,10 @@ Mở bước kế tiếp (chuyển trạng thái, giới hạn, khoá worktree, 
   {"action":"done"|"blocked"|"failed","reason","questions","choices"}
       dừng và báo người dùng; blocked/failed có mã thoát 1. Người xử lý xong thì bint run next <id> --resume. "choices" (nếu có) là
       các lựa chọn bằng lệnh để chuyển nguyên văn cho người: trả lời b-feat (--resume --answer "<trả lời>"), hoặc sau khi hết vòng
-      sửa review: chấp nhận (--resume --accept), sửa thêm một vòng (--resume --fix-round), huỷ (bint task cancel <id>)
+      sửa review: chấp nhận (--resume --accept), sửa thêm một vòng (--resume --fix-round), huỷ (bint task cancel <id>).
+      Mỗi lựa chọn có "tui": cách làm tương đương trong TUI (bint tui: chọn phiếu, phím hoặc mục bảng lệnh, ô form), chuyển nguyên văn
+      cho người cùng lệnh; "tui_hints" (nếu có) là {"command","tui"} cho các lệnh khác trong reason mà người phải chạy (bint task approve,
+      bint task land <id> --3way, bint task restore-green…). Lệnh không có hành động TUI thì không có "tui"
 
 Gọi lại khi bước còn hạn trả đúng bước đó (cùng run_id), không mở bước mới. Bước giữ khoá worktree bằng hợp đồng thuê
 theo thời gian (workflow.timeout_minutes); phiên điều phối chết giữa bước thì bint run abort <id>. Khoá bị bước khác
@@ -137,7 +143,7 @@ giữ thì chờ tối đa workflow.timeout_minutes, --no-wait để dừng ngay
 			if err != nil {
 				return err
 			}
-			return finishSession(stdio, asJSON, a)
+			return finishSession(stdio, asJSON, ws.Cfg, a)
 		},
 	}
 	c.Flags().BoolVar(&o.Resume, "resume", false, "tiếp tục tác vụ blocked/interrupted/failed sau khi đã xử lý nguyên nhân")
@@ -184,7 +190,7 @@ công cụ có giới hạn thời gian.`,
 			if err != nil {
 				return err
 			}
-			return finishSession(stdio, asJSON, a)
+			return finishSession(stdio, asJSON, ws.Cfg, a)
 		},
 	}
 	c.Flags().StringVar(&o.Run, "run", "", "run_id của bước (do bint run next trả về)")

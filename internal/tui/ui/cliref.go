@@ -23,6 +23,8 @@ type Rewriter struct {
 	Reg *actions.Registry
 	// ReadOnly: TUI ở chế độ chỉ đọc; tham chiếu tới hành động ghi nói rõ là không dùng được.
 	ReadOnly bool
+	// SelectedTask: tác vụ đã được chọn ở danh sách; ô chọn tác vụ của form (--task) không cần nhập nên không nêu trong tham chiếu.
+	SelectedTask bool
 }
 
 func (r Rewriter) reg() *actions.Registry {
@@ -74,6 +76,58 @@ func (r Rewriter) Rewrite(s string) string {
 	}
 	out.WriteString(s[i:])
 	return out.String()
+}
+
+// CmdRef là một lệnh bint tìm thấy trong văn bản, kèm tham chiếu TUI của nó.
+type CmdRef struct {
+	// Command là lệnh CLI nguyên văn (không dấu huyền).
+	Command string
+	// TUI là tham chiếu TUI dạng động từ ("nhấn c ở Tác vụ [ô Chấp nhận]"); không bao giờ rỗng (lệnh không có hành động TUI bị bỏ).
+	TUI string
+	// Writes: hành động ghi (hoặc lệnh mang cờ chuyển sang hành động ghi); HumanOnly: chỉ người làm được. Hành động chỉ đọc cả hai đều false.
+	Writes, HumanOnly bool
+}
+
+// Refs liệt kê các lệnh bint trong s mà TUI có hành động tương ứng, theo thứ tự xuất hiện. Cùng bộ đọc lệnh và bảng ánh xạ với Rewrite
+// nên không có bảng phím riêng; lệnh không có hành động TUI (bint hook, run complete…) không có mặt trong kết quả.
+func (r Rewriter) Refs(s string) []CmdRef {
+	var out []CmdRef
+	// Cụm dùng "bint run" như danh từ ("tiến trình bint run (pid 1)", "`bint run` điều phối") không phải lệnh: bỏ như Rewrite.
+	var phrases [][2]int
+	for _, p := range phraseRE {
+		if strings.HasPrefix(p.key, "cliref.flag.") {
+			continue
+		}
+		for _, m := range p.re.FindAllStringIndex(s, -1) {
+			phrases = append(phrases, [2]int{m[0], m[1]})
+		}
+	}
+	for _, sp := range cliSpans(s) {
+		if overlaps(phrases, sp[0], sp[1]) {
+			continue
+		}
+		c, ok := parseCLI(s, sp[0])
+		if !ok {
+			continue
+		}
+		cmd := strings.TrimSpace(strings.ReplaceAll(s[sp[0]:sp[1]], "`", ""))
+		if cmd == "bint run" { // lệnh trần không đối số giữa câu là danh từ, không phải thao tác
+			continue
+		}
+		// Lệnh con đứng ngay sau đường lệnh mà bộ đọc dừng lại ("bint run" + "next"): giao thức của phiên điều phối nằm trong
+		// Excluded của bảng phủ, không có hành động TUI, nên không được gán cho lệnh cha ("run" → chạy tác vụ).
+		if rest, ok := strings.CutPrefix(s[sp[0]+5+len(c.paths[0]):], " "); ok {
+			if w := wordRE.FindString(rest); w != "" {
+				if _, excl := actions.Data.Excluded[c.paths[0]+" "+w]; excl {
+					continue
+				}
+			}
+		}
+		if ref, w, h := c.renderInfo(r, true); ref != "" {
+			out = append(out, CmdRef{Command: cmd, TUI: ref, Writes: w, HumanOnly: h})
+		}
+	}
+	return out
 }
 
 func isWordByte(b byte) bool {
@@ -287,15 +341,32 @@ func cliToken(s string, q int) (string, int) {
 
 // render dựng tham chiếu TUI của lệnh; verb: dạng động từ ("nhấn s ở …") thay vì danh từ ("phím s ở …").
 func (c cliCmd) render(rw Rewriter, verb bool) string {
+	s, _, _ := c.renderInfo(rw, verb)
+	return s
+}
+
+// renderInfo như render, kèm cho biết có hành động ghi / chỉ người nào trong các đường lệnh không.
+func (c cliCmd) renderInfo(rw Rewriter, verb bool) (text string, writes, human bool) {
+	flags := c.flags
+	if rw.SelectedTask {
+		flags = nil
+		for _, f := range c.flags {
+			if f != "task" {
+				flags = append(flags, f)
+			}
+		}
+	}
 	var parts []string
 	for _, p := range c.paths {
-		t, ok := actions.LookupCLI(rw.reg(), p, c.flags)
+		t, ok := actions.LookupCLI(rw.reg(), p, flags)
 		if !ok {
 			continue
 		}
 		parts = append(parts, refText(rw, t, verb))
+		writes = writes || t.Action.Writes || writesByFlag(rw.reg(), t)
+		human = human || t.Action.HumanOnly
 	}
-	return strings.Join(parts, " / ")
+	return strings.Join(parts, " / "), writes, human
 }
 
 // ActionRef dựng tham chiếu TUI (phím, thẻ phụ, ô form) tới hành động id trong sổ, không qua chuỗi lệnh CLI. fields là các cờ cần nhập

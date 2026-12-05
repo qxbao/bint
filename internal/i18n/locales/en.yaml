@@ -2464,6 +2464,8 @@ cliref.tab.noun: "the {where} tab"
 cliref.tab.verb: "open the {where} tab"
 cliref.fields: " [field {fields}]"
 cliref.readonly: " (not available in read-only mode)"
+cliref.hint.task: "select task {id}, {ref}"
+cliref.hint.value: "(field {field} = {value})"
 # Cụm thay thế nằm giữa câu tiếng Việt của tầng dịch vụ (chưa dịch) nên giữ tiếng Việt ở cả en.
 cliref.phrase.orchestrated: "Bint điều phối"
 cliref.phrase.run_process: "tiến trình chạy tác vụ"

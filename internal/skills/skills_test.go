@@ -261,7 +261,9 @@ func TestCoreSkillsQuestionAndChoices(t *testing.T) {
 	do, _ := Get("b-do")
 	body := strings.Join(strings.Fields(do.Body()), " ")
 	for _, want := range []string{"--answer", "bint run next <id> --resume --answer", "--accept", "--fix-round", "bint task cancel <id>",
-		"Không tự chạy `--accept` hay `--fix-round`", "choices", "workflow.max_review_rounds"} {
+		"Không tự chạy `--accept` hay `--fix-round`", "choices", "workflow.max_review_rounds",
+		// Bước 3 đưa cả lệnh CLI lẫn cách làm trong TUI (trường tui của choices, tui_hints cho lệnh nhắc trong reason).
+		"`tui`", "`tui_hints`", "`bint tui`", "đừng tự suy ra phím"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("b-do thiếu %q", want)
 		}

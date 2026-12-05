@@ -93,6 +93,8 @@ type SessionAction struct {
 	Notes     []string `json:"notes,omitempty"`
 	// Choices: lựa chọn bằng lệnh cho người khi tác vụ blocked chờ quyết định (orchestrator chuyển nguyên văn cho người dùng).
 	Choices []Choice `json:"choices,omitempty"`
+	// TUIHints: như Result (tầng CLI điền).
+	TUIHints []TUIHint `json:"tui_hints,omitempty"`
 	// PlanningIssues: lỗi cấu trúc artifact b-req (hợp đồng v1) khiến tác vụ dừng.
 	PlanningIssues []task.ArtifactIssue `json:"planning_issues,omitempty"`
 	// LastGreen, OpenFindings: như Result (chỉ khi tác vụ dừng blocked/failed).

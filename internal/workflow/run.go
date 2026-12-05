@@ -204,6 +204,8 @@ type Result struct {
 	Notes     []string `json:"notes,omitempty"`
 	// Choices: các lựa chọn bằng lệnh cho người khi tác vụ blocked chờ quyết định (trả lời b-feat; chấp nhận / sửa thêm / huỷ).
 	Choices []Choice `json:"choices,omitempty"`
+	// TUIHints: cách làm trong TUI cho các lệnh khác trong reason/notes/questions (tầng CLI điền; Choices mang tui riêng).
+	TUIHints []TUIHint `json:"tui_hints,omitempty"`
 	// PlanningIssues: lỗi cấu trúc artifact b-req (hợp đồng v1) khiến tác vụ dừng.
 	PlanningIssues []task.ArtifactIssue `json:"planning_issues,omitempty"`
 	// Isolation là chế độ cô lập của tác vụ; Worktree/Branch/Origin chỉ có khi tác vụ chạy trong worktree riêng

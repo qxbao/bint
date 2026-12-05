@@ -218,6 +218,7 @@ func runWorkflow(cmd *cobra.Command, stdio IO, rf runFlags, fillRun func(*app.Ru
 	if err != nil {
 		return err
 	}
+	annotateResultTUI(ws.Cfg, res)
 	if rf.asJSON {
 		if err := writeJSON(stdio.Out, res); err != nil {
 			return err
@@ -276,6 +277,7 @@ func printRunResult(w io.Writer, res *workflow.Result) {
 		fmt.Fprintf(w, "! %s\n", n)
 	}
 	printChoices(w, res.Choices)
+	printTUIHints(w, res.TUIHints)
 	printGreen(w, res.TaskID, res.LastGreen, res.OpenFindings)
 	fmt.Fprintf(w, "Chi tiết: bint task show %s   ·   bint run status %s\n", res.TaskID, res.TaskID)
 }
@@ -288,6 +290,9 @@ func printChoices(w io.Writer, cs []workflow.Choice) {
 	fmt.Fprintln(w, "Lựa chọn:")
 	for i, c := range cs {
 		fmt.Fprintf(w, "  %d. %s:\n     %s\n", i+1, c.Label, c.Command)
+		if c.TUI != "" {
+			fmt.Fprintf(w, "     Trong TUI: %s\n", c.TUI)
+		}
 	}
 }
 

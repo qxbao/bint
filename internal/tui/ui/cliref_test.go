@@ -337,3 +337,48 @@ func TestRewriteBudgetFlagInsideCommand(t *testing.T) {
 		t.Errorf("thiếu ngân sách (vi):\n got %s\nwant %s", got, want)
 	}
 }
+
+// Refs: lệnh có hành động TUI (kèm cờ ghi / chỉ người), bỏ lệnh trần dùng như danh từ, giao thức điều phối và lệnh ngoài sổ.
+func TestRefs(t *testing.T) {
+	vi, _ := cats(t)
+	rw := Rewriter{Cat: vi}
+	const id = "01M769D0Y45T2Y178ZC5GHD5QW"
+	get := func(s string) []CmdRef { return rw.Refs(s) }
+
+	rs := get("chạy `bint run resume " + id + " --accept` hoặc `bint task cancel " + id + "`; xem `bint task show " + id + "`")
+	if len(rs) != 3 {
+		t.Fatalf("muốn 3 lệnh, có %+v", rs)
+	}
+	if r := rs[0]; r.Command != "bint run resume "+id+" --accept" || !strings.Contains(r.TUI, "nhấn c ở Tác vụ") || !strings.Contains(r.TUI, "Chấp nhận") || !r.Writes {
+		t.Errorf("resume --accept: %+v", r)
+	}
+	if r := rs[1]; !strings.Contains(r.TUI, "nhấn x ở Tác vụ") || !r.Writes {
+		t.Errorf("cancel: %+v", r)
+	}
+	if r := rs[2]; !strings.Contains(r.TUI, "Enter") || r.Writes || r.HumanOnly {
+		t.Errorf("task show phải chỉ đọc: %+v", r)
+	}
+	if r := get("bint task restore-green " + id); len(r) != 1 || !r[0].HumanOnly || !r[0].Writes {
+		t.Errorf("restore-green chỉ người: %+v", r)
+	}
+	for _, s := range []string{
+		"đang được tiến trình bint run (pid 123) điều phối",
+		"tác vụ đang được `bint run` điều phối (lượt x)",
+		"gọi lại `bint run next " + id + " --json`",
+		"bint hook claude; bint mcp serve",
+		"bint không có trong PATH",
+	} {
+		if r := get(s); len(r) != 0 {
+			t.Errorf("%q không được có lệnh: %+v", s, r)
+		}
+	}
+	// SelectedTask bỏ ô chọn tác vụ (--task) khỏi tham chiếu.
+	cmd := "bint run b-feat --task " + id
+	if r := get(cmd); len(r) != 1 || !strings.Contains(r[0].TUI, "[ô") {
+		t.Fatalf("mặc định phải nêu ô Tác vụ: %+v", r)
+	}
+	rw.SelectedTask = true
+	if r := get(cmd); len(r) != 1 || strings.Contains(r[0].TUI, "[ô") || !strings.Contains(r[0].TUI, "nhấn r ở Tác vụ") {
+		t.Errorf("SelectedTask phải bỏ ô Tác vụ: %+v", r)
+	}
+}

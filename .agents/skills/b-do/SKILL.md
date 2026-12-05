@@ -274,7 +274,13 @@ Ranh giới tin cậy giữ nguyên: không tự sửa mã, không `bint task ap
 ## Bước 3 — Khi Bint dừng chờ người (`task_status: blocked`)
 
 Đọc `reason`/`questions`, hỏi **người dùng**, ghi câu trả lời rồi tiếp tục bằng
-`bint run resume <id> --json` (driver session: `bint run next <id> --resume --json`):
+`bint run resume <id> --json` (driver session: `bint run next <id> --resume --json`).
+
+**Mỗi lựa chọn đưa cả hai cách** để người dùng chọn: lệnh CLI nguyên văn và cách làm trong TUI. Cách làm trong TUI lấy **nguyên văn**
+từ `tui` của từng mục trong `choices` (cùng `command`), và từ `tui_hints` cho các lệnh người dùng phải chạy mà `reason` nhắc
+(`bint task approve`, `bint task land <id> --3way`, `bint task restore-green`…; mỗi mục có `command` và `tui`). Mở TUI bằng `bint tui`
+(người dùng gõ trong terminal của họ). Mục không có `tui` thì chỉ đưa lệnh CLI, đừng tự suy ra phím. Ví dụ: "chấp nhận: `bint run resume <id> --accept`
+— hoặc trong TUI (`bint tui`): chọn phiếu <id>, nhấn c ở Tác vụ [ô Chấp nhận kết quả]".
 
 - **Xung đột khi đưa về** (`reason` bắt đầu bằng `xung đột khi đưa về: <tệp>`, tác vụ `worktree`): cây gốc KHÔNG bị đụng; thay đổi vẫn
   ở worktree. Báo người dùng các tệp xung đột và hai lối ra, rồi chờ họ làm: (1) họ sửa các tệp đó ở cây gốc cho khớp rồi
