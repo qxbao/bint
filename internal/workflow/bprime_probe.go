@@ -268,7 +268,7 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 		defer cleanMCP()
 		defer cleanDeny()
 		defer cleanupWT()
-		res := agent.Run(pctx, eval.AgentRequest{Dir: wt, Prompt: prompt, SessionID: sessionID, Profile: sr.prof, Timeout: timeout, IdleTimeout: r.Cfg.Workflow.IdleTimeout(),
+		res := agent.Run(pctx, eval.AgentRequest{Dir: wt, Prompt: prompt, SessionID: sessionID, Profile: sr.prof, Timeout: timeout, IdleTimeout: r.Cfg.Workflow.IdleTimeoutFor(sr.role),
 			LogPath: log, Env: env, WritableDirs: r.stateDirs(), MCPConfig: mcpPath, ExclusiveMCP: mcpPath != "", MCPTools: mcpTools, Settings: denySettings})
 		p.res = res
 		if sr.harness == "claude" { // tìm khi worktree tạm còn đó: thư mục dự án của Claude suy từ cwd
@@ -277,6 +277,9 @@ func (r *Runner) startProbe(ctx context.Context, rs *runState) *bprimeProbe {
 		switch {
 		case pctx.Err() != nil:
 			p.err = probeCancelled
+		case res.Idle: // im lặng quá trần của role: nêu đúng lý do và khoá quyết định trần thay vì "quá trần thời gian"
+			_, src := r.Cfg.Workflow.IdleTimeoutSource(sr.role)
+			p.err = cmpStr(res.Infra, "harness im lặng quá trần") + " (" + src + ")"
 		case res.TimedOut:
 			p.err = "quá trần thời gian của thăm dò"
 		case res.Error != "" || res.ExitCode != 0:

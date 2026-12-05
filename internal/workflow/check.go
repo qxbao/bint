@@ -16,7 +16,7 @@ import (
 	"bint/internal/task"
 )
 
-// Kiểm hẹp theo mốc của b-feat (luồng B′, giai đoạn 3). Agent gọi `bint task check` sau mỗi nhóm sửa, và Bint tự chạy nó khi cây làm việc đứng yên
+// Kiểm hẹp theo mốc của b-feat (luồng B′, giai đoạn 3). Bint tự chạy nó khi cây làm việc đứng yên; agent chỉ gọi `bint task check` khi cần kết quả để đi tiếp và một lần cuối trước khi kết thúc lượt
 // (bgverify.go). Kiểm hẹp chạy phần chọn của bgraph kể từ lần kiểm hẹp xanh trước (lần đầu: so với mốc tác vụ). bgraph đòi chạy cả bộ (kèm lý do)
 // thì chạy lệnh của phiếu. Mọi lần gọi đều ghi vào State.Checks, kể cả lần bị bỏ qua (Skipped kèm lý do), để biết "không gọi" khác "gọi nhưng không
 // chạy". Không tính vào cổng done.

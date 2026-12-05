@@ -929,7 +929,7 @@ không có mã thì trường vắng (`omitempty`). Dừng chờ người hay d�
 | `human_paused` | Người tự đặt `blocked` bằng `bint task status` | `SetStatus` |
 | `external_error` | Lỗi ngoại cảnh (mạng, quá tải, hạ tầng): `failed` khi hết lần tự thử lại, hoặc action `wait` | `endStep`, `planAutoRetry` |
 | `quota` | Hết hạn mức / rate limit của harness (kể cả `wait` chờ giờ reset) | `endStep`, `planAutoRetry` |
-| `step_timeout` | Bước quá giờ hoặc im lặng quá `workflow.idle_timeout_minutes` | `endStep` |
+| `step_timeout` | Bước quá giờ hoặc im lặng quá `workflow.idle_timeout_minutes` (hoặc `workflow.idle_timeout_role_minutes` của role bước; `b-goal` mặc định 20 phút khi `idle_timeout_minutes` chưa chỉnh) | `endStep` |
 | `step_failed` | Bước agent lỗi hoặc thoát mã khác 0 | `endStep` |
 | `no_output` | Bước kết thúc mà không ghi kết quả (b-req không ghi tài liệu, b-review không ghi vòng review) | `afterStep` |
 | `land_failed` | Đưa về cây gốc lỗi (không phải xung đột) | `landStep` |
@@ -1849,7 +1849,7 @@ Chưa kiểm với service thật trên máy và Job Object trên Windows thật
 Chỉ áp dụng cho tác vụ B′ (`workflow.variant: bprime`, chốt lúc lập phiếu); luồng classic giữ nguyên (một lần kiểm chứng sau b-feat). Mục tiêu:
 kết quả kiểm chứng đầu tiên đến sớm trong ngân sách (đợt 6 của `reports/Luồng core Bint có lệch hướng.md`: kiểm chứng đầu tiên bắt đầu ở 78 % ngân sách).
 
-- **Kiểm hẹp theo mốc**: đề bài b-feat B′ dặn agent chạy `bint task check <id>` sau mỗi nhóm sửa (mỗi TSK). Lệnh chạy test bị ảnh hưởng
+- **Kiểm hẹp theo mốc**: đề bài b-feat B′ của driver process dặn agent chỉ gọi `bint task check <id>` khi cần kết quả để đi tiếp (vd. xong một nhóm sửa rủi ro) và bắt buộc một lần cuối trước khi kết thúc lượt, không gọi sau mỗi nhóm: Bint tự kiểm hẹp sau khi cây đứng yên ~45 giây nhưng agent không tự nhận kết quả đó; gọi khi cây chưa đổi hay đang có lần kiểm khác thì nhận lại kết quả đó. Driver session không có kiểm tự động nên đề bài vẫn dặn gọi sau mỗi nhóm sửa (mỗi TSK). Lệnh chạy test bị ảnh hưởng
   do bgraph chọn kể từ lần kiểm hẹp xanh trước (lần đầu: kể từ mốc tác vụ); bgraph đòi cả bộ thì chạy `verify.command` và ghi lý do.
   Kết quả ghi vào `state.checks` (log `check-N.log`), không tính vào cổng done. Cùng luật xác nhận lệnh như `bint task verify`; agent được gọi.
   Lệnh cũng in kiểm nền gần nhất.
@@ -1881,7 +1881,7 @@ giai đoạn 4 **đảo thứ tự spec → test → mã**.
 **Thứ tự của B′** (driver process):
 
 1. b-req gọn: danh sách "xong là gì" ngắn, chỉ hỏi khi thiếu đặc tả.
-2. b-feat **lõi**: phần chạy được đơn giản nhất đáp ứng tiêu chí, `bint task check` sau mỗi nhóm; **chưa mở rộng**. Cùng lúc, Runner chạy b-goal (thăm dò hộp đen)
+2. b-feat **lõi**: phần chạy được đơn giản nhất đáp ứng tiêu chí, `bint task check` sau mỗi nhóm (driver process: chỉ khi cần kết quả và một lần cuối, Bint tự kiểm khi cây yên); **chưa mở rộng**. Cùng lúc, Runner chạy b-goal (thăm dò hộp đen)
    ở nền trong **worktree tạm** dựng từ mốc tác vụ (`State.Base`): thăm dò không thấy mã đang viết, không đọc được thư mục tác vụ (`BINT_DENY_READ`), nguồn là yêu cầu gốc.
 3. Lõi xong: lõi đỏ thì đúng **1 lượt sửa lõi**; rồi Bint chờ thăm dò (trần `min(timeout_minutes, slice_timeout_minutes)`), **gộp mọi tệp thăm dò** (kể cả helper/fixture không có dòng
    `Loại đầu vào:`) vào cây, đóng băng chúng khi có ít nhất một tệp mang dòng nhãn, rồi chạy cổng mốc. Tệp chạm đường dẫn bảo vệ/`scope.deny`, hoặc trùng đường dẫn với tệp

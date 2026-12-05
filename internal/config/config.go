@@ -48,6 +48,41 @@ func (w Workflow) IdleTimeout() time.Duration {
 	return time.Duration(w.IdleTimeoutMinutes) * time.Minute
 }
 
+// DefaultGoalIdleTimeoutMinutes là trần im lặng của role goal khi người dùng chưa đặt idle_timeout_role_minutes.goal lẫn idle_timeout_minutes.
+// Đo ở 20 lượt b-goal Codex (effort high) chạy xong ở dự án Conek_VOIP: khoảng im lặng dài nhất giữa hai dòng đầu ra của một lượt có median
+// ~90 giây, p90 ~135 giây, tối đa 506 giây (8,4 phút, lúc suy luận đầu lượt); 20 phút gấp ~2,4 lần mức tối đa đó (thăm dò chạy song song b-feat
+// nên máy tải nặng hơn lúc đo) mà vẫn bắt treo sớm hơn trần chung 30 phút.
+const DefaultGoalIdleTimeoutMinutes = 20
+
+// idleTimeoutNoRoles là các role không chạy bước agent của workflow (evolve, reflect, bint skill test, phiên tương tác): idle_timeout_role_minutes từ chối chúng.
+var idleTimeoutNoRoles = []string{"evolver", "reflector", RoleSkillTester, MCPRoleInteractive}
+
+// IdleTimeoutFor là trần im lặng hiệu dụng của một bước agent chạy ở role đó (0 = tắt). Thứ tự: idle_timeout_role_minutes[role] đặt tay (> 0 là số
+// phút, -1 tắt, 0 dùng trần chung); không có khoá thì role goal dùng DefaultGoalIdleTimeoutMinutes khi idle_timeout_minutes còn để mặc định (0);
+// còn lại dùng trần chung IdleTimeout.
+func (w Workflow) IdleTimeoutFor(role string) time.Duration {
+	d, _ := w.IdleTimeoutSource(role)
+	return d
+}
+
+// IdleTimeoutSource như IdleTimeoutFor, kèm mô tả khoá đã quyết định trần (để thông báo dừng vì im lặng nêu đúng chỗ chỉnh).
+func (w Workflow) IdleTimeoutSource(role string) (time.Duration, string) {
+	if m, ok := w.IdleTimeoutRoleMinutes[role]; ok && m != 0 {
+		key := fmt.Sprintf("workflow.idle_timeout_role_minutes.%s = %d", role, m)
+		if m < 0 {
+			return 0, key
+		}
+		return time.Duration(m) * time.Minute, key
+	} else if !ok && role == flow.DefaultRole(flow.KindGoal) && w.IdleTimeoutMinutes == 0 {
+		return DefaultGoalIdleTimeoutMinutes * time.Minute, fmt.Sprintf("mặc định %d phút của role goal; đổi bằng workflow.idle_timeout_role_minutes.goal", DefaultGoalIdleTimeoutMinutes)
+	}
+	key := fmt.Sprintf("workflow.idle_timeout_minutes = %d", w.IdleTimeoutMinutes)
+	if w.IdleTimeoutMinutes == 0 {
+		key = fmt.Sprintf("workflow.idle_timeout_minutes mặc định %d phút", DefaultIdleTimeoutMinutes)
+	}
+	return w.IdleTimeout(), key
+}
+
 // ExternalRetrySchedule là lịch chờ đã giải mã của workflow.external_retry (phần tử không đọc được hoặc <= 0 bị bỏ; Validate đã từ chối chúng).
 func (w Workflow) ExternalRetrySchedule() []time.Duration {
 	var out []time.Duration
@@ -538,6 +573,10 @@ type Workflow struct {
 	// IdleTimeoutMinutes dừng một bước agent khi harness không có đầu ra trong số phút này (treo), thay vì chờ hết timeout_minutes; bước dừng kiểu
 	// này nối tiếp được khi resume. 0 = mặc định DefaultIdleTimeoutMinutes, -1 = tắt. Phải lớn hơn lệnh công cụ dài nhất agent hay chạy (go test).
 	IdleTimeoutMinutes int `yaml:"idle_timeout_minutes"`
+	// IdleTimeoutRoleMinutes là trần im lặng riêng theo role (vd. goal: 25), thắng IdleTimeoutMinutes cho role đó: 0 = dùng trần chung, -1 = tắt
+	// cho role đó. Mặc định rỗng; không có khoá thì role goal dùng DefaultGoalIdleTimeoutMinutes khi IdleTimeoutMinutes còn 0, role khác dùng
+	// trần chung. Chỉ áp cho role của bước workflow (không áp evolver, reflector, skill-tester); lớp cấu hình sau ghép theo từng khoá.
+	IdleTimeoutRoleMinutes map[string]int `yaml:"idle_timeout_role_minutes"`
 	// ExternalRetry là lịch chờ (chuỗi thời lượng Go, ví dụ "30s", "2m") giữa các lần Bint tự nối tiếp phiên cũ khi một bước dừng vì lỗi ngoại cảnh
 	// (5xx/529 quá tải, hạn mức, mất kết nối, harness chết) mà nối tiếp được: phần tử thứ N là thời gian chờ trước lần tự thử thứ N. Danh sách rỗng = tắt.
 	ExternalRetry []string `yaml:"external_retry"`
@@ -1440,6 +1479,16 @@ func (c Config) Validate() error {
 	}
 	if c.Workflow.IdleTimeoutMinutes < -1 {
 		add("workflow.idle_timeout_minutes: phải >= -1 (0 = %d phút, -1 = tắt)", DefaultIdleTimeoutMinutes)
+	}
+	for _, role := range slices.Sorted(maps.Keys(c.Workflow.IdleTimeoutRoleMinutes)) {
+		switch m := c.Workflow.IdleTimeoutRoleMinutes[role]; {
+		case !flow.ValidRole(role):
+			add("workflow.idle_timeout_role_minutes.%s: tên role không hợp lệ (chữ thường, số, gạch ngang; tối đa 40 ký tự)", role)
+		case slices.Contains(idleTimeoutNoRoles, role):
+			add("workflow.idle_timeout_role_minutes.%s: role này không chạy bước workflow nên không dùng trần im lặng (chỉ áp cho bước workflow)", role)
+		case m < -1:
+			add("workflow.idle_timeout_role_minutes.%s: phải >= -1 (0 = dùng idle_timeout_minutes, -1 = tắt)", role)
+		}
 	}
 	for i, s := range c.Workflow.ExternalRetry {
 		if d, err := time.ParseDuration(strings.TrimSpace(s)); err != nil || d <= 0 {

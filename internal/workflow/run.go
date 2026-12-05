@@ -1239,7 +1239,7 @@ func (r *Runner) runStep(ctx context.Context, rs *runState, step string) bool {
 		sr.timeout = r.sliceTimeoutFor(rs, sr.kind == flow.KindImplement)
 		sr.softCap = sr.kind == flow.KindImplement && r.bprimeSoftCap(rs, sr.timeout)
 		return sr.agent.Run(ctx, eval.AgentRequest{Dir: r.Root, Prompt: prompt, SessionID: sessionID, ResumeSessionID: resume, Profile: sr.prof,
-			Timeout: sr.timeout, IdleTimeout: r.Cfg.Workflow.IdleTimeout(),
+			Timeout: sr.timeout, IdleTimeout: r.Cfg.Workflow.IdleTimeoutFor(sr.role),
 			LogPath: sr.stepLog, Env: env, ReadOnly: sr.readOnly, WritableDirs: r.stateDirs(),
 			MCPConfig: mcpPath, ExclusiveMCP: mcpPath != "", MCPTools: mcpTools, Settings: denySettings})
 	}
@@ -1619,7 +1619,8 @@ func (r *Runner) endStep(ctx context.Context, rs *runState, sr *stepRun, res eva
 	case ctx.Err() != nil:
 		status, endReason = "interrupted", "người dùng huỷ"
 	case res.Idle:
-		status, endReason = "failed", res.Infra+" (workflow.idle_timeout_minutes)"
+		_, src := r.Cfg.Workflow.IdleTimeoutSource(sr.role)
+		status, endReason = "failed", res.Infra+" ("+src+")"
 	case res.TimedOut:
 		status, endReason = "failed", r.timeoutReason(sr)
 	case res.Error != "" || res.ExitCode != 0:

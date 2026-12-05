@@ -1,6 +1,10 @@
 package workflow
 
-import "bint/internal/task"
+import (
+	"time"
+
+	"bint/internal/task"
+)
 
 // bprimeReqMarker mở khối chỉ dẫn b-req của luồng B′ (cũng là dấu để kiểm thử nhận ra đề bài B′).
 const bprimeReqMarker = "[Luồng B′]"
@@ -66,7 +70,7 @@ func bprimeCoreBlock(t *task.Task, fix bool) string {
 }
 
 // bprimeExtendBlock là khối đề bài b-feat MỞ RỘNG của B′: lõi đã xanh, thước đo thăm dò đã đóng băng (frozenGoalBlock nêu danh sách tệp).
-func bprimeExtendBlock(t *task.Task) string {
+func bprimeExtendBlock(t *task.Task, session bool) string {
 	core := "phần lõi đã xanh. "
 	if v := redVerification(t); v != nil {
 		// Đã dùng hết lượt sửa lõi mà kiểm chứng vẫn đỏ: nói thật, kèm log, để lượt mở rộng sửa trước (đợt 7: ghi chú "lõi xanh" trên cây đỏ).
@@ -77,7 +81,7 @@ func bprimeExtendBlock(t *task.Task) string {
 		core += "). Đọc log đó và sửa phần đỏ TRƯỚC, rồi mới mở rộng. "
 	}
 	return "\nLuồng B′ — lượt MỞ RỘNG (duy nhất): " + core + "Giờ mở rộng phạm vi cho đủ mục tiêu của người dùng: các loại đầu vào còn lại, mọi nơi dữ liệu đi qua, " +
-		"và làm cho thước đo thăm dò đã đóng băng (nêu bên dưới) xanh. Chạy `bint task check " + t.State.ID + "` sau mỗi nhóm sửa. " +
+		"và làm cho thước đo thăm dò đã đóng băng (nêu bên dưới) xanh. " + checkPromptShort(t, session) + " " +
 		"Không có lượt mở rộng thứ hai: sau lượt này là review một lượt.\n"
 }
 
@@ -91,18 +95,37 @@ func (r *Runner) bprimeImplementBlocks(rs *runState) string {
 	var s string
 	switch {
 	case t.State.BPrimePhase == bprimePhaseExtend:
-		s = bprimeExtendBlock(t)
+		s = bprimeExtendBlock(t, rs.session)
 	case t.State.BPrimePhase == "" && r.bprimeSplit(rs):
 		s = bprimeCoreBlock(t, t.State.BPrimeCoreFix > 0)
 	}
-	return s + droppedGoalBlock(r.Root, t, "") + bprimeCheckBlock(t)
+	return s + droppedGoalBlock(r.Root, t, "") + bprimeCheckBlock(t, rs.session)
+}
+
+// checkPromptShort là câu ngắn về `bint task check` trong khối lượt mở rộng; chi tiết ở bprimeCheckBlock.
+func checkPromptShort(t *task.Task, session bool) string {
+	if session {
+		return "Chạy `bint task check " + t.State.ID + "` sau mỗi nhóm sửa (nêu ở khối kiểm hẹp dưới)."
+	}
+	return "Gọi `bint task check " + t.State.ID + "` khi cần kết quả để đi tiếp và một lần cuối trước khi kết thúc lượt (nêu ở khối kiểm hẹp dưới)."
 }
 
 // bprimeCheckBlock là khối đề bài b-feat B′ về kiểm hẹp theo mốc (giai đoạn 3): kết quả kiểm chứng đầu tiên phải đến sớm.
-func bprimeCheckBlock(t *task.Task) string {
-	return "\nLuồng B′ — kiểm hẹp theo mốc: sau MỖI nhóm sửa (mỗi TSK) chạy `bint task check " + t.State.ID + "` (chỉ test của các gói có tệp đổi kể từ lần kiểm trước; nhanh). " +
-		"Bint cũng tự chạy kiểm hẹp khi cây đứng yên; cây chưa đổi kể từ lần kiểm gần nhất thì lệnh trả ngay kết quả đó. " +
-		"Đỏ thì sửa trước khi sang nhóm sau. Bint tự chạy kiểm chứng toàn repo ở nền sau mỗi lần kiểm hẹp xanh và lệnh in kết quả nền gần nhất: " +
+// Driver process: Bint tự kiểm hẹp khi cây đứng yên (bgverify.go, chỉ chạy trong runStep) nhưng agent không tự nhận kết quả đó, nên gọi thưa.
+// Driver session không có kiểm tự động nên agent gọi sau mỗi nhóm sửa như trước.
+func bprimeCheckBlock(t *task.Task, session bool) string {
+	var head string
+	if session {
+		head = "\nLuồng B′ — kiểm hẹp theo mốc: sau MỖI nhóm sửa (mỗi TSK) chạy `bint task check " + t.State.ID + "` (chỉ test của các gói có tệp đổi kể từ lần kiểm trước; nhanh). " +
+			"Cây chưa đổi kể từ lần kiểm gần nhất thì lệnh trả ngay kết quả đó. " +
+			"Đỏ thì sửa trước khi sang nhóm sau. "
+	} else {
+		head = "\nLuồng B′ — kiểm hẹp theo mốc: Bint tự chạy kiểm hẹp (chỉ test của các gói có tệp đổi kể từ lần kiểm xanh trước) sau khi cây đứng yên khoảng " +
+			autoCheckQuiet.Round(time.Second).String() + ", nhưng bạn không tự nhận kết quả đó; vì vậy đừng chạy `bint task check " + t.State.ID + "` sau mỗi nhóm sửa, " +
+			"chỉ gọi khi cần biết kết quả để đi tiếp (vd. vừa xong một nhóm sửa rủi ro) và BẮT BUỘC một lần cuối trước khi kết thúc lượt; " +
+			"cây chưa đổi kể từ lần kiểm gần nhất, hay đang có lần kiểm khác chạy, thì lệnh trả lại kết quả đó và không chạy thêm. Đỏ thì sửa trước khi đi tiếp. "
+	}
+	return head + "Bint tự chạy kiểm chứng toàn repo ở nền sau mỗi lần kiểm hẹp xanh và lệnh in kết quả nền gần nhất: " +
 		"nền đỏ thì đọc log được in và sửa — trừ khi lệnh ghi chú kiểm hẹp xanh mà nền chạy trên checkout sạch (thiếu tệp .gitignore/submodule): khi đó đó là lỗi môi trường, đừng sửa mã. " +
 		"Đừng tự chạy toàn bộ bộ test hay verify.command.\n"
 }
