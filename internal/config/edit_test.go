@@ -159,3 +159,31 @@ func TestSetUILayout(t *testing.T) {
 		t.Error("ngoài 20–80 phải bị từ chối")
 	}
 }
+
+func TestSetUIAdvanced(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"empty file", "", "ui:\n  advanced: true            " + uiAdvancedComment + "\n"},
+		{"no ui", "project:\n  name: x\n", "project:\n  name: x\n\nui:\n  advanced: true            " + uiAdvancedComment + "\n"},
+		{"ui without key", "ui:\n  language: vi   # giữ\n", "ui:\n  language: vi   # giữ\n  advanced: true\n"},
+		{"replace", "ui:\n  language: vi\n  advanced: false   # giữ\n", "ui:\n  language: vi\n  advanced: true   # giữ\n"},
+		{"flow", "ui:\n  layout: {}\n", "ui:\n  layout: {}\n  advanced: true\n"},
+	}
+	for _, c := range cases {
+		got, changed, err := SetUIAdvanced([]byte(c.in), true)
+		if err != nil || !changed || string(got) != c.want {
+			t.Errorf("%s: err=%v changed=%v\n--- got\n%s--- want\n%s", c.name, err, changed, got, c.want)
+		}
+		var cfg Config
+		if err := yaml.Unmarshal(got, &cfg); err != nil || !cfg.UI.Advanced {
+			t.Errorf("%s: kết quả không đọc lại được ui.advanced=true: %v %+v", c.name, err, cfg.UI)
+		}
+	}
+	// Đã đúng thì không đổi; tắt lại được.
+	if _, changed, err := SetUIAdvanced([]byte("ui:\n  advanced: true\n"), true); err != nil || changed {
+		t.Errorf("giá trị đã đúng phải không đổi: changed=%v err=%v", changed, err)
+	}
+	got, changed, err := SetUIAdvanced([]byte("ui:\n  advanced: true\n"), false)
+	if err != nil || !changed || string(got) != "ui:\n  advanced: false\n" {
+		t.Errorf("tắt: %q changed=%v err=%v", got, changed, err)
+	}
+}

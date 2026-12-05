@@ -29,6 +29,8 @@ type Item struct {
 	Keywords string
 	// Key là phím tắt hiển thị bên phải.
 	Key string
+	// SearchOnly: chỉ hiện khi đã gõ tìm (phần nâng cao ở chế độ cơ bản); ô tìm rỗng thì bỏ qua dòng này.
+	SearchOnly bool
 	// Locked khác rỗng: hành động bị khoá, kèm lý do (hiện thay phím tắt, không chạy được).
 	Locked string
 }
@@ -105,7 +107,11 @@ func (m *Model) Move(d int) {
 
 func (m *Model) refilter() {
 	m.matches = m.matches[:0:0]
+	idle := strings.TrimSpace(m.Query) == ""
 	for i, it := range m.items {
+		if idle && it.SearchOnly {
+			continue
+		}
 		sc, ok := ScoreItem(m.Query, it)
 		if ok {
 			m.matches = append(m.matches, Match{Item: it, Score: sc - i/1000}) // ổn định theo thứ tự đầu vào

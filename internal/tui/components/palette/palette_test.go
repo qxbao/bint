@@ -138,3 +138,33 @@ func TestViewFitsAndMarksLocked(t *testing.T) {
 		t.Fatalf("thiếu thông báo rỗng:\n%s", out)
 	}
 }
+
+// SearchOnly (phần nâng cao ở chế độ cơ bản): ô tìm rỗng bỏ qua dòng đó, gõ tìm thì thấy lại, xoá ô tìm thì ẩn lại.
+func TestSearchOnlyItemsAppearOnlyWhenTyping(t *testing.T) {
+	its := items()
+	its[1].SearchOnly = true // eval.run
+	m := New(its)
+	has := func(id string) bool {
+		for _, x := range ids(m) {
+			if x == id {
+				return true
+			}
+		}
+		return false
+	}
+	if has("eval.run") || !has("app.quit") || len(ids(m)) != len(its)-1 {
+		t.Fatalf("ô tìm rỗng không được liệt kê dòng SearchOnly: %v", ids(m))
+	}
+	m.Type("eval")
+	if !has("eval.run") {
+		t.Errorf("gõ tìm phải thấy dòng SearchOnly: %v", ids(m))
+	}
+	m.Clear()
+	if has("eval.run") {
+		t.Errorf("xoá ô tìm thì dòng SearchOnly ẩn lại: %v", ids(m))
+	}
+	m.Type("  ") // chỉ khoảng trắng vẫn là rỗng
+	if has("eval.run") {
+		t.Errorf("khoảng trắng không phải gõ tìm: %v", ids(m))
+	}
+}

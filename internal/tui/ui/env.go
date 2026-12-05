@@ -18,7 +18,7 @@ type Env struct {
 	W, H int
 	// Spin là khung hiện tại của vòng quay "đang làm việc" (Bubbles spinner).
 	Spin string
-	// Allowed tra sổ hành động: id có dùng được ở chế độ hiện tại (chỉ đọc, phiên agent) không; nil = mọi hành động. Chân phím trong khung lọc
+	// Allowed tra sổ hành động: id có dùng được và được hiện ở chế độ hiện tại (chỉ đọc, phiên agent, cơ bản/nâng cao) không; nil = mọi hành động. Chân phím trong khung lọc
 	// qua đây thay vì để màn hình tự kiểm ReadOnly.
 	Allowed func(id string) bool
 	// Collect (nếu khác nil) nhận chân phím trong khung (đã lọc theo Allowed) mỗi lần một màn hình dựng chúng; trợ giúp theo ngữ cảnh dùng nó để

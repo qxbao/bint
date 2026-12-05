@@ -409,6 +409,21 @@ cmd/bint ──► internal/cli  (cobra, in văn bản / JSON)      ┐
 - Chân phím trong khung của các màn tra sổ qua `ui.Env.Allowed` (`footer.Hint.ActionID`, `Env.AllowedHints`); màn hình không tự kiểm `ReadOnly`. Bảng kiểm `TestWritesAudit`
   buộc mọi hành động ghi tệp, ghi CSDL hoặc mở trình soạn thảo có `Writes = true` (mục 12.10).
 
+### 7.4a Chế độ cơ bản / nâng cao
+
+- Mặc định (`ui.advanced: false`) TUI ở chế độ **cơ bản**: thanh tab có năm tab (Tổng quan, Tri thức, Tác vụ, Lượt chạy, Hệ thống) và chân phím,
+  trợ giúp, bảng lệnh (khi ô tìm còn rỗng) chỉ liệt kê hành động có `Action.Basic`. Whitelist nằm ở `internal/tui/actions/basic.go` (`basicIDs`);
+  `TestBasicCoversBlockerTargets` buộc mọi hành động mà blocker của tác vụ có thể trỏ tới (run resume, task approve/land/restore-green/cancel/set/write,
+  findings set…) thuộc cơ bản để gợi ý "bấm phím X" của Rewriter luôn thấy được.
+- Ẩn chỉ là không liệt kê, **không chặn**: `Action.Check` không đổi, phím tắt của hành động ẩn và phím `5` `6` `8` vẫn chạy, bảng lệnh khi gõ tìm
+  vẫn ra mọi hành động (`palette.Item.SearchOnly`). Tab ẩn đang mở hiện tạm ở thanh tab và hành động của chính màn đó được liệt kê;
+  `[`/`]` chỉ đi qua tab cơ bản. Chân phím trong khung bỏ các phím nâng cao của danh sách chính (hành động `Footer` không `Basic`, vd. `S`/`I` ở
+  Lượt chạy) nhưng giữ phím riêng của thẻ phụ đang xem (`actionShown` của mô hình gốc).
+- Phím `M` (`app.advanced`) đổi chế độ trong phiên và ghi `ui.advanced` vào `.bint/local.yml` (`app.SetUIAdvanced`; không ghi ở chỉ đọc/phiên agent);
+  `bint tui --advanced` mở nâng cao cho một lần chạy. `Options.Basic` của mô hình gốc có zero value = nâng cao nên kiểm thử cũ và golden giữ nguyên;
+  golden chế độ cơ bản là `basic_*` (`TestGoldenBasicMode`). Chế độ nâng cao không thêm chỉ báo hay phím vào giao diện cũ; chế độ cơ bản hiện
+  `[CƠ BẢN]` ở thanh trên và `M Nâng cao` ở chân phím.
+
 ### 7.5 Worktree
 
 TUI mở ở worktree phụ: thanh trên ghi "worktree phụ · cấu hình ở <đường dẫn chính>"; hành

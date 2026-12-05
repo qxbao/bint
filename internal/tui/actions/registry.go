@@ -45,6 +45,8 @@ func Default() *Registry {
 		{ID: "app.find", Key: "ctrl+f", Footer: true, Priority: 5, LabelKey: "action.app.find.label", TitleKey: "action.app.find.title"},
 		{ID: "app.language", Key: "L", Footer: true, Priority: 6, LabelKey: "action.app.language.label", TitleKey: "action.app.language.title"},
 		{ID: "app.notifications", Key: "!", LabelKey: "action.app.notifications.label", TitleKey: "action.app.notifications.title"},
+		// Bật/tắt chế độ cơ bản/nâng cao (mô hình gốc xử lý và lưu ui.advanced); chân phím chỉ hiện nó ở chế độ cơ bản.
+		{ID: AdvancedID, Key: "M", Footer: true, Priority: 3, LabelKey: "action.app.advanced.label", TitleKey: "action.app.advanced.title"},
 		{ID: "app.mouse", LabelKey: "action.app.mouse.label", TitleKey: "action.app.mouse.title"},
 		{ID: "app.next_tab", Key: "]", TitleKey: "action.app.next_tab.title"},
 		{ID: "app.prev_tab", Key: "[", TitleKey: "action.app.prev_tab.title"},
@@ -81,5 +83,6 @@ func Default() *Registry {
 	list = append(list, evolveActions()...)
 	list = append(list, systemActions()...)
 	list = append(list, mcpActions()...)
+	markBasic(list)
 	return NewRegistry(list)
 }

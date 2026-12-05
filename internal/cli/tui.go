@@ -42,6 +42,7 @@ type tuiRequest struct {
 	lang     string
 	gallery  bool
 	readOnly bool
+	advanced bool
 }
 
 // openTUI mở TUI ở thư mục hiện tại.
@@ -52,7 +53,7 @@ func openTUI(ctx context.Context, stdio IO, req tuiRequest) error {
 	}
 	agent, _ := inAgentSession()
 	o := tui.Options{Dir: dir, Version: Version, BintPath: bintPath(), Lang: req.lang, Gallery: req.gallery,
-		ReadOnly: req.readOnly, Agent: agent}
+		ReadOnly: req.readOnly, Agent: agent, Advanced: req.advanced}
 	if f, ok := stdio.In.(*os.File); ok {
 		o.In = f
 	}
@@ -77,6 +78,11 @@ Hệ thống, MCP), bảng lệnh (:) và trợ giúp (?). Cần terminal tươn
 Ngôn ngữ giao diện: --lang > biến BINT_LANG > khoá ui.language > LC_ALL/LANG > vi. Đổi được ngay
 trong giao diện (phím L).
 
+Mặc định (chế độ cơ bản) thanh tab chỉ có Tổng quan, Tri thức, Tác vụ, Lượt chạy, Hệ thống và chân phím, trợ giúp, bảng lệnh
+chỉ liệt kê thao tác hằng ngày; phím tắt của phần ẩn vẫn chạy (phím 5, 6, 8 mở Đánh giá, Tiến hoá, MCP) và bảng lệnh tìm ra
+mọi thao tác. Phím M bật/tắt chế độ nâng cao (liệt kê đủ) và lưu vào khoá ui.advanced của .bint/local.yml; --advanced mở
+thẳng ở chế độ nâng cao.
+
 Mở trong phiên agent vẫn được (người gõ tường minh) nhưng thao tác chỉ dành cho người bị khoá.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -92,6 +98,7 @@ Mở trong phiên agent vẫn được (người gõ tường minh) nhưng thao 
 	f := c.Flags()
 	f.StringVar(&req.lang, "lang", "", "ngôn ngữ giao diện: vi | en (mặc định theo BINT_LANG, ui.language, LANG)")
 	f.BoolVar(&req.readOnly, "read-only", false, "chỉ xem: ẩn mọi hành động ghi (chế độ tiện dụng, không phải ranh giới bảo mật)")
+	f.BoolVar(&req.advanced, "advanced", false, "mở ở chế độ nâng cao: liệt kê đủ tám tab và mọi thao tác (mặc định theo ui.advanced, thường là cơ bản)")
 	f.BoolVar(&req.gallery, "gallery", false, "trang trưng bày component (dành cho nhà phát triển)")
 	_ = c.Flags().MarkHidden("gallery")
 	return c

@@ -14,6 +14,7 @@
                │  ctrl+f      Find anywhere: knowledge (incl. deprecated), tasks (incl. done), runs, eval candidates        │               
                │  L           Switch interface language (vi ⇄ en)                                                           │               
                │  !           Read the current notice in full plus the last 50 notices from every screen                    │               
+               │  M           Switch basic ⇄ advanced mode (advanced lists every tab and action)                            │               
                │              Turn the mouse on/off for this session (scroll, click tabs, rows, footer keys)                │               
                │  ]           Go to the next tab                                                                            │               
                │  [           Go to the previous tab                                                                        │               
@@ -34,7 +35,6 @@
                │  d           Remove an item (→ deprecated, a reason is required)  bint knowledge deprecate                 │               
                │  A           Approve in bulk (selected items or the whole filtered list); items with check errors are left │               
                │              out                                                                                           │               
-               │  R           Reject in bulk (selected items or the whole filtered list)                                    │               
-               └─────────────────────────────────────────────────────────────────────────────────────────────────1–34/228 ↕─┘               
+               └─────────────────────────────────────────────────────────────────────────────────────────────────1–34/231 ↕─┘               
                                                                                                                                             
  [r→ Refresh] [:→ Commands] [ctrl+f→ Find] [L→ Language] [q→ Quit] [?→ Help]                                                                

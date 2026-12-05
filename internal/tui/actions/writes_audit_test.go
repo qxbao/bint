@@ -35,6 +35,8 @@ var writesAudit = map[string]string{
 var readOnlyAudit = []string{
 	"app.quit", "app.help", "app.palette", "app.language", "app.notifications", "app.mouse", "app.next_tab", "app.prev_tab",
 	"app.find", "app.split_grow", "app.split_shrink", "app.split_zoom", "app.split_reset",
+	// app.advanced: đổi cách liệt kê của giao diện; việc lưu ui.advanced do mô hình gốc làm và bỏ qua ở chế độ chỉ đọc/phiên agent (như ui.layout).
+	"app.advanced",
 	"overview.refresh", "overview.doctor", "init.plan", "init.continue", "init.recheck",
 	"knowledge.plan_batch", "knowledge.verify", "knowledge.verdicts", "knowledge.review", "knowledge.list", "knowledge.show", "knowledge.filter", "knowledge.select", "knowledge.transitions", "knowledge.sort", "knowledge.refresh",
 	"knowledge.next_view", "knowledge.prev_view", "knowledge.search", "knowledge.stats", "knowledge.diff", "bootstrap.publish_preview", "knowledge.import_preview", "inspect", "bootstrap.skill", "context",

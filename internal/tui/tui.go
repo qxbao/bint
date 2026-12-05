@@ -35,6 +35,8 @@ type Options struct {
 	Lang string
 	// ReadOnly: ẩn mọi hành động ghi.
 	ReadOnly bool
+	// Advanced mở ở chế độ nâng cao (cờ --advanced); nếu không thì theo ui.advanced của cấu hình (mặc định cơ bản).
+	Advanced bool
 	// Gallery mở trang trưng bày component thay cho giao diện chính.
 	Gallery bool
 	// Agent: đang trong phiên agent (hành động chỉ-dành-cho-người bị khoá).
@@ -70,6 +72,9 @@ func configUI(ctx context.Context, dir string) config.UI {
 	return ws.Config.UI
 }
 
+// BasicMode cho biết TUI mở ở chế độ cơ bản: cờ --advanced hoặc ui.advanced của cấu hình bật nâng cao; mặc định là cơ bản.
+func BasicMode(advancedFlag bool, ui config.UI) bool { return !(advancedFlag || ui.Advanced) }
+
 // Run mở TUI và chạy tới khi người dùng thoát.
 func Run(ctx context.Context, o Options) error {
 	getenv := o.Getenv
@@ -104,7 +109,8 @@ func Run(ctx context.Context, o Options) error {
 		model = gallery.New(gallery.Options{Lang: lang, Mode: mode})
 	} else {
 		root = tuiapp.New(ctx, tuiapp.Options{Dir: o.Dir, Version: o.Version, BintPath: o.BintPath, Lang: lang, LangFlag: o.Lang, Mode: mode,
-			Agent: o.Agent, ReadOnly: o.ReadOnly, CanRestart: RestartSupported, ActivePoll: activePoll, DataPoll: dataPoll, LedgerWarnings: o.LedgerWarnings, Layout: ui.Layout})
+			Agent: o.Agent, ReadOnly: o.ReadOnly, CanRestart: RestartSupported, ActivePoll: activePoll, DataPoll: dataPoll, LedgerWarnings: o.LedgerWarnings, Layout: ui.Layout,
+			Basic: BasicMode(o.Advanced, ui)})
 		model = root
 	}
 	opts := []tea.ProgramOption{tea.WithContext(ctx)}

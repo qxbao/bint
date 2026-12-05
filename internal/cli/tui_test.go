@@ -119,6 +119,14 @@ func TestTUICommandExplicit(t *testing.T) {
 	if _, _, code := runCLI(t, "tui", "--gallery"); code != 0 || *got == nil || !(*got).Gallery {
 		t.Fatalf("--gallery: mã %d, %+v", code, *got)
 	}
+	*got = nil
+	if _, _, code := runCLI(t, "tui", "--advanced"); code != 0 || *got == nil || !(*got).Advanced {
+		t.Fatalf("--advanced: mã %d, %+v", code, *got)
+	}
+	*got = nil
+	if _, _, code := runCLI(t, "tui"); code != 0 || *got == nil || (*got).Advanced {
+		t.Fatalf("mặc định không bật nâng cao: mã %d, %+v", code, *got)
+	}
 	// Trong phiên agent vẫn mở được (người gõ tường minh) và báo Agent để khoá thao tác chỉ-dành-cho-người.
 	t.Setenv("CLAUDECODE", "1")
 	*got = nil

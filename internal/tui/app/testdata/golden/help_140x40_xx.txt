@@ -16,6 +16,8 @@
                │  L                 ⟦Switch interface language (vi ⇄ en)~~~~~~~~~~~~~~⟧                                     │               
                │  !                 ⟦Read the current notice in full plus the last 50 notices from every                    │               
                │                    screen~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧                                                   │               
+               │  M                 ⟦Switch basic ⇄ advanced mode (advanced lists every tab and                             │               
+               │                    action)~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧                                                     │               
                │                    ⟦Turn the mouse on/off for this session (scroll, click tabs, rows, footer               │               
                │                    keys)~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧                                                  │               
                │  ]                 ⟦Go to the next tab~~~~~~~~⟧                                                            │               
@@ -33,8 +35,6 @@
                │  ⟦Shift+drag~~~~⟧  ⟦Select with the terminal (hold Shift while dragging, or turn the mouse off from the    │               
                │                    command palette)~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~⟧                               │               
                │                                                                                                            │               
-               │ ⟦Knowledge~~~~⟧                                                                                            │               
-               │  a                 ⟦Approve the item (candidate/stale → verified); humans only~~~~~~~~~~~~~~~~~~~~~~~~⟧    │               
-               └─────────────────────────────────────────────────────────────────────────────────────────────⟦1–34/286 ↕~~⟧─┘               
+               └─────────────────────────────────────────────────────────────────────────────────────────────⟦1–34/291 ↕~~⟧─┘               
                                                                                                                                             
  [r→ ⟦Refresh~~~⟧] [:→ ⟦Commands~~~~⟧] [ctrl+f→ ⟦Find~~⟧] [L→ ⟦Language~~~~⟧] [q→ ⟦Quit~~⟧] [?→ ⟦Help~~⟧]                                   

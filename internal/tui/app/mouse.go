@@ -116,8 +116,10 @@ func (m *Model) click(mo tea.Mouse) (tea.Model, tea.Cmd) {
 	case m.modalOpen():
 		return m.dialogClick(id)
 	}
-	if i, ok := tabs.ParseZone(id); ok && i < len(actions.Screens) {
-		return m.run(actions.NavID(actions.Screens[i]))
+	if i, ok := tabs.ParseZone(id); ok {
+		if shown := m.shownTabs(); i < len(shown) { // vùng bấm đánh số theo vị trí trên thanh tab (chế độ cơ bản bỏ tab ẩn)
+			return m.run(actions.NavID(actions.Screens[shown[i]]))
+		}
 	}
 	return m.screenPointer(func(p ui.Pointer) tea.Cmd { return p.Click(id) }, func() tea.Cmd { return m.overviewClick(id) })
 }

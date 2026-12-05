@@ -775,6 +775,9 @@ type UI struct {
 	// Layout: tỉ lệ (phần trăm độ rộng pane trái, UILayoutMin–UILayoutMax) của màn hai pane, theo tên màn (UILayoutScreens).
 	// TUI ghi khi người dùng đổi tỉ lệ (phím < > hoặc kéo đường chia) vào .bint/local.yml.
 	Layout map[string]int `yaml:"layout"`
+	// Advanced: TUI mở ở chế độ nâng cao (hiện đủ tab và thao tác); false = cơ bản (chỉ tab và thao tác hằng ngày, phím tắt của phần ẩn vẫn chạy).
+	// Phím M trong TUI đổi và ghi vào .bint/local.yml; cờ `bint tui --advanced` bật nâng cao cho phiên đó.
+	Advanced bool `yaml:"advanced"`
 }
 
 // UILayoutScreens là các màn hai pane nhận tỉ lệ trong ui.layout.
@@ -917,7 +920,7 @@ func Default() Config {
 		},
 		Limits:   Limits{Workflows: map[string]PerRunLimits{}, ProtectedPaths: []string{"migrations/**", ".github/workflows/**"}},
 		Security: Security{RequireApprovalForCommands: true},
-		UI:       UI{Language: "auto", Layout: map[string]int{}},
+		UI:       UI{Language: "auto", Layout: map[string]int{}, Advanced: false},
 		MCP:      MCP{Services: map[string]MCPService{}, Grants: map[string][]string{}},
 		Iso: Iso{Home: "auto", Cache: "shared", Share: slices.Clone(IsoShareNames),
 			CacheTTL: "720h", SessionsTTL: "2160h", GCInterval: "6h", TmpTTL: "24h",

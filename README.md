@@ -273,6 +273,7 @@ bint                  # không đối số: mở TUI nếu có terminal tương 
 bint tui              # mở tường minh (lỗi nếu stdin/stdout không phải terminal)
 bint tui --lang en    # ngôn ngữ giao diện: vi | en
 bint tui --read-only  # chỉ xem: ẩn mọi hành động ghi
+bint tui --advanced   # mở thẳng ở chế độ nâng cao (đủ tám tab và mọi thao tác)
 ```
 
 Khi stdin/stdout không phải terminal (đường ống, CI) hoặc đang chạy trong phiên agent, `bint` in trợ giúp
@@ -293,6 +294,7 @@ dụng, loại bỏ) bị khoá kèm lý do.
 | `?` | trợ giúp theo ngữ cảnh |
 | `!` | hộp Thông báo: nguyên văn thông báo hiện tại và 50 thông báo gần nhất |
 | `L` | đổi ngôn ngữ trong phiên (vi ⇄ en) |
+| `M` | chuyển chế độ cơ bản ⇄ nâng cao: cơ bản (mặc định) chỉ liệt kê năm tab và thao tác hằng ngày, phím tắt của phần ẩn vẫn chạy và bảng lệnh vẫn tìm ra; lựa chọn lưu vào `ui.advanced` của `.bint/local.yml` |
 | `<` `>` `z` `=` | màn hai pane: thu / nới pane trái 5%, phóng to pane đang chọn, về tỉ lệ mặc định (kéo đường chia bằng chuột cũng được); tỉ lệ lưu vào `ui.layout` của `.bint/local.yml` |
 | `r` | làm mới ở Tổng quan (các màn khác: `Ctrl+R`) |
 | `q` | thoát (còn việc nền thì hỏi trước) |

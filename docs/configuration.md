@@ -313,6 +313,9 @@ Thêm khoá mới theo đủ bốn chỗ: struct, `Default()`, `Validate()` và 
 - `ui.layout` (mặc định `{}`): tỉ lệ độ rộng pane trái (20–80 phần trăm) của màn hai pane theo tên màn
   (`knowledge`, `tasks`, `runs`, `eval`, `evolve`, `system`, `mcp`), ví dụ `{knowledge: 55}`. TUI tự ghi
   vào `.bint/local.yml` khi đổi tỉ lệ (phím `<` `>` hoặc kéo đường chia).
+- `ui.advanced` (mặc định `false`): TUI mở ở chế độ nâng cao (liệt kê đủ tám tab và mọi thao tác); `false` = chế độ cơ bản (năm tab và
+  thao tác hằng ngày, phím tắt của phần ẩn vẫn chạy). Phím `M` trong TUI đổi và tự ghi vào `.bint/local.yml`; cờ `bint tui --advanced` mở
+  nâng cao cho riêng lần chạy đó.
 - `ui.language` (mặc định `"auto"`): ngôn ngữ giao diện TUI, `auto` | `vi` | `en`. Thứ tự ưu tiên khi
   chọn: cờ `--lang` của `bint tui` > biến `BINT_LANG` > `ui.language` > `LC_ALL`/`LANG` > `vi`. Giá trị
   `auto` bỏ qua bước cấu hình, chuyển sang `LC_ALL`/`LANG` rồi tiếng Việt. Trong TUI, phím `L` đổi

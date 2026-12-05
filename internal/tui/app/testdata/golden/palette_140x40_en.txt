@@ -9,12 +9,12 @@
                                 │   Find anywhere: knowledge (incl. deprecated), tasks (incl. done… ctrl+f │                                
                                 │   Switch interface language (vi ⇄ en)                                  L │                                
                                 │   Read the current notice in full plus the last 50 notices from every… ! │                                
+                                │   Switch basic ⇄ advanced mode (advanced lists every tab and action)   M │                                
                                 │   Turn the mouse on/off for this session (scroll, click tabs, rows, fo…  │                                
                                 │   Go to the next tab                                                   ] │                                
                                 │   Go to the previous tab                                               [ │                                
                                 │   Go to Overview                                                       1 │                                
                                 │   Go to Knowledge                                                      2 │                                
-                                │   Go to Tasks                                                          3 │                                
                                 └──────────────────────────────────────────────────────────────────────────┘                                
                                                                                                                                             
                                                                                                                                             

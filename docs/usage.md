@@ -279,6 +279,7 @@ bint                     # không đối số: mở TUI nếu có terminal tươ
 bint tui                 # mở tường minh (lỗi nếu stdin/stdout không phải terminal)
 bint tui --lang en       # ngôn ngữ giao diện vi | en
 bint tui --read-only     # chỉ xem: ẩn mọi hành động ghi
+bint tui --advanced      # mở thẳng ở chế độ nâng cao (liệt kê đủ tám tab và mọi thao tác)
 ```
 
 `bint` không đối số in trợ giúp (thay vì mở TUI) khi stdin hoặc stdout không phải terminal (đường ống, CI,
@@ -305,9 +306,19 @@ TUI: ghi vào `secrets.env`.
 | `?` | trợ giúp theo ngữ cảnh: giới thiệu thẻ đang xem, phím của thẻ, phím toàn cục, các màn khác (cuộn bằng `j`/`k`, `PgUp`/`PgDn`, bánh xe) |
 | `!` | hộp Thông báo: nguyên văn thông báo hiện tại và 50 thông báo gần nhất (thông báo bị cắt bằng `…` luôn đọc đủ ở đây) |
 | `L` | đổi ngôn ngữ trong phiên (vi ⇄ en) |
+| `M` | chuyển chế độ cơ bản ⇄ nâng cao (xem dưới); lựa chọn lưu vào `ui.advanced` của `.bint/local.yml` |
 | `<` `>` `z` `=` | màn hai pane: thu / nới pane trái 5%, phóng to pane đang chọn, về tỉ lệ mặc định (kéo đường chia bằng chuột cũng được); tỉ lệ lưu vào `ui.layout` của `.bint/local.yml` |
 | `r` | làm mới ở Tổng quan (các màn khác: `Ctrl+R`) |
 | `q` | thoát (còn việc nền thì hỏi: huỷ an toàn rồi thoát, hoặc ở lại) |
+
+**Chế độ cơ bản và nâng cao**: mặc định TUI ở chế độ **cơ bản**: thanh tab chỉ có Tổng quan, Tri thức, Tác vụ, Lượt chạy và Hệ thống;
+chân phím, trợ giúp và bảng lệnh (khi chưa gõ tìm) chỉ liệt kê thao tác hằng ngày (tạo, chạy, tiếp tục, huỷ phiếu; duyệt, đưa về cây gốc,
+khôi phục xanh, phát hiện review; duyệt tri thức chờ; doctor, đồng bộ, khởi tạo và nâng cấp cấu hình). Chế độ cơ bản **chỉ ẩn khỏi
+danh sách, không chặn gì**: phím tắt của phần ẩn vẫn chạy (phím `5` `6` `8` mở Đánh giá, Tiến hoá, MCP; tab ẩn đang mở hiện tạm ở thanh
+tab cùng thao tác của nó), và bảng lệnh (`:`) vẫn tìm ra mọi thao tác khi gõ tìm. Phím `M` chuyển sang chế độ **nâng cao** (liệt kê đủ tám
+tab và mọi thao tác) và ngược lại; lựa chọn được lưu vào khoá `ui.advanced` của `.bint/local.yml` (không lưu ở chế độ chỉ đọc hay phiên
+agent) nên lần mở sau giữ nguyên, hoặc mở thẳng bằng `bint tui --advanced`. Chế độ cơ bản hiện chỉ báo `[CƠ BẢN]` ở thanh trên và phím `M`
+ở chân phím.
 
 **Chuột** bật mặc định: bấm tab, thẻ phụ, hàng danh sách (bấm lại hàng đang chọn = `Enter`), phím ở chân phím
 và nút của hộp thoại; bánh xe cuộn khung dưới con trỏ. Mọi thứ vẫn dùng được chỉ bằng bàn phím. Tắt/bật trong

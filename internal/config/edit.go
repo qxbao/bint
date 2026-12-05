@@ -45,6 +45,8 @@ func ValidateWith(root string, layer Layer, data []byte) (Config, error) {
 
 const uiBlockComment = "# giao diện TUI: auto | vi | en (auto: theo BINT_LANG, LANG; mặc định vi)"
 
+const uiAdvancedComment = "# TUI: true = chế độ nâng cao (hiện đủ tab và thao tác); false = cơ bản"
+
 // SetUILanguage trả nội dung tệp cấu hình data với ui.language = lang, chỉ sửa đúng dòng cần sửa: giữ mọi
 // dòng, chú thích và kiểu xuống dòng khác. Thiếu khoá language thì chèn vào khối ui; thiếu khối ui thì nối
 // khối ui có chú thích ở cuối; data rỗng thì tạo mới. Trả (data, false, nil) nếu giá trị đã đúng.
@@ -56,6 +58,17 @@ func SetUILanguage(data []byte, lang string) ([]byte, bool, error) {
 	if !ok {
 		return nil, false, fmt.Errorf("ui.language %q: chỉ nhận %s", lang, strings.Join(UILanguages, " | "))
 	}
+	return setUIKey(data, "language", lang, uiBlockComment)
+}
+
+// SetUIAdvanced trả nội dung tệp cấu hình data với ui.advanced = on (chế độ nâng cao của TUI), cùng cách sửa tối thiểu như SetUILanguage.
+func SetUIAdvanced(data []byte, on bool) ([]byte, bool, error) {
+	return setUIKey(data, "advanced", strconv.FormatBool(on), uiAdvancedComment)
+}
+
+// setUIKey đặt khoá vô hướng ui.<name> = want (đã ở dạng YAML): sửa đúng dòng cần sửa, chèn khoá vào khối ui, hoặc nối khối ui ở cuối
+// tệp. Trả (data, false, nil) nếu giá trị đã đúng.
+func setUIKey(data []byte, name, want, blockComment string) ([]byte, bool, error) {
 	text := string(data)
 	nl := "\n"
 	if strings.Contains(text, "\r\n") {
@@ -94,7 +107,7 @@ func SetUILanguage(data []byte, lang string) ([]byte, bool, error) {
 		ui = mapIndex(root, "ui")
 	}
 	if ui < 0 { // thiếu khối ui: nối ở cuối
-		add := []string{"ui:", "  language: " + lang + "            " + uiBlockComment}
+		add := []string{"ui:", "  " + name + ": " + want + "            " + blockComment}
 		if len(lines) == 0 {
 			return []byte(strings.Join(add, nl) + nl), true, nil
 		}
@@ -111,19 +124,19 @@ func SetUILanguage(data []byte, lang string) ([]byte, bool, error) {
 	key, val := root.Content[ui], root.Content[ui+1]
 	switch {
 	case val.Kind == yaml.MappingNode && val.Style&yaml.FlowStyle == 0 && len(val.Content) > 0:
-		li := mapIndex(val, "language")
+		li := mapIndex(val, name)
 		if li < 0 { // chèn khoá vào cuối khối ui, thụt theo khoá đầu tiên
 			end := maxLine(val)
 			for end < len(lines) && strings.TrimSpace(lines[end]) != "" && indentOf(lines[end]) > key.Column {
 				end++
 			}
 			indent := strings.Repeat(" ", val.Content[0].Column-1)
-			return insertAfter(end-1, indent+"language: "+lang), true, nil
+			return insertAfter(end-1, indent+name+": "+want), true, nil
 		}
-		return replaceScalar(lines, val.Content[li+1], lang)
+		return replaceScalar(lines, val.Content[li+1], name, want)
 	case val.Kind == yaml.MappingNode: // dạng flow: {} hoặc {language: vi}
-		if li := mapIndex(val, "language"); li >= 0 {
-			return replaceScalar(lines, val.Content[li+1], lang)
+		if li := mapIndex(val, name); li >= 0 {
+			return replaceScalar(lines, val.Content[li+1], name, want)
 		}
 		ln := val.Line - 1
 		line := lines[ln]
@@ -132,9 +145,9 @@ func SetUILanguage(data []byte, lang string) ([]byte, bool, error) {
 			return nil, false, fmt.Errorf("không sửa được ui ở dòng %d (định dạng flow nhiều dòng)", val.Line)
 		}
 		rest := strings.TrimLeft(line[start+1:], " ")
-		repl := "{language: " + lang + ", "
+		repl := "{" + name + ": " + want + ", "
 		if strings.HasPrefix(rest, "}") {
-			repl = "{language: " + lang
+			repl = "{" + name + ": " + want
 		}
 		lines[ln] = line[:start] + repl + rest
 		return []byte(strings.Join(lines, "")), true, nil
@@ -159,15 +172,15 @@ func SetUILanguage(data []byte, lang string) ([]byte, bool, error) {
 			newLine += " " + body
 		}
 		lines[ln] = newLine + eol
-		return insertAfter(ln, strings.Repeat(" ", key.Column+1)+"language: "+lang), true, nil
+		return insertAfter(ln, strings.Repeat(" ", key.Column+1)+name+": "+want), true, nil
 	}
 	return nil, false, fmt.Errorf("ui phải là một khối khoá (đang là %s ở dòng %d)", val.Tag, val.Line)
 }
 
 // replaceScalar thay giá trị vô hướng n (trên một dòng) bằng lang, giữ phần còn lại của dòng.
-func replaceScalar(lines []string, n *yaml.Node, lang string) ([]byte, bool, error) {
+func replaceScalar(lines []string, n *yaml.Node, name, lang string) ([]byte, bool, error) {
 	if n.Kind != yaml.ScalarNode {
-		return nil, false, fmt.Errorf("ui.language ở dòng %d không phải giá trị đơn", n.Line)
+		return nil, false, fmt.Errorf("ui.%s ở dòng %d không phải giá trị đơn", name, n.Line)
 	}
 	if n.Value == lang {
 		return []byte(strings.Join(lines, "")), false, nil
@@ -176,7 +189,7 @@ func replaceScalar(lines []string, n *yaml.Node, lang string) ([]byte, bool, err
 	line := lines[ln]
 	start := runeToByte(line, n.Column-1)
 	if start > len(line) {
-		return nil, false, fmt.Errorf("không định vị được ui.language ở dòng %d", n.Line)
+		return nil, false, fmt.Errorf("không định vị được ui.%s ở dòng %d", name, n.Line)
 	}
 	if n.Tag == "!!null" && n.Value == "" { // `language:` không có giá trị: nút null nằm ngay sau dấu ':'
 		lines[ln] = line[:start] + " " + lang + line[start:]
@@ -190,7 +203,7 @@ func replaceScalar(lines []string, n *yaml.Node, lang string) ([]byte, bool, err
 			end++
 		}
 		if end >= len(line) {
-			return nil, false, fmt.Errorf("ui.language ở dòng %d: chuỗi nhiều dòng không hỗ trợ", n.Line)
+			return nil, false, fmt.Errorf("ui.%s ở dòng %d: chuỗi nhiều dòng không hỗ trợ", name, n.Line)
 		}
 		end++
 	} else {
@@ -271,7 +284,7 @@ func SetUILayout(data []byte, screen string, pct int) ([]byte, bool, error) {
 		switch {
 		case m.Kind == yaml.MappingNode && m.Style&yaml.FlowStyle == 0 && len(m.Content) > 0:
 			if i := mapIndex(m, screen); i >= 0 {
-				return replaceScalar(lines, m.Content[i+1], val)
+				return replaceScalar(lines, m.Content[i+1], "layout."+screen, val)
 			}
 			indent := strings.Repeat(" ", m.Content[0].Column-1)
 			return insertAfter(blockEnd(mk, m), indent+screen+": "+val), true, nil

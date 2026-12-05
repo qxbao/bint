@@ -9,12 +9,12 @@
                                 │   Tìm mọi nơi: tri thức (kể cả đã loại bỏ), tác vụ (kể cả đã xon… ctrl+f │                                
                                 │   Đổi ngôn ngữ giao diện (vi ⇄ en)                                     L │                                
                                 │   Xem đủ thông báo hiện tại và 50 thông báo gần nhất của mọi màn hình  ! │                                
+                                │   Chuyển chế độ cơ bản ⇄ nâng cao (nâng cao liệt kê đủ tab và thao tá… M │                                
                                 │   Bật/tắt chuột trong phiên (cuộn, bấm tab, hàng, phím ở chân trang)     │                                
                                 │   Chuyển tới tab kế tiếp                                               ] │                                
                                 │   Chuyển về tab trước                                                  [ │                                
                                 │   Chuyển tới Tổng quan                                                 1 │                                
                                 │   Chuyển tới Tri thức                                                  2 │                                
-                                │   Chuyển tới Tác vụ                                                    3 │                                
                                 └──────────────────────────────────────────────────────────────────────────┘                                
                                                                                                                                             
                                                                                                                                             

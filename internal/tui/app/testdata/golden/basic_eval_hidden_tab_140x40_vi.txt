@@ -1,0 +1,40 @@
+ Tổng quan │ Tri thức (3) │ Tác vụ │ Lượt chạy │ Đánh giá │ Hệ thống                                       /work/demo · [CƠ BẢN] bint 0.1.0 
+  Ứng viên · Tác vụ · Đợt                                                                                                                   
+┌─│Ứng viên (2)│───────────────────────────────────────────chờ duyệt─┐┌─│Chi tiết · c0001aaaa│─────────────────────────────────────────────┐
+│  Cột: K kiểm chứng · R rò rỉ lời giải · Đ đặc tả                   ││ c0001aaaa                                                          │
+│  ✓ đạt · ! cần xem · ✗ hỏng · · chưa có                            ││ Trạng thái  chờ duyệt                                              │
+│     ID            K R Đ Đề bài                                     ││ Tệp         /state/demo/evals/candidates/c0001aaaa.yml             │
+│ ▸ ◌ c0001aaaa     ✓ ✓ · Thêm cột email vào bảng người dùng         ││                                                                    │
+│   ◌ c0002bbbb     · ✗ · Sửa lỗi khoá cơ sở dữ liệu                 ││ Đề bài                                                             │
+│                                                                    ││   Thêm cột email vào bảng người dùng và trả nó ở API.              │
+│                                                                    ││                                                                    │
+│                                                                    ││ Nguồn commit                                                       │
+│                                                                    ││ Commit      c0001aaaacom (Thêm cột email vào bảng người dùng)      │
+│                                                                    ││ Commit gốc  c0001aaaabas                                           │
+│                                                                    ││ Tác giả     Dev · 11 ngày trước                                    │
+│                                                                    ││ Quy mô      2 tệp, 30 dòng mã, 20 dòng kiểm thử                    │
+│                                                                    ││                                                                    │
+│                                                                    ││ Kiểm chứng fail→pass                                               │
+│                                                                    ││   ✓ đạt (fail→pass)                                                │
+│                                                                    ││     thất bại trước: có; qua sau: có; số lần chạy sau: 2; lúc 9     │
+│                                                                    ││     ngày trước                                                     │
+│                                                                    ││                                                                    │
+│                                                                    ││ Rò rỉ lời giải                                                     │
+│                                                                    ││   ✓ không rò rỉ                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││ Đặc tả                                                             │
+│                                                                    ││   · chưa phân tích (bấm p)                                         │
+│                                                                    ││                                                                    │
+│                                                                    ││ Lệnh chấm                                                          │
+│                                                                    ││   go test ./...                                                    │
+│                                                                    ││   Tệp kiểm thử: internal/db/db_test.go                             │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+└─ a duyệt  x loại  m khai thác  v kiểm chứng  A gồm đã loại ────────┘└─ e sửa  Enter đổi khung ───────────────────────────────────────────┘
+ [m→ Khai thác] [a→ Duyệt] [x→ Loại] [r→ Chạy đợt] [:→ Lệnh] [q→ Thoát] [?→ Trợ giúp]                                                       

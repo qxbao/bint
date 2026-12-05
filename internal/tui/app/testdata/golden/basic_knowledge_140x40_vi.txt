@@ -1,0 +1,40 @@
+ Tổng quan │ Tri thức (3) │ Tác vụ │ Lượt chạy │ Hệ thống                                                  /work/demo · [CƠ BẢN] bint 0.1.0 
+  Danh sách · Tìm kiếm · Thống kê · Thay đổi · Thẩm định lại · Nhận định · Xuất bản AGENTS.md · Khảo sát · Ngữ cảnh · Nhập                  
+┌─│Danh sách (5/6)│─────────────────────────────mọi mục còn hiệu lực─┐┌─│Chi tiết│─────────────────────────────────────────────────────────┐
+│ ▸ ◌ ⚑ rule     Endpoint phải có /v1                 api/**         ││ 01KNOW000001                                                       │
+│   ◌ ⚑ warning  Không gọi sql.Open trực tiếp         internal/db/** ││ ◌ rule · candidate · agent ⚑                                       │
+│   ✓   pattern  Handler đi qua wrap()                *              ││ Endpoint phải có /v1                                               │
+│   ⟳   fact     Cổng mặc định là 8080                cmd/**         ││ Phạm vi      api/**                                                │
+│   ◌   lesson   Chạy go vet với GOOS=windows         *              ││ Ký hiệu/thẻ  nguon:lo-thu                                          │
+│                                                                    ││ Nguồn gốc    agent ⚑ (Tester, 10 ngày trước)                       │
+│                                                                    ││ Tệp          /work/demo/.bint/knowledge/items/01KNOW000001.md      │
+│                                                                    ││                                                                    │
+│                                                                    ││ ── Nội dung ─────────────────────────────────────────────────────  │
+│                                                                    ││ Nội dung của mục Endpoint phải có /v1.                             │
+│                                                                    ││ Dòng thứ hai của nội dung.                                         │
+│                                                                    ││                                                                    │
+│                                                                    ││ ── Bằng chứng ───────────────────────────────────────────────────  │
+│                                                                    ││ internal/db/db.go:40-52                                            │
+│                                                                    ││   │   40  func Open() {                                            │
+│                                                                    ││   │   41      return nil                                           │
+│                                                                    ││   │   42  }                                                        │
+│                                                                    ││                                                                    │
+│                                                                    ││ ── Kiểm tra ─────────────────────────────────────────────────────  │
+│                                                                    ││ ✓ 0 lỗi                                                            │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+└────────────────────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────────┘
+ [a→ Duyệt] [r→ Từ chối] [Enter→ Mở] [:→ Lệnh] [q→ Thoát] [?→ Trợ giúp]                                                                     

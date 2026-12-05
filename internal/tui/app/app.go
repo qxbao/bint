@@ -64,6 +64,10 @@ type Options struct {
 	Agent bool
 	// ReadOnly: ẩn mọi hành động ghi. Chế độ tiện dụng, không phải ranh giới bảo mật.
 	ReadOnly bool
+	// Basic: chế độ cơ bản (mặc định của TUI thật, ui.advanced=false): thanh tab, chân phím, trợ giúp và bảng lệnh (khi chưa gõ tìm) chỉ liệt kê tab và
+	// hành động hằng ngày (actions/basic.go); phím tắt của phần ẩn vẫn chạy. Zero value = nâng cao (liệt kê tất cả) để mô hình dựng thẳng trong
+	// kiểm thử giữ nguyên giao diện đầy đủ; tui.Run đặt theo cấu hình ui.advanced và cờ --advanced. Phím M đổi trong phiên và lưu ui.advanced.
+	Basic bool
 	// Registry thay được trong kiểm thử; nil = actions.Default().
 	Registry *actions.Registry
 	// Loader thay được trong kiểm thử; nil = nạp thật từ repository.
@@ -209,7 +213,9 @@ type Model struct {
 	layoutSeq   int
 	layoutDirty map[string]bool
 	layoutReady bool
-	notes       notices
+	// modeSave ghi ui.advanced khi đổi chế độ cơ bản/nâng cao (mode.go).
+	modeSave *modeSaver
+	notes    notices
 	// Chọn/chép bằng chuột (selection.go) và clipboard (paste.go).
 	sel  selection
 	clip clipboard.Clipboard
@@ -231,6 +237,7 @@ func New(ctx context.Context, opts Options) *Model {
 	m := &Model{opts: opts, reg: opts.Registry, cat: i18n.MustLoad(lang), th: theme.New(opts.Mode), ctx: ctx,
 		spin: spinner.New(spinner.WithSpinner(sp)), jobs: &jobs.Table{}, jobCh: make(chan tea.Msg, 1024),
 		wiz: initwizard.New(initwizard.Options{Dir: opts.Dir, ReadOnly: opts.ReadOnly, Detect: opts.DetectHarnesses})}
+	m.modeSave = &modeSaver{}
 	m.clip = opts.Clipboard
 	if m.clip == nil {
 		m.clip = clipboard.System()
@@ -260,7 +267,7 @@ func New(ctx context.Context, opts Options) *Model {
 }
 
 // gate cho biết hành động id dùng được không theo sổ và chế độ hiện tại (cho màn hình báo sớm).
-// actionAllowed cho biết hành động id dùng được ở chế độ hiện tại (ui.Env.Allowed: chân phím trong khung tra sổ qua đây).
+// actionAllowed cho biết hành động id dùng được ở chế độ hiện tại (chỉ đọc, phiên agent); ui.Env.Allowed dùng actionShown (mode.go) thêm lớp cơ bản/nâng cao.
 func (m *Model) actionAllowed(id string) bool { return m.gate(id) == actions.Available }
 
 func (m *Model) gate(id string) actions.Availability {
@@ -309,7 +316,7 @@ func (m *Model) needsInit() bool {
 }
 
 func (m *Model) mode() actions.Mode {
-	return actions.Mode{ReadOnly: m.opts.ReadOnly, Agent: m.opts.Agent}
+	return actions.Mode{ReadOnly: m.opts.ReadOnly, Agent: m.opts.Agent, Basic: m.opts.Basic}
 }
 
 func (m *Model) env() actions.Env {
@@ -559,6 +566,14 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case layoutSaveMsg:
 		return m, m.saveLayout(msg.seq)
+	case modeSavedMsg:
+		if msg.sessionOnly {
+			m.setToast(m.modeToast(true), false)
+		}
+		if msg.err != nil {
+			m.setToast(m.cat.T("ui.mode.save_err", i18n.A{"err": msg.err.Error()}), true)
+		}
+		return m, nil
 	case layoutSavedMsg:
 		if msg.err != nil {
 			m.setToast(m.cat.T("ui.layout.save_err", i18n.A{"err": msg.err.Error()}), true)
@@ -838,6 +853,8 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.run("app.find")
 	case "L":
 		return m.run("app.language")
+	case "M":
+		return m.run(actions.AdvancedID)
 	case "!":
 		return m.run("app.notifications")
 	case "]", "tab", "right":
@@ -868,7 +885,7 @@ func (m *Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // globalKey: phím toàn cục mà màn hình không được chiếm (điều hướng tab, thoát, trợ giúp, bảng lệnh, ngôn ngữ).
 func globalKey(s string) bool {
 	switch s {
-	case "q", "ctrl+c", "?", ":", "ctrl+k", "L", "!", "[", "]", "left", "right", "shift+tab", "1", "2", "3", "4", "5", "6", "7", "8",
+	case "q", "ctrl+c", "?", ":", "ctrl+k", "L", "M", "!", "[", "]", "left", "right", "shift+tab", "1", "2", "3", "4", "5", "6", "7", "8",
 		"<", ">", "z", "=", "ctrl+f":
 		return true
 	}
@@ -942,6 +959,8 @@ func (m *Model) run(id string) (tea.Model, tea.Cmd) {
 		return m, m.openFind()
 	case "app.language":
 		m.cycleLanguage()
+	case actions.AdvancedID:
+		return m, m.toggleMode()
 	case "app.mouse":
 		m.mouseOff = !m.mouseOff
 		if m.mouseOff {
@@ -956,10 +975,10 @@ func (m *Model) run(id string) (tea.Model, tea.Cmd) {
 		cmd, _ := m.splitKey(key)
 		return m, cmd
 	case "app.next_tab":
-		m.tab = (m.tab + 1) % len(actions.Screens)
+		m.tab = m.stepTab(1)
 		return m, m.ensure()
 	case "app.prev_tab":
-		m.tab = (m.tab - 1 + len(actions.Screens)) % len(actions.Screens)
+		m.tab = m.stepTab(-1)
 		return m, m.ensure()
 	case "overview.refresh", "overview.doctor", "init.recheck":
 		return m, m.load()
@@ -1069,7 +1088,7 @@ func (m *Model) paletteItems() []palette.Item {
 		if !m.applicable(a) {
 			continue
 		}
-		it := palette.Item{ID: a.ID, Title: m.cat.T(a.TitleKey), Keywords: a.Keywords(), Key: a.Key}
+		it := palette.Item{ID: a.ID, Title: m.cat.T(a.TitleKey), Keywords: a.Keywords(), Key: a.Key, SearchOnly: !m.listed(a)}
 		if a.Screen != actions.Global {
 			it.Group = m.groupName(a.Screen)
 		}
@@ -1100,8 +1119,11 @@ func (m *Model) Hints() []footer.Hint {
 	}
 	var screen, global, pinned []footer.Hint
 	for _, a := range m.reg.For(m.Screen(), m.mode()) {
-		if !a.Footer || a.Check(m.mode()) != actions.Available || !m.applicable(a) {
+		if !a.Footer || a.Check(m.mode()) != actions.Available || !m.applicable(a) || !m.listed(a) {
 			continue
+		}
+		if a.ID == actions.AdvancedID && !m.opts.Basic {
+			continue // chế độ nâng cao giữ nguyên chân phím đầy đủ; phím M vẫn có trong trợ giúp và bảng lệnh
 		}
 		if sc != nil && sc.NotList() && !a.Pinned && a.Screen != actions.Global {
 			continue // thẻ phụ có phím riêng ở viền dưới khung kết quả
@@ -1142,7 +1164,7 @@ func (m *Model) Render() string {
 
 // newEnv dựng ngữ cảnh vẽ cho vùng w × h.
 func (m *Model) newEnv(w, h int) ui.Env {
-	return ui.Env{Th: m.th, Cat: m.cat, RW: m.rw(), W: w, H: h, Spin: m.spin.View(), Allowed: m.actionAllowed}
+	return ui.Env{Th: m.th, Cat: m.cat, RW: m.rw(), W: w, H: h, Spin: m.spin.View(), Allowed: m.actionShown}
 }
 
 func (m *Model) render() string {
@@ -1242,15 +1264,25 @@ func (m *Model) screenBody(env ui.Env) string {
 // header vẽ thanh trên: tiêu đề bint + phiên bản trên viền, thanh tab, đường dẫn/cảnh báo trên viền dưới.
 func (m *Model) header(env ui.Env) string {
 	w := env.W
-	items := make([]tabs.Item, len(actions.Screens))
-	for i, s := range actions.Screens {
-		items[i] = tabs.Item{Label: m.cat.T("tab." + string(s)), Short: m.cat.T("tab." + string(s) + ".short")}
-	}
-	if m.ov.Loaded && m.ov.Data.Candidates > 0 {
-		items[1].Badge = m.ov.Data.Candidates // Tri thức
-	}
-	if m.ov.Loaded && m.ov.Data.Pending != nil {
-		items[2].Badge = len(m.ov.Data.Pending.BlockedTasks) // Tác vụ chờ người
+	shown := m.shownTabs() // chế độ cơ bản: năm tab cơ bản, cộng tab ẩn đang mở
+	items := make([]tabs.Item, len(shown))
+	sel := 0
+	for pos, i := range shown {
+		s := actions.Screens[i]
+		items[pos] = tabs.Item{Label: m.cat.T("tab." + string(s)), Short: m.cat.T("tab." + string(s) + ".short")}
+		if i == m.tab {
+			sel = pos
+		}
+		switch s {
+		case actions.Knowledge:
+			if m.ov.Loaded && m.ov.Data.Candidates > 0 {
+				items[pos].Badge = m.ov.Data.Candidates
+			}
+		case actions.Tasks: // Tác vụ chờ người
+			if m.ov.Loaded && m.ov.Data.Pending != nil {
+				items[pos].Badge = len(m.ov.Data.Pending.BlockedTasks)
+			}
+		}
 	}
 	var flags []string
 	if m.opts.ReadOnly {
@@ -1258,6 +1290,9 @@ func (m *Model) header(env ui.Env) string {
 	}
 	if m.opts.Agent {
 		flags = append(flags, m.th.S(theme.Warn, "["+m.cat.T("ui.agent_session")+"]"))
+	}
+	if m.opts.Basic {
+		flags = append(flags, m.th.S(theme.Muted, "["+m.cat.T("ui.mode.basic")+"]"))
 	}
 	if l := m.activeLabel(); l != "" {
 		flags = append(flags, m.th.S(theme.Warn, l))
@@ -1301,16 +1336,16 @@ func (m *Model) header(env ui.Env) string {
 	}
 	// Nhãn tab đầy đủ được ưu tiên: chỉ rút gọn nhãn (compact) khi phần phải không còn chỗ cho phiên bản.
 	compact := w < NarrowW
-	natural := tabs.Render(m.th, w, items, m.tab, compact)
+	natural := tabs.Render(m.th, w, items, sel, compact)
 	r := right(w - 2 - text.Width(natural) - 2)
 	// Worktree phụ: cảnh báo quan trọng hơn nhãn tab đầy đủ — thiếu chỗ (bị rút gọn) thì rút nhãn tab.
 	wtCut := path == "" && !strings.Contains(r, text.Path(m.ov.Data.Status.MainWorktree, 1<<10))
 	if (r == "" || wtCut) && !compact {
 		compact = true
-		natural = tabs.Render(m.th, w, items, m.tab, true)
+		natural = tabs.Render(m.th, w, items, sel, true)
 		r = right(w - 2 - text.Width(natural) - 2)
 	}
-	bar := tabs.Render(m.th, w-2-text.Width(r)-1, items, m.tab, compact)
+	bar := tabs.Render(m.th, w-2-text.Width(r)-1, items, sel, compact)
 	gap := max(w-2-text.Width(bar)-text.Width(r), 1)
 	return text.Fit(" "+bar+strings.Repeat(" ", gap)+r+" ", w)
 }
@@ -1349,8 +1384,8 @@ func (m *Model) helpGroups() []help.Group {
 	var order []actions.Screen
 	navAdded := false
 	for _, a := range m.reg.Visible(m.mode()) {
-		if !m.applicable(a) {
-			continue // hành động của màn tạm chỉ hiện khi đang ở đó và hợp trạng thái
+		if !m.applicable(a) || !m.listed(a) {
+			continue // hành động của màn tạm chỉ hiện khi đang ở đó và hợp trạng thái; chế độ cơ bản không liệt kê phần nâng cao
 		}
 		if strings.HasPrefix(a.ID, "nav.") { // 8 dòng chuyển tab gộp thành một
 			if !navAdded {

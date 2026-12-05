@@ -14,6 +14,7 @@
                │  ctrl+f     Tìm mọi nơi: tri thức (kể cả đã loại bỏ), tác vụ (kể cả đã xong), lượt chạy, ứng viên đánh giá │               
                │  L          Đổi ngôn ngữ giao diện (vi ⇄ en)                                                               │               
                │  !          Xem đủ thông báo hiện tại và 50 thông báo gần nhất của mọi màn hình                            │               
+               │  M          Chuyển chế độ cơ bản ⇄ nâng cao (nâng cao liệt kê đủ tab và thao tác)                          │               
                │             Bật/tắt chuột trong phiên (cuộn, bấm tab, hàng, phím ở chân trang)                             │               
                │  ]          Chuyển tới tab kế tiếp                                                                         │               
                │  [          Chuyển về tab trước                                                                            │               
@@ -34,7 +35,6 @@
                │  A          Duyệt hàng loạt (mục được chọn hoặc cả danh sách đang lọc); mục có lỗi kiểm tra bị loại        │               
                │  R          Từ chối hàng loạt (mục được chọn hoặc cả danh sách đang lọc)                                   │               
                │             Lập kế hoạch duyệt lô: mục nào ghi được, mục nào bị loại                                       │               
-               │  e          Sửa mục trong $EDITOR rồi đọc lại                                                              │               
-               └─────────────────────────────────────────────────────────────────────────────────────────────────1–34/225 ↕─┘               
+               └─────────────────────────────────────────────────────────────────────────────────────────────────1–34/228 ↕─┘               
                                                                                                                                             
  [r→ Làm mới] [:→ Lệnh] [ctrl+f→ Tìm] [L→ Ngôn ngữ] [q→ Thoát] [?→ Trợ giúp]                                                                

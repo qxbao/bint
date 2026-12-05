@@ -149,6 +149,9 @@ type Action struct {
 	// kèm lý do khi TUI mở trong phiên agent).
 	Writes    bool
 	HumanOnly bool
+	// Basic: hành động thuộc chế độ cơ bản của TUI (basic.go): chế độ cơ bản chỉ LIỆT KÊ (chân phím, trợ giúp, bảng lệnh khi chưa gõ tìm) các
+	// hành động này. Phím tắt của hành động không Basic vẫn chạy và bảng lệnh vẫn tìm ra nó; Basic không ảnh hưởng Check.
+	Basic bool
 	// FormID là không gian tên nhãn của form (khoá form.<FormID>.<trường>); rỗng = ID. Các hành động dùng chung
 	// một Options (vd. duyệt và duyệt-làm-mới) dùng chung nhãn.
 	FormID string
@@ -209,6 +212,8 @@ type Mode struct {
 	ReadOnly bool
 	// Agent: TUI mở trong phiên agent; hành động HumanOnly bị khoá.
 	Agent bool
+	// Basic: chế độ cơ bản của giao diện: chỉ liệt kê hành động Basic (Listed). Khác ReadOnly/Agent, nó chỉ ẩn khỏi danh sách, không chặn chạy.
+	Basic bool
 }
 
 // Availability là kết quả kiểm tra một hành động theo Mode.
@@ -232,6 +237,10 @@ func (a Action) Check(m Mode) Availability {
 	}
 	return Available
 }
+
+// Listed cho biết hành động có được liệt kê (chân phím, trợ giúp, bảng lệnh khi chưa gõ tìm) ở chế độ m không: chế độ cơ bản chỉ liệt kê
+// hành động Basic. Không thay Check: hành động không được liệt kê vẫn chạy bằng phím tắt và vẫn tìm thấy trong bảng lệnh.
+func (a Action) Listed(m Mode) bool { return !m.Basic || a.Basic }
 
 // Registry là tập hành động.
 type Registry struct{ list []Action }
@@ -277,6 +286,17 @@ func (r *Registry) Visible(m Mode) []Action {
 	var out []Action
 	for _, a := range r.list {
 		if a.Check(m) != Hidden {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// Listed trả mọi hành động thấy được trong mode (như Visible) và được liệt kê ở chế độ cơ bản/nâng cao của mode.
+func (r *Registry) Listed(m Mode) []Action {
+	var out []Action
+	for _, a := range r.Visible(m) {
+		if a.Listed(m) {
 			out = append(out, a)
 		}
 	}

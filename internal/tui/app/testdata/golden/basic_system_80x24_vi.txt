@@ -1,0 +1,24 @@
+ TQ │ TT (3) │ TV │ LC │ Hệ thống              /work/demo · [CƠ BẢN] bint 0.1.0 
+  Cấu hình  Harness Thành phần Skill Chỉ mục Ngôn ngữ Doctor Cài đặt Cập nhật   
+┌─│Nhóm khoá│────────────────────────────────────────────────────────schema v1─┐
+│ ▸ Lớp nguồn                                                                  │
+│   project                                                                    │
+│   state                                                                      │
+│   harnesses                                                                  │
+│   roles                                                                      │
+│   context                                                                    │
+│   knowledge                                                                  │
+│   memory                                                                     │
+│   eval                                                                       │
+│   evolution                                                                  │
+│   workflow                                                                   │
+│   limits                                                                     │
+│   security                                                                   │
+│   ui                                                                         │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└─ e sửa  Enter mở ────────────────────────────────────────────────────────────┘
+ [:→ Lệnh] [ctrl+f→ Tìm] [L→ Ngôn ngữ] [M→ Nâng cao] [q→ Thoát] [?→ Trợ giúp]   

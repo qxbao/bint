@@ -1,0 +1,40 @@
+ Tổng quan │ Tri thức (3) │ Tác vụ │ Lượt chạy │ Hệ thống                                                  /work/demo · [CƠ BẢN] bint 0.1.0 
+  Danh sách · Bài học                                                                                                                       
+┌─│Lượt chạy 3/3│─────────────────────────────────────tối đa 20 lượt─┐┌─│Chi tiết · 1RUN000003│────────────────────────────────────────────┐
+│ ▸ · 000003 completed   claude  11-11 10:00 không có tín hiệu đủ m… ││ Lượt        01RUN000003                                            │
+│   ✗ 000002 failed      codex   11-11 09:00 người dùng chấm bad     ││ Trạng thái  completed (exit)                                       │
+│   ✓ 000001 completed   claude  11-11 08:00 người dùng chấm good    ││ Harness     claude  phiên -                                        │
+│                                                                    ││ Mô hình     claude-opus-5-5                                        │
+│                                                                    ││ Chi phí     -                                                      │
+│                                                                    ││ Token       -                                                      │
+│                                                                    ││ Git         main @ 46e924d                                         │
+│                                                                    ││ Worktree    -                                                      │
+│                                                                    ││ Thời gian   9 ngày trước · 2026-11-11 10:00 (2m5s)                 │
+│                                                                    ││ Nhãn        · chưa gán nhãn                                        │
+│                                                                    ││             không có tín hiệu đủ mạnh                              │
+│                                                                    ││                                                                    │
+│                                                                    ││ Tín hiệu kết quả (1)                                               │
+│                                                                    ││   - rating strong human ghi chú của người chấm                     │
+│                                                                    ││                                                                    │
+│                                                                    ││ Đầu ra (1)                                                         │
+│                                                                    ││   file.modified  internal/db/db.go (×2)                            │
+│                                                                    ││                                                                    │
+│                                                                    ││ Sự kiện (2)                                                        │
+│                                                                    ││   2026-11-11 08:00  session.started                                │
+│                                                                    ││       model: claude-opus-5-5                                       │
+│                                                                    ││   2026-11-11 08:01  file.modified                                  │
+│                                                                    ││       path: internal/db/db.go                                      │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+│                                                                    ││                                                                    │
+└─ d tóm tắt thất bại ───────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────────┘
+ [Enter→ Chi tiết] [:→ Lệnh] [ctrl+f→ Tìm] [M→ Nâng cao] [q→ Thoát] [?→ Trợ giúp]                                                           

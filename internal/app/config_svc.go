@@ -414,3 +414,29 @@ func UILayout(ctx context.Context, dir string) (map[string]int, error) {
 	}
 	return ws.Config.UI.Layout, nil
 }
+
+// SetUIAdvanced ghi ui.advanced = on vào lớp cấu hình cục bộ (.bint/local.yml) để TUI nhớ chế độ cơ bản/nâng cao qua các lần mở,
+// chỉ sửa đúng dòng cần sửa. Kiểm bằng Validate() trên cấu hình đã ghép lớp trước khi ghi; không đổi thì không ghi.
+func SetUIAdvanced(ctx context.Context, dir string, on bool) (changed bool, err error) {
+	ws, root, err := configCtx(ctx, dir)
+	if err != nil {
+		return false, err
+	}
+	path := config.LayerPath(root, config.LayerLocal)
+	cur, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	next, changed, err := config.SetUIAdvanced(cur, on)
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", path, err)
+	}
+	if !changed {
+		return false, nil
+	}
+	if _, err := config.ValidateWith(root, config.LayerLocal, next); err != nil {
+		return false, err
+	}
+	_, err = writeConfigLayer(ws, root, config.LayerLocal, hashBytes(cur), next, "tui: ui.advanced")
+	return err == nil, err
+}
