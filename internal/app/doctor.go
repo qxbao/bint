@@ -674,9 +674,9 @@ func dynamicChecks(ctx context.Context, r *DoctorReport, root string, paths stat
 			r.add(name, LevelOK, "%s", st.Describe())
 			continue
 		}
-		detail := st.Describe() + ": kiểm hẹp và cổng mục tiêu chạy cả gói thay vì thu hẹp theo hàm test; làm mới: bint test record (thêm --allow-dirty nếu cây đang sửa)"
+		detail := st.Describe() + ": kiểm hẹp và cổng mục tiêu chạy cả gói thay vì thu hẹp theo hàm test; làm mới: bint test record (thêm --allow-dirty cho hệ không phải Go khi cây đang sửa; Go tự ghi ở worktree tạm)"
 		if at, res := dynrec.NextRefresh(stateDir); !at.IsZero() {
-			detail += fmt.Sprintf("; lượt tự làm mới nền (chỉ khi cây sạch) kế tiếp không trước %s (lượt trước: %s)", at.Local().Format("15:04 02/01"), res)
+			detail += refreshNote(at, res)
 		}
 		r.addFix(DoctorFix{Kind: FixDynamicRecord}, name, LevelWarn, "%s", detail)
 	}
@@ -732,4 +732,14 @@ func effortChecks(r *DoctorReport, cfg config.Config) {
 				h, strings.Join(set, ", "), h, h)
 		}
 	}
+}
+
+// refreshNote là câu về lượt tự làm mới nền kế tiếp (không trước at) và kết cục lượt trước (res, xem dynrec.NextRefresh) của dòng dynamic
+// của doctor. Lượt trước lỗi vì test tự ghi tệp vào worktree tạm (dynrec.ErrIsolatedChanged) thì nói rõ nguyên nhân và cách gỡ.
+func refreshNote(at time.Time, res string) string {
+	s := fmt.Sprintf("; lượt tự làm mới nền (cây đang sửa thì hệ Go ghi ở worktree tạm) kế tiếp không trước %s (lượt trước: %s)", at.Local().Format("15:04 02/01"), res)
+	if strings.Contains(res, dynrec.ErrIsolatedChanged.Error()) {
+		s += "; lượt trước lỗi vì test của dự án tự ghi tệp vào cây làm việc nên không ghi được ở worktree tạm: sửa test để không ghi vào cây (hoặc ignore tệp sinh ra), hoặc ghi tay trên cây đang sửa"
+	}
+	return s
 }

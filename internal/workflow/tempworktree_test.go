@@ -149,3 +149,43 @@ func TestAddTempWorktreePrunesDeadRegistrations(t *testing.T) {
 func pathsEqual(a, b string) bool {
 	return isUnder(a, filepath.Join(b, "x")) && isUnder(b, filepath.Join(a, "x"))
 }
+
+// SweepTempWorktrees gỡ worktree tạm còn thư mục mang tiền tố của lượt ghi bản ghi (mồ côi của tiến trình đã chết) nhưng giữ worktree tạm
+// của người dùng khác (tiền tố khác) và worktree ngoài thư mục tạm của Bint.
+func TestSweepTempWorktreesRemovesOnlyPrefix(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	orphan, _, err := addTempWorktree(ctx, h.root, h.tasks.Dir, "dr", "HEAD") // không gọi hàm gỡ: tiến trình chết
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, cleanupOther, err := addTempWorktree(ctx, h.root, h.tasks.Dir, "bg", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanupOther()
+	outside, err := os.MkdirTemp(t.TempDir(), "dr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gitrepo.WorktreeAddDetached(ctx, h.root, outside, "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { discardTempWorktree(h.root, outside) })
+
+	SweepTempWorktrees(ctx, h.root, h.tasks.Dir, "dr")
+
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Errorf("thư mục mồ côi %s còn đó (err=%v)", orphan, err)
+	}
+	var left []string
+	for _, p := range registeredUnder(t, h.root, verifyTempBase(h.tasks.Dir)) {
+		left = append(left, filepath.Base(p))
+	}
+	if len(left) != 1 || left[0] != filepath.Base(other) {
+		t.Errorf("còn đăng ký %v, muốn chỉ %s", left, filepath.Base(other))
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("worktree ngoài thư mục tạm bị gỡ: %v", err)
+	}
+}

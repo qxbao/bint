@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"bint/internal/gitrepo"
 )
@@ -57,6 +59,27 @@ func pruneDeadTempWorktrees(ctx context.Context, root, base string) {
 		}
 		if _, err := os.Lstat(w.Path); errors.Is(err, fs.ErrNotExist) {
 			gitrepo.WorktreeForget(ctx, root, w.Path)
+		}
+	}
+}
+
+// AddTempWorktree là addTempWorktree cho gói ngoài (làm mới bản ghi dynamic ở worktree tạm, dynrec.Options.Worktree): dựng worktree tạm tách rời
+// ở commit của repo root, tasksDir là thư mục tác vụ (<state>/runtime/tasks) để chọn thư mục cha. Trả thư mục và hàm gỡ.
+func AddTempWorktree(ctx context.Context, root, tasksDir, prefix, commit string) (string, func(), error) {
+	return addTempWorktree(ctx, root, tasksDir, prefix, commit)
+}
+
+// SweepTempWorktrees gỡ mọi worktree tạm của repo root có tiền tố prefix (đăng ký lẫn thư mục) dưới thư mục tạm của Bint: dấu vết của tiến
+// trình đã chết (bị giết giữa lượt) mà không chạy được hàm gỡ. Chỉ xét mục git của root còn đăng ký: thư mục tạm trên Windows dùng chung giữa
+// các repo nên không quét thư mục theo tên. Chỉ gọi với tiền tố do đúng một người dùng độc quyền và người gọi đang giữ khoá loại trừ
+// của nó (dynrec.Record giữ dynamic-refresh.lock với tiền tố "dr"), vì khi đó mọi mục tiền tố đó đều mồ côi.
+func SweepTempWorktrees(ctx context.Context, root, tasksDir, prefix string) {
+	base := verifyTempBase(tasksDir)
+	if list, err := gitrepo.WorktreeList(ctx, root); err == nil {
+		for _, w := range list {
+			if isUnder(base, w.Path) && strings.HasPrefix(filepath.Base(w.Path), prefix) {
+				discardTempWorktree(root, w.Path)
+			}
 		}
 	}
 }

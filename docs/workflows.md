@@ -1010,9 +1010,9 @@ bint test record --if-stale            # chỉ ghi hệ sinh thái thiếu hoặ
 ```
 
 Khoá `workflow.verify.dynamic` (`auto` theo `[dynamic_layer]` của `bgraph.toml` | `on` | `off`) bật lớp này cho mọi lần chọn test của Bint; khoá
-`workflow.verify.dynamic_record` (`auto` | `off`) cho phép Bint **tự làm mới** bản ghi: khi dynamic bật và cây làm việc chính sạch, lần chọn test kế tiếp tách một tiến
+`workflow.verify.dynamic_record` (`auto` | `off`) cho phép Bint **tự làm mới** bản ghi: khi dynamic bật, lần chọn test kế tiếp tách một tiến
 trình nền chạy `bint test record --if-stale` (sau mỗi lần HEAD đổi, ngay sau commit của Bint thì không chờ; nhật ký `<state>/bgraph/dynamic-refresh.log`,
-`BINT_DYNAMIC_RECORD_OFF=1` để tắt tạm).
+`BINT_DYNAMIC_RECORD_OFF=1` để tắt tạm). Cây chính sạch thì ghi tại chỗ; cây đang sửa (hay bẩn do tác vụ khác) thì hệ Go ghi trong một worktree tạm tách rời ở HEAD (hệ khác giữ cách cũ: bỏ qua, cooldown 15 phút, vì chúng ghi lại cả bộ), dựng bằng `addTempWorktree` như worktree kiểm nền và gỡ ngay khi xong (worktree `dr*` mồ côi của tiến trình đã chết được dọn ở lượt sau, dưới khoá độc quyền), nên lượt nền không chờ cây sạch. Bản ghi khoá theo đường dẫn tương đối và blob OID nên bản ghi ở worktree tạm dùng được ở cây chính và ở tác vụ (vân tay môi trường không chứa đường dẫn checkout). Worktree chỉ dựng khi có hệ sinh thái cần ghi; `bgraph.toml` chưa theo dõi được chép vào đó. `bint test record --eco go` tay trên cây bẩn cũng ghi như vậy (thay vì từ chối; không nêu `--eco` thì chưa biết hệ nào nên vẫn từ chối); `--allow-dirty` vẫn ghi chính cây đang sửa. Nhược điểm: tệp bị ignore (mã sinh ra, dữ liệu cục bộ) không có trong worktree, nên test cần chúng ghi ra bản ghi chưa đủ hoặc đỏ; lượt nền cũng tranh CPU với kiểm chứng đang chạy (dùng một phần tư số CPU, ưu tiên thấp: BELOW_NORMAL trên Windows, nice 10 trên Unix, `bint test record` tay thì không).
 
 Mọi lượt ghi (cả ghi tay) chỉ lưu trọn bản ghi khi lúc xong HEAD, reflog và cây làm việc vẫn như lúc bắt đầu, và không tệp theo dõi hay chưa
 theo dõi không bị ignore nào đổi (mtime, kích thước) — nên sửa rồi trả lại giữa chừng cũng bị phát hiện (`--allow-dirty`: so danh sách thay đổi
@@ -1020,8 +1020,8 @@ với lúc đầu). Đã đổi thì chỉ giữ bản ghi Go/Python/Node đầy
 thư mục của phụ thuộc, Go: không đổi gì trong thư mục build closure); đổi manifest/cấu hình (`go.mod`, lockfile, `conftest.py`, tệp `.*`…) thì bỏ
 hết. Nhờ đó repo nhận commit dày vẫn tích được bản ghi; với Go vòng sau chỉ chạy phần còn thiếu.
 
-Lượt nền gặp checkout đổi hoặc bẩn thì chờ cây sạch và đứng yên (xem mỗi 30 giây, tổng tối đa 30 phút, hai lần xem liền nhau giống nhau) rồi ghi
-lại, tối đa 5 vòng; hết hạn thì lần kích hoạt sau làm tiếp. Trong lúc chờ nó không giữ khoá ghi, nên `bint test record` tay chạy được. Nhật ký
+Lượt nền ghi tại chỗ (cây chính sạch lúc bắt đầu) mà checkout đổi giữa chừng thì vòng sau ghi lại, ở worktree tạm nếu cây đã bẩn (không chờ cây đứng yên), tối đa 5 vòng; trong worktree tạm mà test tự sửa tệp thì lượt dừng với lỗi (cooldown 1 giờ) vì làm lại cũng ra y hệt. Hết vòng thì
+lần kích hoạt sau làm tiếp. Giữa hai vòng nó không giữ khoá ghi, nên `bint test record` tay chạy được. Nhật ký
 được nối thêm, quá 1 MiB thì xoay sang `.log.1`.
 
 Còn sót: tệp chưa theo dõi được tạo rồi xoá trong lượt; tệp bị ignore và nội dung submodule; công cụ giữ nguyên mtime và kích thước khi sửa;

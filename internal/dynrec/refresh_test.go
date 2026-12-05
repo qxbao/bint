@@ -160,40 +160,32 @@ func (s *spawnRec) spawn(root, stateDir string, args []string) bool {
 	return s.ok
 }
 
-func TestRefreshSkipsDirtyTreeWithoutMarker(t *testing.T) {
+// TestRefreshSpawnsOnDirtyTree: cây chính bẩn vẫn tách lượt nền (tiến trình con ghi ở worktree tạm), marker ghi HEAD lúc tách.
+func TestRefreshSpawnsOnDirtyTree(t *testing.T) {
 	ctx := context.Background()
 	repo := testutil.NewRepo(t, nil)
 	state := t.TempDir()
 	write(t, repo, "README.md", "# sửa\n")
 	sp := &spawnRec{ok: true}
-	for _, after := range []bool{false, true} {
-		if refresh(ctx, repo, state, nil, "H1", after, sp.spawn) {
-			t.Fatalf("afterCommit=%v: cây bẩn mà vẫn tách", after)
-		}
-	}
-	if len(sp.calls) != 0 {
-		t.Fatalf("không được tách: %v", sp.calls)
-	}
-	if _, err := os.Stat(markerPath(state)); !os.IsNotExist(err) {
-		t.Fatalf("cây bẩn không được ghi marker (err=%v): marker dirty/started chặn lượt đúng lúc sau commit", err)
-	}
-	// Sạch lại (commit): tách ngay, marker ghi HEAD lúc tách.
-	testutil.Git(t, repo, "commit", "-q", "-am", "sửa")
-	if !refresh(ctx, repo, state, []string{"go", "node"}, "H2", false, sp.spawn) {
-		t.Fatal("cây sạch phải tách")
+	if !refresh(ctx, repo, state, []string{"go", "node"}, "H1", true, sp.spawn) {
+		t.Fatal("cây bẩn vẫn phải tách")
 	}
 	if len(sp.calls) != 1 {
 		t.Fatalf("calls = %v", sp.calls)
 	}
-	if got := strings.Join(sp.calls[0], " "); got != "test record --if-stale --wait-quiet --quiet --state-dir "+state+" --eco go,node" {
+	if got := strings.Join(sp.calls[0], " "); got != "test record --if-stale --quiet --state-dir "+state+" --eco go,node" {
 		t.Errorf("args = %q", got)
 	}
-	if m := readMarker(state); m.Result != "started" || m.Head != "H2" {
-		t.Errorf("marker = %+v, muốn started ở H2", m)
+	if m := readMarker(state); m.Result != "started" || m.Head != "H1" {
+		t.Errorf("marker = %+v, muốn started ở H1", m)
 	}
 	// Cùng HEAD: không tách đôi.
-	if refresh(ctx, repo, state, nil, "H2", true, sp.spawn) {
+	if refresh(ctx, repo, state, nil, "H1", true, sp.spawn) {
 		t.Error("cùng HEAD vừa tách không được tách lại")
+	}
+	// HEAD mới (vẫn bẩn): tách.
+	if !refresh(ctx, repo, state, nil, "H2", true, sp.spawn) {
+		t.Error("HEAD mới phải tách dù cây còn bẩn")
 	}
 }
 

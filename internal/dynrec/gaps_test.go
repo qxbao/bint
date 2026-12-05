@@ -93,42 +93,6 @@ func TestRecordKeepsUntouchedRecords(t *testing.T) {
 	})
 }
 
-func TestQuietWaiter(t *testing.T) {
-	type obs struct {
-		key   string
-		clean bool
-	}
-	wait := func(w *quietWaiter, seq []obs) (bool, int) {
-		i, sleeps := 0, 0
-		w.probe = func(context.Context) (string, bool) {
-			o := seq[min(i, len(seq)-1)]
-			i++
-			return o.key, o.clean
-		}
-		w.sleep = func(context.Context, time.Duration) error { sleeps++; return nil }
-		return w.wait(context.Background()), sleeps
-	}
-	// bẩn, sạch, HEAD đổi, đứng yên.
-	w := &quietWaiter{poll: time.Second, left: time.Minute}
-	if ok, n := wait(w, []obs{{"A", false}, {"A", true}, {"B", true}, {"B", true}}); !ok || n != 3 {
-		t.Errorf("ok=%v sleeps=%d", ok, n)
-	}
-	// Hạn chờ tính chung cho mọi lần gọi.
-	w = &quietWaiter{poll: time.Second, left: 3 * time.Second}
-	if ok, n := wait(w, []obs{{"A", false}}); ok || n != 3 {
-		t.Errorf("hết hạn: ok=%v sleeps=%d", ok, n)
-	}
-	if ok, n := wait(w, []obs{{"A", true}}); ok || n != 0 {
-		t.Errorf("hết hạn rồi: ok=%v sleeps=%d", ok, n)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	w = &quietWaiter{poll: time.Hour, left: time.Hour, probe: func(context.Context) (string, bool) { return "A", true }, sleep: sleepCtx}
-	if w.wait(ctx) {
-		t.Error("ctx huỷ phải dừng")
-	}
-}
-
 // TestRecordFollowingRetriesDirty: cây bẩn lúc bắt đầu vòng cũng được làm lại sau khi chờ cây sạch.
 func TestRecordFollowingRetriesDirty(t *testing.T) {
 	calls := 0

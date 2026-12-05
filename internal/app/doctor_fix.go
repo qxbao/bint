@@ -53,7 +53,7 @@ func DescribeDoctorFix(ctx context.Context, dir string, o DoctorFixOptions) ([]s
 		return []string{"nạp các tệp spool vào cơ sở dữ liệu (events ingest)"}, nil
 	}
 	if o.Kind == FixDynamicRecord {
-		return []string{"ghi lại bản ghi dynamic của bgraph cho hệ sinh thái cũ hoặc thiếu (bint test record --if-stale): chạy test từng đơn vị nên có thể lâu, chỉ khi cây làm việc sạch"}, nil
+		return []string{"ghi lại bản ghi dynamic của bgraph cho hệ sinh thái cũ hoặc thiếu (bint test record --if-stale): chạy test từng đơn vị nên có thể lâu; cây đang sửa thì hệ Go ghi ở worktree tạm tại HEAD, hệ khác cần cây làm việc sạch"}, nil
 	}
 	ws, err := OpenWorkspace(ctx, dir, true)
 	if err != nil {
@@ -97,7 +97,7 @@ func FixDoctor(ctx context.Context, dir string, o DoctorFixOptions) (DoctorFixRe
 	if o.Kind == FixDynamicRecord {
 		rr, err := TestRecord(ctx, dir, TestRecordOptions{IfStale: true, AllowDirty: o.AllowDirty})
 		if errors.Is(err, dynrec.ErrDirty) {
-			return res, fmt.Errorf("không ghi được bản ghi dynamic: %w; commit hoặc stash rồi sửa lại, hoặc tích ô ghi cả khi cây đang sửa (TUI) / chạy `bint test record --allow-dirty`", err)
+			return res, fmt.Errorf("không ghi được bản ghi dynamic: %w; commit hoặc stash rồi sửa lại (hệ Go không cần: tự ghi ở worktree tạm), hoặc tích ô ghi cả khi cây đang sửa (TUI) / chạy `bint test record --allow-dirty`", err)
 		}
 		if err != nil {
 			return res, err

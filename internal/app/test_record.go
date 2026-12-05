@@ -31,8 +31,6 @@ type TestRecordOptions struct {
 	AllowDirty bool
 	// IfStale chỉ ghi các hệ sinh thái có bản ghi thiếu/cũ; mọi thứ còn dùng được thì không làm gì.
 	IfStale bool
-	// WaitQuiet (lượt nền, cùng IfStale): checkout đổi hoặc bẩn giữa chừng thì chờ cây đứng yên rồi ghi lại (dynrec.QuietWaiter).
-	WaitQuiet bool
 	// StateDir ghi đè thư mục state của bgraph (rỗng: <state>/bgraph của dự án).
 	StateDir string
 	// Out nhận tiến độ từng đơn vị (nil: không in).
@@ -58,8 +56,7 @@ func TestRecord(ctx context.Context, dir string, o TestRecordOptions) (dynrec.Re
 	if jobs <= 0 && o.IfStale {
 		jobs = max(1, runtime.NumCPU()/4)
 	}
-	opt := dynrec.Options{Root: ws.Repo.Toplevel, StateDir: stateDir, Runners: projectRunners(ws), Eco: o.Eco, Units: o.Units, Jobs: jobs, Timeout: o.Timeout,
-		AllowDirty: o.AllowDirty, IfStale: o.IfStale}
+	opt := recordOptions(ws, stateDir, o, jobs)
 	if o.Out != nil {
 		opt.Progress = func(done, total int, rec bgraph.DynamicRecord, elapsed time.Duration, tail string) {
 			state := "ok"
@@ -74,7 +71,6 @@ func TestRecord(ctx context.Context, dir string, o TestRecordOptions) (dynrec.Re
 	}
 	toplevel := ws.Repo.Toplevel
 	head, _ := gitrepo.Run(ctx, toplevel, "rev-parse", "HEAD")
-	record := func(ctx context.Context) (dynrec.Result, error) { return dynrec.Record(ctx, opt) }
 	// Lượt nền (--if-stale) đuổi theo HEAD: commit đến lúc đang ghi thì lượt kích hoạt của nó bị bỏ (khoá bận) và vòng này chỉ ghi cho HEAD cũ,
 	// nên ghi thêm vòng cho HEAD mới khi cây sạch. Lượt tay (không --if-stale) chỉ ghi một lần.
 	rounds := 1
@@ -82,9 +78,16 @@ func TestRecord(ctx context.Context, dir string, o TestRecordOptions) (dynrec.Re
 		rounds = dynrec.MaxFollowRounds
 	}
 	head = strings.TrimSpace(head)
-	clean := func(ctx context.Context) bool { return dynrec.TreeClean(ctx, toplevel) }
-	if o.IfStale && o.WaitQuiet {
-		clean = dynrec.QuietWaiter(toplevel)
+	// Vòng sau không đòi cây sạch khi có worktree tạm: Record tự chọn ghi tại chỗ (cây sạch) hay ở worktree ở HEAD mới (cây bẩn, hệ Go). Vòng
+	// vừa bị từ chối vì cây bẩn (hệ không phải Go không cô lập) thì làm lại chỉ khi cây đã sạch, không lặp vô ích.
+	dirtyRefused := false
+	record := func(ctx context.Context) (dynrec.Result, error) {
+		r, err := dynrec.Record(ctx, opt)
+		dirtyRefused = errors.Is(err, dynrec.ErrDirty)
+		return r, err
+	}
+	clean := func(ctx context.Context) bool {
+		return (opt.Worktree != nil && !dirtyRefused) || dynrec.TreeClean(ctx, toplevel)
 	}
 	res, last, err := dynrec.RecordFollowing(ctx, head, rounds, record,
 		func(ctx context.Context) string {
@@ -151,6 +154,9 @@ func FormatRecordSummary(r dynrec.Result) string {
 	if s.Reused > 0 {
 		fmt.Fprintf(&b, "dùng lại (bản ghi còn đúng, không chạy lại): %d\n", s.Reused)
 	}
+	if r.Isolated {
+		fmt.Fprintf(&b, "ghi trong worktree tạm ở HEAD %s (cây làm việc đang sửa không bị đụng tới)\n", shortCommit(r.Commit))
+	}
 	fmt.Fprintf(&b, "kho: %s\nthời gian: %s\n", s.Store, s.Elapsed.Round(time.Second))
 	for _, why := range bgraph.SortedReasons(s.Reasons) {
 		fmt.Fprintf(&b, "  chưa đủ: %4d  %s\n", s.Reasons[why], why)
@@ -168,4 +174,30 @@ func projectRunners(ws *Workspace) dynrec.Runners {
 		tc = strings.TrimSpace(*ws.Config.Eval.TestCommand)
 	}
 	return workflow.DynamicRunners(ws.Config, tc, ws.Repo.Toplevel)
+}
+
+// shortCommit rút một mã commit về 12 ký tự đầu để in.
+func shortCommit(c string) string {
+	if len(c) > 12 {
+		return c[:12]
+	}
+	return c
+}
+
+// recordWorktreePrefix là tiền tố worktree tạm của lượt ghi bản ghi dynamic; chỉ dynrec.Record (giữ khoá độc quyền) dùng nên dọn theo tiền tố được.
+const recordWorktreePrefix = "dr"
+
+// recordOptions dựng dynrec.Options của `bint test record`. Cây bẩn mà không AllowDirty: ghi trong worktree tạm ở HEAD thay vì từ chối (bản ghi
+// khoá theo blob OID nên dùng được ở cây chính); cần thư mục state của dự án (đã bint init) để đặt worktree tạm cạnh các worktree tạm khác.
+func recordOptions(ws *Workspace, stateDir string, o TestRecordOptions, jobs int) dynrec.Options {
+	opt := dynrec.Options{Root: ws.Repo.Toplevel, StateDir: stateDir, Runners: projectRunners(ws), Eco: o.Eco, Units: o.Units, Jobs: jobs, Timeout: o.Timeout,
+		AllowDirty: o.AllowDirty, IfStale: o.IfStale}
+	if !o.AllowDirty && ws.Paths.Initialized() {
+		root, tasksDir := ws.Repo.Toplevel, filepath.Join(ws.Paths.Runtime, "tasks")
+		opt.Worktree = func(ctx context.Context, commit string) (string, func(), error) {
+			return workflow.AddTempWorktree(ctx, root, tasksDir, recordWorktreePrefix, commit)
+		}
+		opt.SweepWorktrees = func(ctx context.Context) { workflow.SweepTempWorktrees(ctx, root, tasksDir, recordWorktreePrefix) }
+	}
+	return opt
 }

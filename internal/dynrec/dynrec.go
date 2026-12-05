@@ -2,9 +2,11 @@
 // và lượt làm mới chạy nền do các lần chọn test kích hoạt (MaybeRefresh). Bản ghi nằm ở <state>/bgraph/dynamic/<eco>.jsonl, đúng chỗ
 // bgraph.Select đọc, nên không cần `--out` hay `dynamic import`.
 //
-// Bản ghi khoá theo nội dung tệp (blob OID) nên còn dùng được qua các commit tới khi một phụ thuộc đổi; lượt nền chỉ chạy khi cây làm
-// việc sạch (bgraph từ chối ghi cây khác HEAD; MaybeRefresh kiểm trước khi tách nên cây bẩn không ghi marker) và không chạy quá một lần
-// mỗi cooldown, trừ lượt ngay sau commit (RefreshAfterCommit) và lượt con tự đuổi theo HEAD đã đổi (RecordFollowing).
+// Bản ghi khoá theo đường dẫn tương đối của repo và blob OID nội dung tệp (không có đường dẫn tuyệt đối của checkout; vân tay môi trường
+// cũng không) nên còn dùng được qua các commit tới khi một phụ thuộc đổi, và ghi ở checkout nào cũng dùng được ở checkout khác của repo.
+// bgraph từ chối ghi cây khác HEAD, nên cây chính bẩn thì ghi trong worktree tạm tách rời ở HEAD (Options.Worktree) chứ không chờ cây sạch;
+// cây sạch thì ghi tại chỗ. Lượt nền không chạy quá một lần mỗi cooldown, trừ lượt ngay sau commit (RefreshAfterCommit) và lượt con tự
+// đuổi theo HEAD đã đổi (RecordFollowing).
 package dynrec
 
 import (
@@ -24,6 +26,7 @@ import (
 
 	"bint/internal/fsafe"
 	"bint/internal/fslock"
+	"bint/internal/gitrepo"
 )
 
 // Ecos là các hệ sinh thái có lớp dynamic mà `bgraph dynamic status` kiểm tra được (thứ tự của bgraph).
@@ -44,6 +47,10 @@ const (
 
 // ErrDirty: cây làm việc khác HEAD, bgraph không ghi (dùng AllowDirty để ghi tay).
 var ErrDirty = errors.New("cây làm việc khác HEAD (commit hoặc stash, hoặc dùng --allow-dirty)")
+
+// ErrIsolatedChanged: worktree tạm bị đổi trong lúc ghi (test ghi tệp vào cây làm việc của nó). Khác ErrMoved: worktree không có ai khác
+// sửa nên làm lại sẽ ra y hệt, vì thế đây là lỗi (cooldown lỗi) chứ không phải "chờ cây đứng yên".
+var ErrIsolatedChanged = errors.New("worktree tạm bị đổi trong lúc ghi (test sửa tệp trong cây làm việc)")
 
 // ErrBusy: đang có lượt record khác giữ khoá.
 var ErrBusy = errors.New("đang có lượt record khác chạy")
@@ -83,12 +90,21 @@ type Options struct {
 	Jobs       int    // <= 0: mặc định của bgraph
 	Timeout    time.Duration
 	AllowDirty bool
+	// Worktree dựng worktree tạm tách rời ở một commit (nil: không có, ghi tại Root). Khác nil, Root khác HEAD, không AllowDirty và mọi hệ
+	// sinh thái cần ghi là Go thì lượt ghi chạy trong worktree tạm ở HEAD của Root thay vì trả ErrDirty.
+	Worktree TempWorktree
+	// SweepWorktrees gỡ worktree tạm mồ côi của các lượt ghi trước (nil: không dọn); gọi trước mỗi lần dựng, khi đang giữ khoá độc quyền.
+	SweepWorktrees func(ctx context.Context)
 	// IfStale: chỉ ghi lại các hệ sinh thái có đơn vị test mà bản ghi thiếu hoặc cũ (Stale); không có gì cũ thì không ghi.
 	IfStale  bool
 	Progress func(done, total int, rec bgraph.DynamicRecord, elapsed time.Duration, tail string)
 	// record thay lời gọi bgraph trong kiểm thử (nil: ix.Record).
 	record recordFunc
 }
+
+// TempWorktree dựng worktree tạm tách rời ở commit và trả thư mục của nó cùng hàm gỡ (gọi được cả khi ctx đã bị huỷ), ví dụ
+// workflow.AddTempWorktree.
+type TempWorktree func(ctx context.Context, commit string) (dir string, cleanup func(), err error)
 
 // Result là kết quả của Record.
 type Result struct {
@@ -97,6 +113,9 @@ type Result struct {
 	// Summary của lượt ghi; zero khi không ghi gì (Ran=false).
 	Summary bgraph.RecordSummary
 	Ran     bool
+	// Isolated: lượt ghi chạy trong worktree tạm ở HEAD (cây chính khác HEAD); Commit là HEAD đó.
+	Isolated bool
+	Commit   string
 }
 
 // Stale trả các hệ sinh thái trong ecos có đơn vị test mà bản ghi ở HEAD thiếu hoặc cũ: không dùng được bản nào, hoặc dưới nửa số đơn vị đã ghi còn dùng được.
@@ -209,7 +228,11 @@ func Record(ctx context.Context, o Options) (res Result, err error) {
 	if err != nil {
 		return res, err
 	}
-	defer ix.Close()
+	defer func() { // ix có thể đổi sang chỉ mục của worktree tạm (khi đó hàm gỡ đã đóng và đặt nil)
+		if ix != nil {
+			ix.Close()
+		}
+	}()
 	ecos := o.Eco
 	if o.IfStale {
 		cand := ecos
@@ -221,10 +244,40 @@ func Record(ctx context.Context, o Options) (res Result, err error) {
 		}
 		ecos = res.Stale
 	}
+	// Chỉ dựng worktree tạm khi thật sự có gì để ghi (worktree add của repo lớn trên Windows mất hàng chục giây) và mọi hệ sinh thái cần ghi
+	// là Go: chỉ Go ghi tiếp được (Resume) nên lượt cô lập rẻ; hệ khác ghi lại cả bộ và giữ cách cũ (cây bẩn: ErrDirty, cooldown dirty).
+	// Trạng thái cũ/thiếu chỉ đọc cây HEAD nên không phụ thuộc cây làm việc bẩn.
+	isolated := false
+	if o.Worktree != nil && !o.AllowDirty && onlyGo(ecos) && !TreeClean(ctx, o.Root) {
+		if o.SweepWorktrees != nil {
+			o.SweepWorktrees(ctx) // đang giữ khoá độc quyền: mọi worktree tạm của lượt ghi còn sót là của tiến trình đã chết
+		}
+		wt, cleanup, err := o.isolate(ctx)
+		if err != nil {
+			return res, err
+		}
+		nix, err := o.Runners.open(ctx, wt, o.StateDir)
+		if err != nil {
+			cleanup()
+			return res, err
+		}
+		ix.Close()
+		ix, o.Root, isolated = nix, wt, true
+		res.Isolated = true
+		// Đóng chỉ mục (cat-file --batch giữ thư mục worktree, Windows không xoá được) rồi mới gỡ worktree.
+		defer func() {
+			ix.Close()
+			ix = nil
+			cleanup()
+		}()
+	}
 	// Chụp trước lượt ghi đầu: mọi hệ sinh thái của lượt phải chạy trên cùng một bản checkout.
 	before, err := readCheckout(ctx, o.Root)
 	if err != nil {
 		return res, err
+	}
+	if isolated {
+		res.Commit = strings.TrimSpace(before.head)
 	}
 	run := func(eco string) error {
 		// Resume: hàm test có bản ghi còn đúng không chạy lại, nên lượt bị ngắt (bgraph vẫn lưu phần đã xong) chạy tiếp chỗ còn thiếu và lượt
@@ -233,6 +286,9 @@ func Record(ctx context.Context, o Options) (res Result, err error) {
 			Resume: true, Progress: o.Progress})
 		res.Ran = true
 		res.Summary = mergeSummary(res.Summary, sum)
+		if isolated && (errors.Is(err, ErrMoved) || errors.Is(err, ErrDirty)) {
+			err = fmt.Errorf("%w: %v", ErrIsolatedChanged, err)
+		}
 		return err
 	}
 	if len(ecos) == 0 {
@@ -244,6 +300,25 @@ func Record(ctx context.Context, o Options) (res Result, err error) {
 		}
 	}
 	return res, nil
+}
+
+// isolate dựng worktree tạm ở HEAD của o.Root và chép bgraph.toml chưa theo dõi vào đó (cấu hình riêng máy mà bgraph đọc từ thư mục gốc,
+// không có trong commit). Trả thư mục và hàm gỡ.
+func (o Options) isolate(ctx context.Context) (string, func(), error) {
+	head, err := gitrepo.Run(ctx, o.Root, "rev-parse", "HEAD")
+	if err != nil {
+		return "", nil, err
+	}
+	wt, cleanup, err := o.Worktree(ctx, strings.TrimSpace(head))
+	if err != nil {
+		return "", nil, fmt.Errorf("không dựng được worktree tạm để ghi bản ghi: %w", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(o.Root, "bgraph.toml")); err == nil {
+		if _, err := os.Stat(filepath.Join(wt, "bgraph.toml")); err != nil {
+			_ = os.WriteFile(filepath.Join(wt, "bgraph.toml"), b, 0o644)
+		}
+	}
+	return wt, cleanup, nil
 }
 
 func mergeSummary(a, b bgraph.RecordSummary) bgraph.RecordSummary {
@@ -359,10 +434,14 @@ func mergeResult(a, b Result) Result {
 		return b
 	}
 	if !b.Ran {
-		b.Summary, b.Ran = a.Summary, true
+		b.Summary, b.Ran, b.Isolated, b.Commit = a.Summary, true, a.Isolated, a.Commit
 		return b
 	}
 	b.Summary = mergeSummary(a.Summary, b.Summary)
+	if !b.Isolated {
+		b.Commit = a.Commit // vòng sau ghi tại chỗ không xoá HEAD của vòng cô lập trước
+	}
+	b.Isolated = a.Isolated || b.Isolated
 	return b
 }
 
@@ -483,4 +562,9 @@ func StatusCached(ctx context.Context, root, stateDir string, ecos []string, rn 
 	statusCache.m[key] = cachedStatus{at: time.Now(), sts: sts}
 	statusCache.Unlock()
 	return sts, nil
+}
+
+// onlyGo: ecos không rỗng và chỉ có Go. Rỗng là "theo bgraph.toml", chưa biết hệ nào nên không cô lập.
+func onlyGo(ecos []string) bool {
+	return len(ecos) > 0 && !slices.ContainsFunc(ecos, func(e string) bool { return e != "go" })
 }

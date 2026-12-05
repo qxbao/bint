@@ -183,8 +183,8 @@ bint test affected --base origin/main --run    # chạy luôn, thoát theo mã c
 bint test record [--status]                    # ghi / xem bản ghi lớp dynamic của bgraph (test đã đọc tệp nào) để thu hẹp thêm
 ```
 
-Khi `workflow.verify.dynamic` bật (hoặc `[dynamic_layer]` trong `bgraph.toml`), Bint tự làm mới bản ghi dynamic ở nền lúc cây làm
-việc chính sạch (`workflow.verify.dynamic_record`); `bint doctor` báo bản ghi thiếu hoặc cũ. Chi tiết:
+Khi `workflow.verify.dynamic` bật (hoặc `[dynamic_layer]` trong `bgraph.toml`), Bint tự làm mới bản ghi dynamic ở nền (cây chính đang sửa thì ghi ở worktree tạm tại HEAD)
+(`workflow.verify.dynamic_record`); `bint doctor` báo bản ghi thiếu hoặc cũ. Chi tiết:
 [workflows.md](workflows.md#chọn-test-bị-ảnh-hưởng-bgraph-và-bint-test-affected) và [ci-cd.md](ci-cd.md#chỉ-chạy-test-bị-ảnh-hưởng-bint-test-affected).
 
 **Skill và flow tuỳ biến.** Skill riêng của dự án nằm ở `.bint/skills/<tên>/` (`bint skill new` / `lint` / `test`, hoặc `/b-add-skill`);
