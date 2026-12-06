@@ -88,3 +88,38 @@ func TestSplitIdent(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchMatchesIDSubstring(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s, err := store.Open(ctx, filepath.Join(dir, "state.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ks := knowledge.Store{Dir: filepath.Join(dir, "items")}
+	a := mk(knowledge.TypeRule, "Quy tắc alpha", "nội dung một")
+	a.ID = "01M746NASVKV9XMRHA4QNHJ3R8"
+	b := mk(knowledge.TypeRule, "Quy tắc beta", "nội dung hai")
+	b.ID = "01M746NPB0Y4D5S2D47EFTJ8T4"
+	for _, it := range []*knowledge.Item{a, b} {
+		if err := ks.Save(it); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Sync(ctx, s.DB, ks, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, q, want string }{
+		{"đầy đủ", "01M746NASVKV9XMRHA4QNHJ3R8", a.ID},
+		{"tiền tố", "01m746nasv", a.ID},
+		{"hậu tố (ID ngắn)", "hA4QNHJ3R8", a.ID},
+		{"giữa ID", "kv9xmrha4", a.ID},
+		{"hậu tố mục khác", "TJ8T4", b.ID},
+	} {
+		hits, err := Search(ctx, s.DB, c.q, SearchOptions{})
+		if err != nil || len(hits) != 1 || hits[0].ID != c.want {
+			t.Errorf("%s: %q → %+v %v", c.name, c.q, hits, err)
+		}
+	}
+}

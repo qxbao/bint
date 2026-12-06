@@ -556,3 +556,18 @@ func TestEvalRunResultWithoutBatchShowsNoBatchLine(t *testing.T) {
 		}
 	}
 }
+
+// Ô lọc của màn Đánh giá khớp một đoạn của ID ứng viên (tiền tố, giữa, hậu tố; không phân biệt hoa/thường).
+func TestEvalFilterMatchesID(t *testing.T) {
+	for _, q := range []string{"c0002bbbb", "C0002", "002bb", "BBBB"} {
+		m, _ := newCapModel(t, Options{})
+		goEval(t, m)
+		press(t, m, "/")
+		typeText(t, m, q)
+		press(t, m, "enter")
+		if c := m.el.Cand(); c == nil || c.ID != "c0002bbbb" {
+			t.Errorf("lọc %q: %+v", q, c)
+		}
+		hasAll(t, plain(m.Render()), "Ứng viên (1)")
+	}
+}

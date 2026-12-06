@@ -82,3 +82,15 @@ func TestFilterMatchTable(t *testing.T) {
 		t.Error("Pending: candidate và stale")
 	}
 }
+
+func TestFilterTextMatchesIDParts(t *testing.T) {
+	it := &Item{ID: "01M746NASVKV9XMRHA4QNHJ3R8", Title: "x", Body: "y"}
+	for _, q := range []string{"01M746", "hj3r8", "KV9XMR", "01m746nasvkv9xmrha4qnhj3r8"} {
+		if !(Filter{Text: q}).Match(it) {
+			t.Errorf("Text %q phải khớp ID", q)
+		}
+	}
+	if (Filter{Text: "zzzz"}).Match(it) {
+		t.Error("không được khớp bừa")
+	}
+}

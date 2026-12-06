@@ -1031,3 +1031,14 @@ func TestHealthCheckBackgroundSortsAndCaches(t *testing.T) {
 		t.Errorf("nạp lại cùng dữ liệu kiểm lại (calls=%d), muốn đệm theo khoá bằng chứng", calls)
 	}
 }
+
+// Lọc chữ khớp một đoạn của ID (tiền tố, giữa, hậu tố), không phân biệt hoa/thường.
+func TestTextFilterMatchesIDParts(t *testing.T) {
+	h := newHarness(t, sample(), Options{})
+	for _, q := range []string{"01C", "c", "01c"} {
+		h.run(h.m.Focus(kn.Filter{Text: q}))
+		if !strings.Contains(","+ids(h.m.Visible())+",", ",01C,") {
+			t.Errorf("lọc %q: %q", q, ids(h.m.Visible()))
+		}
+	}
+}

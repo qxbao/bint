@@ -306,3 +306,16 @@ func actionOptions(id string) any {
 
 var _ = time.Second
 var _ = evolve.StatusProposed
+
+// Ô lọc của Lượt chạy khớp ID đầy đủ, ID ngắn (hậu tố) và một đoạn giữa ID, không phân biệt hoa/thường.
+func TestRunsFilterMatchesID(t *testing.T) {
+	for _, q := range []string{"01RUN000002", "n000002", "1RUN000002", "00002"} {
+		m, _ := newCapModel(t, Options{})
+		press(t, m, "4", "/")
+		typeText(t, m, q)
+		press(t, m, "enter")
+		if got := m.rn.Visible(); len(got) != 1 || got[0].Run.RunID != "01RUN000002" {
+			t.Errorf("lọc %q: %+v", q, got)
+		}
+	}
+}

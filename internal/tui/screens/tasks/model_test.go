@@ -1150,3 +1150,20 @@ func TestLandFormFocusesThreeWayOnConflict(t *testing.T) {
 		t.Fatalf("phiếu không xung đột không trỏ tới 3way: %+v", o)
 	}
 }
+
+// Ô lọc khớp ID tác vụ: ID đầy đủ, hậu tố (ID ngắn hiện trong danh sách), phần giữa; không phân biệt hoa/thường.
+func TestFilterByIDParts(t *testing.T) {
+	for _, q := range []string{"01TASK2", "task2", "ASK", "K2"} {
+		r := newRig(t, tasks.Options{})
+		r.press("/")
+		r.typ(q)
+		r.press("enter")
+		found := false
+		for _, id := range ids(r.m.Visible()) {
+			found = found || id == "01TASK2"
+		}
+		if !found {
+			t.Errorf("lọc %q: %v", q, ids(r.m.Visible()))
+		}
+	}
+}

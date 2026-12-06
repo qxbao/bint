@@ -330,3 +330,14 @@ func TestInboxEnterOnComponentReloadsWhenLoaded(t *testing.T) {
 	press(t, m2, "7", ".", ".", "1", "enter")
 	hasAll(t, plain(m2.Render()), "da-mat", "không còn")
 }
+
+// Ô lọc của thẻ Thành phần khớp một đoạn của ID thành phần, không phân biệt hoa/thường.
+func TestSystemComponentsFilterMatchesID(t *testing.T) {
+	for _, q := range []string{"api-style", "API-S", "pi-sty", "style"} {
+		m, _ := newSysModel(t, Options{}, 140, 40)
+		press(t, m, ".", ".", "/")
+		typeText(t, m, q)
+		press(t, m, "enter")
+		hasAll(t, plain(m.Render()), "Thành phần (1/3)", "api-style")
+	}
+}

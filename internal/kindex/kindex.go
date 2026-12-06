@@ -318,9 +318,13 @@ func Search(ctx context.Context, db *sql.DB, query string, opts SearchOptions) (
 	if opts.Limit <= 0 {
 		opts.Limit = 20
 	}
+	idHits, err := searchByID(ctx, db, query, opts)
+	if err != nil {
+		return nil, err
+	}
 	mq := MatchQuery(Terms(query))
 	if mq == "" {
-		return nil, nil
+		return idHits, nil
 	}
 	cond := `AND i.status <> 'deprecated'`
 	if opts.IncludeDeprecated {
@@ -345,7 +349,70 @@ func Search(ctx context.Context, db *sql.DB, query string, opts SearchOptions) (
 		h.Score = -r // bm25 của SQLite: càng âm càng liên quan
 		hits = append(hits, h)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return mergeIDHits(idHits, hits, opts.Limit), nil
+}
+
+// minIDQuery là độ dài tối thiểu của truy vấn một từ để thử khớp theo ID.
+const minIDQuery = 4
+
+// searchByID trả các mục có ID chứa truy vấn (một từ, không phân biệt hoa/thường): người dùng
+// thấy ID ngắn (hậu tố ULID) trong danh sách nên gõ phần giữa hoặc cuối ID cũng phải tìm được,
+// trong khi FTS chỉ khớp được cả từ hoặc tiền tố.
+func searchByID(ctx context.Context, db *sql.DB, query string, opts SearchOptions) ([]Hit, error) {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if len([]rune(q)) < minIDQuery || strings.IndexFunc(q, unicode.IsSpace) >= 0 {
+		return nil, nil
+	}
+	esc := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q)
+	cond := `AND status <> 'deprecated'`
+	if opts.IncludeDeprecated {
+		cond = ""
+	}
+	rows, err := db.QueryContext(ctx, `SELECT item_id, type, status, title FROM knowledge_index
+		WHERE lower(item_id) LIKE ? ESCAPE '!' `+cond+` ORDER BY item_id LIMIT ?`, "%"+esc+"%", opts.Limit)
+	if err != nil {
+		return nil, fmt.Errorf("tìm theo ID: %w", err)
+	}
+	defer rows.Close()
+	var hits []Hit
+	for rows.Next() {
+		var h Hit
+		if err := rows.Scan(&h.ID, &h.Type, &h.Status, &h.Title); err != nil {
+			return nil, err
+		}
+		hits = append(hits, h)
+	}
 	return hits, rows.Err()
+}
+
+// mergeIDHits đặt các mục khớp ID lên đầu (điểm cao hơn mọi kết quả FTS), bỏ trùng, cắt theo limit.
+func mergeIDHits(idHits, fts []Hit, limit int) []Hit {
+	if len(idHits) == 0 {
+		return fts
+	}
+	top := 0.0
+	for _, h := range fts {
+		top = max(top, h.Score)
+	}
+	seen := map[string]bool{}
+	out := make([]Hit, 0, len(idHits)+len(fts))
+	for _, h := range idHits {
+		h.Score = top + 1
+		seen[h.ID] = true
+		out = append(out, h)
+	}
+	for _, h := range fts {
+		if !seen[h.ID] {
+			out = append(out, h)
+		}
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
 
 // Memory dựng chỉ mục trong bộ nhớ từ danh sách mục (thư mục đánh giá, hook).

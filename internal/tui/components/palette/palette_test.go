@@ -168,3 +168,12 @@ func TestSearchOnlyItemsAppearOnlyWhenTyping(t *testing.T) {
 		t.Errorf("khoảng trắng không phải gõ tìm: %v", ids(m))
 	}
 }
+
+func TestScoreItemMatchesIDInKeywords(t *testing.T) {
+	it := Item{ID: "x", Title: "Tiêu đề không liên quan", Keywords: "01M746NASVKV9XMRHA4QNHJ3R8 verified"}
+	for _, q := range []string{"01M746", "HJ3R8", "kv9xmr", "NHJ3R8"} {
+		if _, ok := ScoreItem(q, it); !ok {
+			t.Errorf("%q phải khớp ID trong Keywords", q)
+		}
+	}
+}
