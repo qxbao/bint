@@ -71,7 +71,7 @@ var (
 	lintTSKRe      = regexp.MustCompile(`^TSK-(\d+)\s*\[([^\]]*)\]\s*:\s*(.*)$`)
 	lintQRe        = regexp.MustCompile(`^Q-(\d+)\s*:\s*(.*)$`)
 	lintDoneRe     = regexp.MustCompile(`(?i)^(.*?)\s*[—–-]+\s*xong khi\s*:\s*(.*)$`)
-	lintAnswerRe   = regexp.MustCompile(`(?i)\s[—–-]+\s*trả lời\s*:\s*(.*)$`)
+	lintAnswerRe   = regexp.MustCompile(`(?i)\s[—–-]+\s*trả lời(?:\s*\([^()]*\))?\s*:\s*(.*)$`) // ngoặc tuỳ chọn: "— Trả lời (b-ypass): …"
 	lintRefRe      = regexp.MustCompile(`^AC-(\d+)$`)
 	lintPlaceholdR = regexp.MustCompile(`(?i)<[^<>\n]*>|…|\b(?:todo|tbd)\b`)
 )

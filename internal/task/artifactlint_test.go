@@ -245,6 +245,11 @@ func TestLintPlanningOpenQuestions(t *testing.T) {
 	if r := LintPlanningText(goodTicket(), d, true); len(r.OpenQuestions) != 0 {
 		t.Fatalf("%+v", r.OpenQuestions)
 	}
+	// Câu trả lời skill b-ypass ghi kèm ghi chú trong ngoặc cũng tính là đã trả lời.
+	d["requirement"] = goodReq + "- [x] Q-1: dùng bảng nào? — Trả lời (b-ypass): bảng users\n"
+	if r := LintPlanningText(goodTicket(), d, true); len(r.OpenQuestions) != 0 {
+		t.Fatalf("b-ypass: %+v", r.OpenQuestions)
+	}
 }
 
 func TestLintPlanningNonStrictKeepsQuestions(t *testing.T) {
