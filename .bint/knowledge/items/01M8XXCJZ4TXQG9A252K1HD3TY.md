@@ -10,7 +10,7 @@ scope:
     - internal/gitrepo/**
 evidence:
   - path: internal/workflow/tempworktree.go
-    lines: "18"
+    lines: "20"
     fingerprint: lines:ed51c1644fc01df0
   - path: internal/gitrepo/gitrepo.go
     lines: "202"
@@ -20,12 +20,12 @@ origin:
   session: f6614384-2c22-4240-9e54-db8d537a26ce
   commit: 9b45e1d561bc329a2c2ee5e8b915a60021e4a705
 author: Dương Quân Bảo <dquanbao@gmail.com>
-reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
-reviewed_at: "2026-12-04T02:27:47Z"
+reviewed_by: orca <dquanbao@gmail.com>
+reviewed_at: "2026-12-06T10:55:14Z"
 version: 1
 created_at: "2026-12-03T12:17:09Z"
 updated_at: "2026-12-04T02:27:44Z"
-verified_at: "2026-12-04T02:27:47Z"
+verified_at: "2026-12-06T10:55:14Z"
 status_reason: người duyệt chấp nhận
 ---
 

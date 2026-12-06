@@ -24,6 +24,7 @@ harnesses:
       reviewer:     "opus"
       evolver:      "opus"
       reflector:    "opus"
+    efforts: {}             # mức suy luận theo role, ví dụ { goal: medium }; {} = harness tự quyết. Mức: low|medium|high|xhigh|max
     pricing: {}             # giá model ghi đè bảng dựng sẵn khi tính chi phí bước chạy bằng subagent (USD/triệu token); ví dụ:
                             #   claude-sonnet-5-5: { input_usd_per_mtok: 2, output_usd_per_mtok: 10, cache_write_usd_per_mtok: 2.5, cache_read_usd_per_mtok: 0.1 }
                             # cache để 0 = suy từ giá input (ghi 1,25 lần, đọc 0,1 lần); model không có giá thì chi phí là unknown
@@ -40,6 +41,7 @@ harnesses:
       reviewer:     "gpt-6-astra"
       evolver:      "gpt-6-astra"
       reflector:    "gpt-6-astra"
+    efforts: {}             # mức suy luận theo role, ví dụ { goal: medium }; {} = harness tự quyết. Mức: minimal|low|medium|high|xhigh
     profile: ""             # tên profile bint iso (bint iso create codex --name <tên>); rỗng = tài khoản thật. Nên đặt ở .bint/local.yml hoặc cấu hình toàn cục
   antigravity:              # bint run / bint eval với Antigravity CLI (agy -p --output-format json)
     binary: ""
@@ -51,6 +53,7 @@ harnesses:
       reviewer:     "gemini-4-argon-high"
       evolver:      "gemini-4-argon-high"
       reflector:    "gemini-4-argon-high"
+    efforts: {}             # mức suy luận theo role, ví dụ { goal: medium }; {} = harness tự quyết. Mức: low|medium|high|xhigh|max
   omp:                      # bint run / bint eval với omp (omp -p --mode json; chi phí thật, --max-cost)
     binary: ""
     model: null             # null = model mặc định của omp (modelRoles.default); nhận provider/model, ví dụ "anthropic/claude-sonnet-5-5"
@@ -61,6 +64,7 @@ harnesses:
       reviewer:     ""
       evolver:      ""
       reflector:    ""
+    efforts: {}             # mức suy luận theo role, ví dụ { goal: medium }; {} = harness tự quyết. Mức: chưa hỗ trợ, bint doctor cảnh báo nếu đặt
 
 roles:
   planner: claude
@@ -187,6 +191,7 @@ workflow:                   # workflow gốc do Bint điều phối (bint run)
   external_retry: ["30s", "2m", "5m"]   # lịch chờ giữa các lần Bint tự nối tiếp phiên cũ khi bước dừng vì lỗi ngoại cảnh (5xx/529 quá tải, hạn mức, mất kết nối, harness chết); số phần tử = số lần thử tối đa; [] = tắt
   isolation: auto           # nơi tác vụ chạy, chọn một lần lúc lập phiếu: auto (sửa thẳng trên cây đang làm, vào worktree riêng khi cây đó đang có tác vụ khác chưa xong) | shared | worktree
   driver: process           # ai chạy các bước của tác vụ mới: process (bint run tự gọi harness) | session (phiên đang mở chạy bước bằng subagent: bint run next → Agent → bint run complete)
+  commit: auto              # Bint có tự commit các tệp của tác vụ khi tác vụ done không, chọn một lần lúc lập phiếu: auto (commit riêng các tệp của tác vụ; bỏ qua có ghi chú khi lẫn thay đổi của người dùng, hook pre-commit lỗi hay repo đang merge/rebase) | off (để chưa commit); cờ --no-commit thắng khoá này
   worktree:                 # chỉ dùng khi tác vụ chạy trong worktree riêng
     copy: []                # glob (tương đối với gốc repo) của tệp bị gitignore cần chép vào worktree, ví dụ [".env", "config/*.local.json"]
     setup_command: ""       # chạy trong worktree mới tạo, ví dụ "npm ci"; lỗi thì tác vụ failed
@@ -225,6 +230,7 @@ mcp:                        # MCP dự án dùng và cấp cho agent (bint mcp l
 ui:
   language: vi            # giao diện TUI: auto | vi | en (auto: theo BINT_LANG, LANG; mặc định vi)
   layout: {}                # tỉ lệ pane trái theo màn (20–80 phần trăm), vd {knowledge: 55}; TUI tự ghi vào .bint/local.yml khi đổi
+  advanced: false           # TUI: true = chế độ nâng cao (hiện đủ tab và thao tác); false = cơ bản; phím M trong TUI đổi và tự ghi vào .bint/local.yml
 
 iso:                        # profile tài khoản của harness (bint iso); cài đặt của máy: nên đặt ở cấu hình toàn cục hoặc .bint/local.yml
   home: auto                # auto = <thư mục dữ liệu người dùng>/bint/iso, hoặc đường dẫn tuyệt đối; BINT_ISO_HOME ghi đè

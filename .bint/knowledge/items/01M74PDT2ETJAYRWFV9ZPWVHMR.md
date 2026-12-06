@@ -10,7 +10,7 @@ scope:
     - internal/eval/**
 evidence:
   - path: internal/config/config.go
-    lines: 761-765
+    lines: 840-844
     fingerprint: lines:599f9b25a6dff930
   - path: internal/app/eval_run.go
     lines: "220"
@@ -19,12 +19,12 @@ origin:
   kind: agent
   commit: 183ac178f5a3bffae7c0b44ebfd17d9e2731ea06
 author: Leekiri1234 <hongducluong0603@gmail.com>
-reviewed_by: Dương Quân Bảo <dquanbao@gmail.com>
-reviewed_at: "2026-12-04T02:27:36Z"
+reviewed_by: orca <dquanbao@gmail.com>
+reviewed_at: "2026-12-06T10:55:26Z"
 version: 1
 created_at: "2026-11-11T06:58:46Z"
 updated_at: "2026-11-12T03:23:57Z"
-verified_at: "2026-12-04T02:27:36Z"
+verified_at: "2026-12-06T10:55:26Z"
 status_reason: qua kiểm tra xác định được
 ---
 
