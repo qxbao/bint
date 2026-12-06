@@ -1,7 +1,6 @@
 ---
 name: b-do-fast
-description: Run a request on b-do's fast path, which the user chooses explicitly (`bint run b-do --fast`): one b-feat session that writes its own goal check (no b-req), Bint's verification gate, one b-review pass and at most one fix round. Use when the user runs /b-do-fast for a small, low-risk job they want done quickly; for work needing a plan use /b-do.
-disable-model-invocation: true
+description: Run a request on b-do's fast path, which the user chooses explicitly (`bint run b-do --fast`) — one b-feat session that writes its own goal check (no b-req), Bint's verification gate, one b-review pass and at most one fix round. Use when the user runs /b-do-fast for a small, low-risk job they want done quickly; for work needing a plan use /b-do.
 ---
 
 # b-do-fast — b-do's fast path
