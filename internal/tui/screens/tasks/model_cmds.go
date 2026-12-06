@@ -355,7 +355,7 @@ func (m *Model) onResult(r actions.ResultMsg) tea.Cmd {
 	case "tasks.status":
 		m.frm = nil
 		if sr, ok := r.Value.(app.TaskStatusResult); ok && sr.Task != nil {
-			m.setToast(m.t("tk.status.done", i18n.A{"id": short(sr.Task.State.ID), "status": sr.Task.State.Status}), false)
+			m.setToast(m.t("tk.transitioned", i18n.A{"id": short(sr.Task.State.ID), "status": sr.Task.State.Status}), false)
 		}
 		m.invalidate()
 		return tea.Batch(m.Load(), m.wantDetail())
