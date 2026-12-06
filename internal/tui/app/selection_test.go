@@ -185,3 +185,80 @@ func TestWheelAndResizeClearCopiedHighlight(t *testing.T) {
 		})
 	}
 }
+
+// Kéo bắt đầu ở pane trái của màn hai pane chỉ chọn trong pane trái: không lấn sang pane phải, cả một dòng lẫn nhiều dòng.
+func TestDragIsolatedToStartPane(t *testing.T) {
+	m := mouseModel(t, 140, 30, "3")
+	x, y := cellOf(t, m, "Thêm màn Tác vụ")
+	sp := m.splitter()
+	div, ok := sp.Divider()
+	if !ok {
+		t.Fatal("màn Tác vụ rộng 140 phải chia hai pane")
+	}
+	edge := div + 1 // cột đầu của pane phải
+	rows := lines(m.Render())
+	rowText := func(row, from, to int) string {
+		return strings.TrimRight(ansi.Cut(rows[row], from, to), " ")
+	}
+	if strings.TrimSpace(rowText(y, edge, 140)) == "" || strings.TrimSpace(rowText(y+2, edge, 140)) == "" {
+		t.Fatal("kiểm thử cần chữ ở pane phải trên các dòng kéo qua")
+	}
+	for _, tc := range []struct {
+		name         string
+		x1, y1       int
+		wantLines    int
+		last, middle bool
+	}{
+		{"một dòng", 139, y, 1, false, false},
+		{"nhiều dòng", 139, y + 2, 3, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &clipboard.Fake{}
+			m.clip = fake
+			cmd := drag(t, m, x, y, tc.x1, tc.y1)
+			drive(t, m, cmd)
+			got := strings.Split(fake.Text, "\n")
+			if len(got) != tc.wantLines {
+				t.Fatalf("muốn %d dòng, có %d: %q", tc.wantLines, len(got), fake.Text)
+			}
+			for i, g := range got {
+				from := 0
+				if i == 0 {
+					from = x
+				}
+				if want := rowText(y+i, from, edge); g != want {
+					t.Fatalf("dòng %d = %q, muốn %q", i, g, want)
+				}
+				if rp := strings.TrimSpace(rowText(y+i, edge, 140)); rp != "" && strings.Contains(g, rp) {
+					t.Fatalf("dòng %d lẫn chữ pane phải %q: %q", i, rp, g)
+				}
+			}
+			// tô đảo màu cũng không lấn sang pane phải
+			for yy, l := range strings.Split(m.highlight(m.Render()), "\n") {
+				if i := strings.Index(l, "\x1b[27m"); i >= 0 && ansi.StringWidth(l[:i]) > edge {
+					t.Fatalf("dòng %d tô quá biên pane trái", yy)
+				}
+			}
+			m.clearSelection()
+		})
+	}
+}
+
+// Kéo bắt đầu ở pane phải rồi kéo sang trái bị kẹp ở biên pane phải.
+func TestDragFromRightPaneClampedToRight(t *testing.T) {
+	fake := &clipboard.Fake{}
+	m := mouseModel(t, 140, 30, "3")
+	m.clip = fake
+	_, y := cellOf(t, m, "Thêm màn Tác vụ")
+	div, _ := m.splitter().Divider()
+	edge := div + 1
+	rows := lines(m.Render())
+	drive(t, m, drag(t, m, 139, y, 2, y))
+	want := strings.TrimRight(ansi.Cut(rows[y], edge, 140), " ")
+	if strings.TrimSpace(want) == "" {
+		t.Skip("dòng không có chữ ở pane phải")
+	}
+	if !strings.HasSuffix(want, strings.TrimSpace(fake.Text)) && strings.TrimSpace(fake.Text) != strings.TrimSpace(want) {
+		t.Fatalf("clipboard = %q, muốn nằm trong %q", fake.Text, want)
+	}
+}

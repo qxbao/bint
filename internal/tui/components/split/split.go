@@ -76,6 +76,22 @@ func (s *State) Divider() (col int, ok bool) {
 	return s.lastLeft - 1, true
 }
 
+// Pane trả khoảng cột [x0, x1) của pane chứa cột x (toạ độ trong vùng vẽ) ở lần vẽ gần nhất; chưa vẽ hoặc x ngoài vùng thì ok = false.
+// Khi chỉ hiện một pane, pane là cả vùng.
+func (s *State) Pane(x int) (x0, x1 int, ok bool) {
+	if s.lastW <= 0 || x < 0 || x >= s.lastW {
+		return 0, 0, false
+	}
+	switch {
+	case s.lastLeft == 0:
+		return 0, s.lastW, true
+	case x < s.lastLeft:
+		return 0, s.lastLeft, true
+	default:
+		return s.lastLeft, s.lastW, true
+	}
+}
+
 // DragTo đặt đường chia tại cột x (x là cột của viền phải pane trái); trả true nếu tỉ lệ đổi. Không chia thì không làm gì.
 func (s *State) DragTo(x int) bool {
 	if s.lastLeft == 0 || s.lastW <= 0 {

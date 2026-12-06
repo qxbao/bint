@@ -21,6 +21,38 @@ type selection struct {
 	pressed     bool // đang giữ nút trái (từ lúc nhấn tới lúc thả)
 	dragging    bool // đã di sang ô khác điểm neo
 	shown       bool // vùng vừa chép còn được tô cho tới lần nhấn phím hoặc nhấn chuột kế tiếp
+	pane        paneRect
+}
+
+// paneRect là hình chữ nhật pane nơi bắt đầu kéo (cột [x0, x1), dòng [y0, y1)); ok = false: không giới hạn (cả bản vẽ).
+type paneRect struct {
+	x0, x1, y0, y1 int
+	ok             bool
+}
+
+func (p paneRect) clamp(c cell) cell {
+	if !p.ok {
+		return c
+	}
+	return cell{max(p.x0, min(c.x, p.x1-1)), max(p.y0, min(c.y, p.y1-1))}
+}
+
+// paneAt trả pane (của màn hai pane) chứa ô (x, y) để cô lập vùng chọn; ngoài vùng nội dung (thanh tab, chân phím), màn một
+// pane hoặc đang có hộp phủ thì không giới hạn.
+func (m *Model) paneAt(x, y int) paneRect {
+	sp := m.splitter()
+	if sp == nil || m.pal != nil || m.showHelp || m.notes.dlg != nil {
+		return paneRect{}
+	}
+	bw, bh := m.bodySize()
+	if y < 1 || y >= 1+bh || x >= bw {
+		return paneRect{}
+	}
+	x0, x1, ok := sp.Pane(x)
+	if !ok {
+		return paneRect{}
+	}
+	return paneRect{x0: x0, x1: x1, y0: 1, y1: 1 + bh, ok: true}
 }
 
 func (m *Model) selectable() bool { return !m.mouseOff && m.w >= MinW && m.h >= MinH }
@@ -34,7 +66,7 @@ func (m *Model) selPress(mo tea.Mouse) {
 	if mo.Button != tea.MouseLeft || !m.selectable() {
 		return
 	}
-	m.sel = selection{anchor: cell{mo.X, mo.Y}, end: cell{mo.X, mo.Y}, pressed: true}
+	m.sel = selection{anchor: cell{mo.X, mo.Y}, end: cell{mo.X, mo.Y}, pressed: true, pane: m.paneAt(mo.X, mo.Y)}
 }
 
 // selMotion cập nhật điểm cuối khi kéo.
@@ -42,7 +74,7 @@ func (m *Model) selMotion(mo tea.Mouse) {
 	if !m.sel.pressed || mo.Button != tea.MouseLeft || !m.selectable() {
 		return
 	}
-	c := cell{mo.X, mo.Y}
+	c := m.sel.pane.clamp(cell{mo.X, mo.Y})
 	if !m.sel.dragging && c == m.sel.anchor {
 		return
 	}
@@ -55,8 +87,9 @@ func (m *Model) selRelease(mo tea.Mouse) tea.Cmd {
 		return nil
 	}
 	m.sel.pressed = false
-	if !m.sel.dragging && (mo.X != m.sel.anchor.x || mo.Y != m.sel.anchor.y) {
-		m.sel.dragging, m.sel.end = true, cell{mo.X, mo.Y} // thả ở ô khác dù không có sự kiện di chuyển: vẫn là kéo
+	rel := m.sel.pane.clamp(cell{mo.X, mo.Y})
+	if !m.sel.dragging && rel != m.sel.anchor {
+		m.sel.dragging, m.sel.end = true, rel // thả ở ô khác dù không có sự kiện di chuyển: vẫn là kéo
 	}
 	if !m.sel.dragging && m.selectable() {
 		// Bấm thật (nhấn và thả cùng ô): chạy hành động của vùng tại điểm nhấn, đúng một lần.
@@ -69,9 +102,7 @@ func (m *Model) selRelease(mo tea.Mouse) tea.Cmd {
 		m.clearSelection()
 		return nil
 	}
-	if mo.X != m.sel.end.x || mo.Y != m.sel.end.y {
-		m.sel.end = cell{mo.X, mo.Y}
-	}
+	m.sel.end = rel
 	txt := m.selectedText(strings.Split(m.Render(), "\n"))
 	if strings.TrimSpace(txt) == "" {
 		m.clearSelection()
@@ -102,6 +133,9 @@ func (s selection) cols(y, width int) (l, r int, ok bool) {
 		return 0, 0, false
 	}
 	l, r = 0, width
+	if s.pane.ok {
+		l, r = s.pane.x0, min(width, s.pane.x1)
+	}
 	if y == a.y {
 		l = a.x
 	}
