@@ -200,7 +200,7 @@ func serveToolNames(t *testing.T, root string, extra ...string) ([]string, strin
 	return names, instr
 }
 
-// Chế độ đánh giá, BINT_MCP_NO_GATEWAY=1 và repo không có service khả dụng: `bint mcp serve` chỉ còn 6 tool của Bint và không
+// Chế độ đánh giá, BINT_MCP_NO_GATEWAY=1 và repo không có service khả dụng: `bint mcp serve` chỉ còn 7 tool của Bint và không
 // chạm gateway (thư mục gateway không được tạo, không có daemon). Đối chứng: có service khả dụng thì shim khởi động daemon.
 func TestMCPServeGatewayOptOuts(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -229,7 +229,7 @@ func TestMCPServeGatewayOptOuts(t *testing.T) {
 
 	// 1. BINT_MCP_NO_GATEWAY=1.
 	t.Setenv("BINT_MCP_NO_GATEWAY", "1")
-	if names, _ := serveToolNames(t, root); len(names) != 6 {
+	if names, _ := serveToolNames(t, root); len(names) != 7 {
 		t.Errorf("BINT_MCP_NO_GATEWAY: %v", names)
 	}
 	noGateway("BINT_MCP_NO_GATEWAY")
@@ -242,7 +242,7 @@ func TestMCPServeGatewayOptOuts(t *testing.T) {
 	if err := os.WriteFile(cfg, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if names, _ := serveToolNames(t, root, "--eval-config", cfg); len(names) != 6 {
+	if names, _ := serveToolNames(t, root, "--eval-config", cfg); len(names) != 7 {
 		t.Errorf("--eval-config: %v", names)
 	}
 	noGateway("--eval-config")
@@ -251,7 +251,7 @@ func TestMCPServeGatewayOptOuts(t *testing.T) {
 	if err := os.WriteFile(local, []byte("harnesses: {}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if names, _ := serveToolNames(t, root); len(names) != 6 {
+	if names, _ := serveToolNames(t, root); len(names) != 7 {
 		t.Errorf("repo không khai service: %v", names)
 	}
 	noGateway("repo không khai service")
@@ -262,19 +262,19 @@ func TestMCPServeGatewayOptOuts(t *testing.T) {
 	if err := config.SaveMachineMCP(config.MachineMCP{Services: map[string]config.Registration{}}); err != nil {
 		t.Fatal(err)
 	}
-	if names, _ := serveToolNames(t, root); len(names) != 6 {
+	if names, _ := serveToolNames(t, root); len(names) != 7 {
 		t.Errorf("máy chưa đăng ký: %v", names)
 	}
 	noGateway("máy chưa đăng ký")
 
 	// Đối chứng: service khả dụng → shim khởi động daemon; upstream giả không phải MCP nên service được báo lỗi trong
-	// instructions, nhưng vẫn đủ 6 tool của Bint.
+	// instructions, nhưng vẫn đủ 7 tool của Bint.
 	if err := config.SaveMachineMCP(config.MachineMCP{Services: map[string]config.Registration{"codegraph": {Command: "true"}}}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { run(t, root, "", "mcp", "gateway", "stop") })
 	names, instr := serveToolNames(t, root)
-	if len(names) != 6 {
+	if len(names) != 7 {
 		t.Errorf("đối chứng: %v", names)
 	}
 	if !strings.Contains(instr, "codegraph") {
