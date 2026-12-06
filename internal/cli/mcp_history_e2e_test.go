@@ -25,7 +25,7 @@ func TestMCPServeHistoryTools(t *testing.T) {
 		return slices.Contains(names, "history_for_paths") || slices.Contains(names, "run_get")
 	}
 
-	if names, _ := serveToolNames(t, root); len(names) != 6 || hasHistory(names) {
+	if names, _ := serveToolNames(t, root); len(names) != 7 || hasHistory(names) {
 		t.Fatalf("mặc định (tắt): %v", names)
 	}
 
@@ -34,7 +34,7 @@ func TestMCPServeHistoryTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	names, _ := serveToolNames(t, root)
-	if len(names) != 8 || !slices.Contains(names, "history_for_paths") || !slices.Contains(names, "run_get") {
+	if len(names) != 9 || !slices.Contains(names, "history_for_paths") || !slices.Contains(names, "run_get") {
 		t.Fatalf("bật: %v", names)
 	}
 
@@ -44,7 +44,7 @@ func TestMCPServeHistoryTools(t *testing.T) {
 	if err := os.WriteFile(cfg, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if names, _ := serveToolNames(t, root, "--eval-config", cfg); len(names) != 6 || hasHistory(names) {
+	if names, _ := serveToolNames(t, root, "--eval-config", cfg); len(names) != 7 || hasHistory(names) {
 		t.Fatalf("--eval-config: %v", names)
 	}
 

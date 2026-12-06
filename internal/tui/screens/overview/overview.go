@@ -110,6 +110,10 @@ func (d Data) Inbox() []Inbox {
 		out = append(out, Inbox{Level: "warn", Key: "overview.inbox.knowledge_relocated", Count: p.KnowledgeRelocated, Target: actions.Knowledge,
 			Commands: []string{"bint knowledge verify --apply"}})
 	}
+	if p.KnowledgeOutdatedProposed > 0 {
+		out = append(out, Inbox{Level: "warn", Key: "overview.inbox.knowledge_outdated_proposed", Count: p.KnowledgeOutdatedProposed, Target: actions.Knowledge,
+			Commands: []string{"bint knowledge verdicts"}})
+	}
 	kRows := len(p.KnowledgeBatches)
 	if p.KnowledgeOther > 0 {
 		kRows++

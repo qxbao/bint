@@ -167,6 +167,9 @@ overview.inbox.knowledge_stale:
 overview.inbox.knowledge_relocated:
   one: "{count} knowledge item moved (lines shifted)"
   other: "{count} knowledge items moved (lines shifted)"
+overview.inbox.knowledge_outdated_proposed:
+  one: "{count} knowledge item proposed for removal — see Knowledge › Verdicts"
+  other: "{count} knowledge items proposed for removal — see Knowledge › Verdicts"
 overview.inbox.knowledge_many:
   one: "{count} knowledge item awaiting review"
   other: "{count} knowledge items awaiting review"
@@ -384,6 +387,7 @@ kn.revalidate.stopped: "Stopped by the budget: {reason}."
 kn.revalidate.spent: "Spent ${usd}."
 kn.revalidate.hint: "Verdicts do not change state: approve (f) or remove (d) in the list."
 kn.verdicts.none: "No agent verdicts yet. Agents save them with bint knowledge verdict (skill b-knowledge-audit)."
+kn.verdicts.remove: "proposed for removal"
 kn.verdicts.old: "outdated verdict"
 kn.verdicts.noapply: "not applicable"
 kn.verdicts.proposed: "proposed evidence:"

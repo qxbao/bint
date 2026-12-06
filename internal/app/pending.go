@@ -55,10 +55,12 @@ type PendingWorkReport struct {
 	// KnowledgeStale: mục còn hiệu lực có kiểm tra mức lỗi (fingerprint đổi, bằng chứng mất); KnowledgeRelocated:
 	// mục chỉ dời dòng (cảnh báo relocated). Kết quả Verifier như `bint knowledge verify`, không áp chuyển trạng thái.
 	KnowledgeStale, KnowledgeRelocated int
-	Components                         []PendingComponent
-	BlockedTasks                       []PendingTask
-	Proposals                          []PendingProposal
-	EvalCandidates                     []string
+	// KnowledgeOutdatedProposed: mục còn hiệu lực mà agent đã đề xuất gỡ (nhận định outdated còn áp được, chưa có người áp).
+	KnowledgeOutdatedProposed int
+	Components                []PendingComponent
+	BlockedTasks              []PendingTask
+	Proposals                 []PendingProposal
+	EvalCandidates            []string
 	// Doctor: chỉ các kiểm tra mức warn và fail (gồm cấu hình theo mẫu cũ, skill lệch phiên bản);
 	// DoctorAll là báo cáo đầy đủ (để Tổng quan đếm mà không chạy doctor lần hai).
 	Doctor    []Check
@@ -174,6 +176,15 @@ func PendingWorkWith(ctx context.Context, dir string, o PendingOptions) (*Pendin
 						rep.KnowledgeRelocated++
 						break
 					}
+				}
+			}
+		}
+		if vs, err := LatestVerdicts(ctx, k); err != nil {
+			fail(PendingSrcKnowledge, err)
+		} else {
+			for _, it := range items {
+				if sv, ok := vs[it.ID]; ok && it.Active() && sv.Verdict == VerdictOutdated && !sv.Stale {
+					rep.KnowledgeOutdatedProposed++
 				}
 			}
 		}

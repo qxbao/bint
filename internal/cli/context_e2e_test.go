@@ -84,7 +84,7 @@ func TestContextEngineEndToEnd(t *testing.T) {
 	if r := resp[1]["result"].(map[string]any); r["protocolVersion"] != "2025-06-18" {
 		t.Fatalf("initialize: %v", r)
 	}
-	if tools := resp[2]["result"].(map[string]any)["tools"].([]any); len(tools) != 6 {
+	if tools := resp[2]["result"].(map[string]any)["tools"].([]any); len(tools) != 7 {
 		t.Fatalf("tools: %d", len(tools))
 	}
 	text := func(id int) (string, bool) {

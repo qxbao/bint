@@ -364,6 +364,9 @@ func (m *Model) panelResult(p *panel, r actions.ResultMsg) tea.Cmd {
 			case !r.Actionable:
 				note = " [" + m.t("kn.verdicts.noapply") + "]"
 			}
+			if r.Verdict == app.VerdictOutdated && r.Actionable {
+				note += " [" + m.t("kn.verdicts.remove") + "]"
+			}
 			who := r.Harness
 			if r.Model != "" {
 				who += "/" + r.Model

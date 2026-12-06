@@ -136,3 +136,39 @@ func TestForTask(t *testing.T) {
 		t.Fatalf("vượt ngân sách: %d", p.Tokens)
 	}
 }
+
+// Mục có bằng chứng lệch hoặc tệp bằng chứng mất được đánh dấu "có dấu hiệu lỗi thời" ngay trong gói, kèm hướng dẫn ghi nhận định.
+func TestPackMarksSuspectItems(t *testing.T) {
+	e, its := setup(t)
+	gone := item("warning", "verified", "Dùng hàm đã xoá", "Gọi Legacy().", "internal/db/**")
+	gone.Evidence = []knowledge.Evidence{{Path: "internal/db/legacy.go", Lines: "1", Fingerprint: "lines:0000000000000000"}}
+	e.Items = append(e.Items, gone)
+
+	p := e.ForPaths([]string{"internal/db/db.go"}, nil)
+	byID := map[string]Entry{}
+	for _, en := range p.Entries {
+		byID[en.ID] = en
+	}
+	changed, ok := byID[its["staleRef"].ID]
+	if !ok || !changed.Suspect || len(changed.Notes) == 0 || !strings.HasPrefix(changed.Notes[0], SuspectPrefix) {
+		t.Fatalf("bằng chứng đổi phải bị đánh dấu: %+v", changed)
+	}
+	missing, ok := byID[gone.ID]
+	if !ok || !missing.Suspect || !strings.Contains(missing.Notes[0], "không còn tồn tại") {
+		t.Fatalf("tệp bằng chứng mất là tín hiệu mạnh: %+v", missing)
+	}
+	if r, strong := e.Suspect(gone); r == "" || !strong {
+		t.Fatalf("Suspect(gone) = %q, %v", r, strong)
+	}
+	if byID[its["dbRule"].ID].Suspect {
+		t.Fatal("mục khoẻ không được đánh dấu")
+	}
+	out := p.Render()
+	if !strings.Contains(out, "⚠ "+SuspectPrefix) || !strings.Contains(out, "knowledge_verdict") {
+		t.Fatalf("gói phải có dấu hiệu và hướng dẫn nhận định:\n%s", out)
+	}
+	// Gói không có mục đáng ngờ thì không thêm hướng dẫn.
+	if clean := e.ForPaths([]string{"internal/api/h.go"}, nil).Render(); strings.Contains(clean, "knowledge_verdict") {
+		t.Fatalf("gói sạch không được kèm hướng dẫn:\n%s", clean)
+	}
+}

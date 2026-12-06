@@ -268,3 +268,55 @@ func (b *EvalBackend) Observe(ctx context.Context, o mcpserver.Observation) (str
 	ctxengine.AppendLog(b.Log, ctxengine.LogLine{Channel: "observe"})
 	return "", nil
 }
+
+// Suspect cho Get/knowledge_get: lý do mục có dấu hiệu lỗi thời (rỗng nếu không thấy).
+func (b *RepoBackend) Suspect(ctx context.Context, it *knowledge.Item) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	c, err := b.engine(ctx)
+	if err != nil {
+		return ""
+	}
+	r, _ := c.Engine.Suspect(it)
+	return r
+}
+
+// RecordVerdict lưu nhận định của agent cho từng mục (knowledge_verdict). Không đổi trạng thái; người áp sau.
+func (b *RepoBackend) RecordVerdict(ctx context.Context, v mcpserver.Verdict) ([]string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	c, err := b.engine(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ok, bad []string
+	for _, id := range v.IDs {
+		rv, err := RecordVerdict(ctx, c.K, VerdictOptions{Ref: id, Verdict: v.Verdict, Reason: v.Reason,
+			Path: v.Path, Lines: v.Lines, Symbol: v.Symbol})
+		if err != nil {
+			bad = append(bad, id+": "+err.Error())
+			continue
+		}
+		ok = append(ok, rv.ID)
+	}
+	if len(ok) == 0 {
+		return nil, fmt.Errorf("không lưu được nhận định: %s", strings.Join(bad, "; "))
+	}
+	return ok, nil
+}
+
+func (b *EvalBackend) Suspect(ctx context.Context, it *knowledge.Item) string {
+	r, _ := b.Engine.Suspect(it)
+	return r
+}
+
+// RecordVerdict ở thư mục đánh giá cô lập: chỉ ghi nhật ký, không lưu nhận định.
+func (b *EvalBackend) RecordVerdict(ctx context.Context, v mcpserver.Verdict) ([]string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	ok, err := resolveIDs(b.Engine, v.IDs)
+	if err == nil {
+		ctxengine.AppendLog(b.Log, ctxengine.LogLine{Channel: "verdict", IDs: ok})
+	}
+	return ok, err
+}

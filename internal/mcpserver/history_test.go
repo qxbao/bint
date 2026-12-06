@@ -60,14 +60,14 @@ func toolNames(t *testing.T, s *Server) []string {
 func TestHistoryToolsRegistration(t *testing.T) {
 	base := New("bint", "t", "x")
 	RegisterTools(base, nil)
-	if n := toolNames(t, base); len(n) != 6 {
+	if n := toolNames(t, base); len(n) != 7 {
 		t.Fatalf("không đăng ký lịch sử: %v", n)
 	}
 	s := New("bint", "t", "x")
 	RegisterTools(s, nil)
 	RegisterHistoryTools(s, &fakeHistory{}, 10)
 	n := toolNames(t, s)
-	if len(n) != 8 || n[6] != "history_for_paths" || n[7] != "run_get" {
+	if len(n) != 9 || n[7] != "history_for_paths" || n[8] != "run_get" {
 		t.Fatalf("tools = %v", n)
 	}
 }

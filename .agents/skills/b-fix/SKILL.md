@@ -37,6 +37,8 @@ When you are called again after review: read the unresolved findings and fix exa
 With Bint's MCP tools (`context_for_task`, `context_for_paths`) use them; without them run
 `bint context --paths <files you will edit>`. When you apply a knowledge entry (`[k:<id>]`), report the citation
 (`cite_knowledge`, or `bint knowledge cite <id>`).
+If a served entry contradicts the current code (or is marked `⚠ có dấu hiệu lỗi thời`), do not silently ignore it: record a proposal with MCP `knowledge_verdict` or
+`bint knowledge verdict <id> --verdict outdated|fix-evidence --reason "<file:line>"`. A human applies it.
 
 ## Step 3 — Hypothesis first, fix second
 

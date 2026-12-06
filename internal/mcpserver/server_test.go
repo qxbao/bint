@@ -122,11 +122,11 @@ func TestProxyInitializeListAndError(t *testing.T) {
 	}
 	send(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	tools := recv()["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 6+2 {
-		t.Fatalf("%d tool, muốn 6 của Bint + 2 của proxy", len(tools))
+	if len(tools) != 7+2 {
+		t.Fatalf("%d tool, muốn 7 của Bint + 2 của proxy", len(tools))
 	}
-	if tools[6].(map[string]any)["x-extra"] == nil {
-		t.Errorf("mô tả tool của proxy phải giữ nguyên trường lạ: %v", tools[6])
+	if tools[7].(map[string]any)["x-extra"] == nil {
+		t.Errorf("mô tả tool của proxy phải giữ nguyên trường lạ: %v", tools[7])
 	}
 	send(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cg_fail"}}`)
 	r := recv()["result"].(map[string]any)
@@ -164,8 +164,8 @@ func TestNoProxyUnchanged(t *testing.T) {
 	RegisterTools(s, nil)
 	send, recv, closeIn := serve(t, s)
 	send(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	if n := len(recv()["result"].(map[string]any)["tools"].([]any)); n != 6 {
-		t.Errorf("%d tool, muốn 6", n)
+	if n := len(recv()["result"].(map[string]any)["tools"].([]any)); n != 7 {
+		t.Errorf("%d tool, muốn 7", n)
 	}
 	closeIn()
 }

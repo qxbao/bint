@@ -15,6 +15,21 @@ công cụ cite_knowledge (hoặc ghi mã [k:<id>] trong câu trả lời).
 
 const footer = "</bint-context>\n"
 
+// suspectHint đi sau gói có mục bị đánh dấu lỗi thời: hướng dẫn agent ghi nhận định thay vì lẳng lặng bỏ qua.
+const suspectHint = "Mục có dấu ⚠ lỗi thời: đối chiếu với mã hiện tại; nếu nội dung đã sai, gọi knowledge_verdict " +
+	"(hoặc `bint knowledge verdict`) với outdated hoặc fix-evidence kèm lý do. Chỉ là đề xuất, người duyệt mới gỡ."
+
+func (p Pack) hasSuspect() bool {
+	for _, es := range [][]Entry{p.Entries, p.Lessons} {
+		for _, e := range es {
+			if e.Suspect {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 var sections = []struct{ label, title string }{
 	{LabelRule, "Quy tắc bắt buộc"},
 	{LabelWarning, "Điểm dễ sai"},
@@ -111,6 +126,9 @@ func (p Pack) Render() string {
 		for _, e := range p.Lessons {
 			b.WriteString(renderEntry(e))
 		}
+	}
+	if p.hasSuspect() {
+		fmt.Fprintf(&b, "\n%s\n", suspectHint)
 	}
 	if len(p.Omitted) > 0 {
 		n := 0

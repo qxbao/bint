@@ -60,6 +60,8 @@ bint context --paths <files to edit>   # rules by path
 
 When you apply a knowledge entry (`[k:<id>]`), report the citation: MCP tool `cite_knowledge`, or
 `bint knowledge cite <id>` without MCP.
+If a served entry contradicts the current code (or is marked `⚠ có dấu hiệu lỗi thời`), do not silently ignore it: record a proposal with MCP `knowledge_verdict` or
+`bint knowledge verdict <id> --verdict outdated|fix-evidence --reason "<file:line>"`. A human applies it.
 
 <!-- bint:anchor project-rules -->
 <!-- bint:anchor-end project-rules -->

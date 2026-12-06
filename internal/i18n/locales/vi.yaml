@@ -166,6 +166,9 @@ overview.inbox.knowledge_stale:
 overview.inbox.knowledge_relocated:
   one: "{count} mục tri thức dời dòng"
   other: "{count} mục tri thức dời dòng"
+overview.inbox.knowledge_outdated_proposed:
+  one: "{count} mục tri thức được đề xuất gỡ — xem Tri thức › Nhận định"
+  other: "{count} mục tri thức được đề xuất gỡ — xem Tri thức › Nhận định"
 overview.inbox.knowledge_many:
   one: "{count} mục tri thức chờ duyệt"
   other: "{count} mục tri thức chờ duyệt"
@@ -383,6 +386,7 @@ kn.revalidate.stopped: "Dừng vì ngân sách: {reason}."
 kn.revalidate.spent: "Đã tiêu ${usd}."
 kn.revalidate.hint: "Nhận định không đổi trạng thái: duyệt (f) hoặc loại bỏ (d) ở danh sách."
 kn.verdicts.none: "Chưa có nhận định nào của agent. Agent lưu bằng bint knowledge verdict (skill b-knowledge-audit)."
+kn.verdicts.remove: "đề xuất gỡ"
 kn.verdicts.old: "nhận định đã cũ"
 kn.verdicts.noapply: "không áp được"
 kn.verdicts.proposed: "bằng chứng đề xuất:"

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"bint/internal/knowledge"
+	"bint/internal/mcpserver"
 )
 
 func writeSrc(t *testing.T, root, rel, body string) {
@@ -245,5 +246,41 @@ func TestAuditAllFlagsUnenforcedRules(t *testing.T) {
 		if it.ID == held.Item.ID && (len(it.EnforcedBy) != 1 || it.EnforcedBy[0].Path != "src/f00.go") {
 			t.Fatalf("enforced_by không được lưu: %+v", it.EnforcedBy)
 		}
+	}
+}
+
+// Agent đề xuất gỡ qua MCP (RepoBackend.RecordVerdict): chỉ lưu nhận định, mục giữ nguyên trạng thái; Tổng quan đếm đề xuất
+// gỡ; verdict lạ bị từ chối.
+func TestMCPVerdictProposesRemoval(t *testing.T) {
+	root, good, _ := seedKnowledge(t, 2, "nguon:dexuatgo")
+	ctx := context.Background()
+	k, _ := OpenKnowledge(ctx, root)
+	if _, err := ApproveKnowledge(ctx, k, ApproveOptions{Refs: good}); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDECODE", "1") // agent
+	b := &RepoBackend{Dir: root}
+	defer b.Close()
+	if _, err := b.RecordVerdict(ctx, mcpserver.Verdict{IDs: good[:1], Verdict: "bogus", Reason: "x"}); err == nil {
+		t.Fatal("verdict lạ phải bị từ chối")
+	}
+	ids, err := b.RecordVerdict(ctx, mcpserver.Verdict{IDs: []string{good[0], "khong-co-muc-nay"}, Verdict: VerdictOutdated, Reason: "src/f00.go:3 đã bỏ"})
+	if err != nil || len(ids) != 1 || ids[0] != good[0] {
+		t.Fatalf("ids=%v err=%v", ids, err)
+	}
+	latest, err := LatestVerdicts(ctx, k)
+	if err != nil || latest[good[0]].Verdict != VerdictOutdated {
+		t.Fatalf("%+v %v", latest, err)
+	}
+	k2, _ := OpenKnowledge(ctx, root)
+	all, _, _ := k2.Items()
+	for _, it := range all {
+		if it.ID == good[0] && it.Status != knowledge.StatusVerified {
+			t.Fatalf("agent không được đổi trạng thái: %s", it.Status)
+		}
+	}
+	rep, err := PendingWork(ctx, root)
+	if err != nil || rep.KnowledgeOutdatedProposed != 1 {
+		t.Fatalf("đề xuất gỡ = %d (%v)", rep.KnowledgeOutdatedProposed, err)
 	}
 }

@@ -69,8 +69,10 @@ type Entry struct {
 	Reasons []string `json:"reasons"`
 	// Notes: cảnh báo đi kèm (chưa duyệt, bằng chứng đã đổi...).
 	Notes []string `json:"notes,omitempty"`
-	Score float64  `json:"score"`
-	item  *knowledge.Item
+	// Suspect: mục có dấu hiệu lỗi thời (stale hoặc bằng chứng lệch); Render thêm hướng dẫn ghi nhận định.
+	Suspect bool    `json:"suspect,omitempty"`
+	Score   float64 `json:"score"`
+	item    *knowledge.Item
 }
 
 // Omission là mục khớp nhưng không được đưa vào và lý do.
@@ -134,30 +136,51 @@ func (e *Engine) eligible(it *knowledge.Item) (bool, string) {
 	return true, ""
 }
 
+// SuspectPrefix mở đầu ghi chú của mục có dấu hiệu lỗi thời (cho người đọc gói và cho kiểm thử).
+const SuspectPrefix = "có dấu hiệu lỗi thời: "
+
+// Suspect cho biết mục có dấu hiệu lỗi thời lúc được phục vụ: đã ở trạng thái stale, hoặc bằng chứng không còn / đã đổi so với
+// fingerprint. Kiểm rẻ (chỉ đọc tệp bằng chứng). Chỉ đọc, không đổi trạng thái. strong: tệp bằng chứng không còn nữa.
+func (e *Engine) Suspect(it *knowledge.Item) (reason string, strong bool) {
+	switch it.Status {
+	case knowledge.StatusStale:
+		r := "bằng chứng đã đổi, chờ xác thực lại"
+		if it.StatusReason != "" {
+			r += " (" + it.StatusReason + ")"
+		}
+		return r, false
+	case knowledge.StatusVerified:
+	default:
+		return "", false
+	}
+	if e.Src == nil {
+		return "", false
+	}
+	for _, ev := range it.Evidence {
+		b, ok := e.Src.Read(ev.Path)
+		if !ok {
+			return fmt.Sprintf("tệp bằng chứng %s không còn tồn tại (tín hiệu mạnh)", ev.Path), true
+		}
+		if c := knowledge.CheckEvidence(ev, b); c.Status == knowledge.EvChanged {
+			r := fmt.Sprintf("bằng chứng %s đã đổi kể từ khi xác thực", ev.String())
+			if c.Detail != "" {
+				r += " (" + c.Detail + ")"
+			}
+			return r, false
+		}
+	}
+	return "", false
+}
+
 // classify gán nhãn và ghi chú theo trạng thái và độ tươi của bằng chứng.
 func (e *Engine) classify(it *knowledge.Item) (string, []string) {
 	var notes []string
 	if it.Status == knowledge.StatusCandidate {
 		return LabelReference, []string{"chưa được duyệt — kiểm tra lại trước khi dựa vào"}
 	}
-	if it.Status == knowledge.StatusStale {
-		n := "lỗi thời: bằng chứng đã đổi, chờ xác thực lại"
-		if it.StatusReason != "" {
-			n += " (" + it.StatusReason + ")"
-		}
-		return LabelReference, []string{n}
-	}
-	// verified: kiểm tra bằng chứng ngay lúc truy xuất (mục 8.2 bước 5).
-	if e.Src != nil {
-		for _, ev := range it.Evidence {
-			b, ok := e.Src.Read(ev.Path)
-			if !ok {
-				return LabelReference, []string{fmt.Sprintf("bằng chứng %s không còn — có thể lỗi thời", ev.Path)}
-			}
-			if c := knowledge.CheckEvidence(ev, b); c.Status == knowledge.EvChanged {
-				return LabelReference, []string{fmt.Sprintf("bằng chứng %s đã đổi kể từ khi xác thực — có thể lỗi thời", ev.String())}
-			}
-		}
+	// stale, hoặc verified mà bằng chứng lệch: kiểm tra ngay lúc truy xuất (mục 8.2 bước 5).
+	if r, _ := e.Suspect(it); r != "" {
+		return LabelReference, []string{SuspectPrefix + r}
 	}
 	switch {
 	case it.Origin.ThirdParty:
@@ -175,7 +198,7 @@ func (e *Engine) entry(it *knowledge.Item, reasons []string, score float64) Entr
 	label, notes := e.classify(it)
 	en := Entry{ID: it.ID, Type: it.Type, Status: it.Status, Label: label, Title: it.Title, Body: it.Body,
 		Scope: it.Scope.Paths, Origin: it.Origin.Kind, Reviewed: it.ReviewedBy, Reasons: reasons, Notes: notes,
-		Score: score, item: it}
+		Score: score, item: it, Suspect: len(notes) > 0 && strings.HasPrefix(notes[0], SuspectPrefix)}
 	for _, ev := range it.Evidence {
 		en.Evidence = append(en.Evidence, ev.String())
 	}

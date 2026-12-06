@@ -86,7 +86,7 @@ func (e *shimEnv) shim(o ShimOptions) *Shim {
 	return s
 }
 
-// mcpClient chạy mcpserver (6 tool của Bint + Shim làm Proxy) qua io.Pipe như `bint mcp serve` qua stdio.
+// mcpClient chạy mcpserver (7 tool của Bint + Shim làm Proxy) qua io.Pipe như `bint mcp serve` qua stdio.
 type mcpClient struct {
 	t    *testing.T
 	in   *io.PipeWriter
@@ -167,7 +167,7 @@ func (c *mcpClient) call(name string, args any) (map[string]any, toolOut) {
 	return res, out
 }
 
-var bintToolNames = []string{"context_for_task", "context_for_paths", "knowledge_search", "knowledge_get", "cite_knowledge", "report_observation"}
+var bintToolNames = []string{"context_for_task", "context_for_paths", "knowledge_search", "knowledge_get", "cite_knowledge", "knowledge_verdict", "report_observation"}
 
 func hasAll(have []string, want ...string) bool {
 	for _, w := range want {
@@ -180,7 +180,7 @@ func hasAll(have []string, want ...string) bool {
 
 // ---- kiểm thử ----
 
-// tools/list gồm 6 tool của Bint cùng tool của service được cấp với tên <tiền tố>_<tool>; gọi cg_explore tới upstream với
+// tools/list gồm 7 tool của Bint cùng tool của service được cấp với tên <tiền tố>_<tool>; gọi cg_explore tới upstream với
 // tên codegraph_explore, kết quả về nguyên vẹn.
 func TestShimForwardsWithPrefix(t *testing.T) {
 	h := newHarness(t, nil)
@@ -200,7 +200,7 @@ func TestShimForwardsWithPrefix(t *testing.T) {
 		t.Errorf("không có lỗi nào để báo: %q", ins)
 	}
 	names := c.toolNames()
-	if !hasAll(names, bintToolNames...) || !hasAll(names, "cg_explore", "cg_status") || len(names) != 8 {
+	if !hasAll(names, bintToolNames...) || !hasAll(names, "cg_explore", "cg_status") || len(names) != 9 {
 		t.Fatalf("tools/list: %v", names)
 	}
 	res, out := c.call("cg_explore", map[string]any{"echo": "DU-LIEU"})
@@ -270,7 +270,7 @@ func TestTwoShimsRaceToStartDaemon(t *testing.T) {
 	}
 }
 
-// Daemon không lên trong hạn: shim vẫn phục vụ đủ 6 tool của Bint, instructions nêu service lỗi kèm lý do; không treo quá hạn.
+// Daemon không lên trong hạn: shim vẫn phục vụ đủ 7 tool của Bint, instructions nêu service lỗi kèm lý do; không treo quá hạn.
 func TestShimDaemonUnavailable(t *testing.T) {
 	testutil.Isolate(t)
 	for name, start := range map[string]func(context.Context, string) (Info, error){
@@ -299,7 +299,7 @@ func TestShimDaemonUnavailable(t *testing.T) {
 				t.Errorf("instructions thiếu lý do: %q", ins)
 			}
 			if got := c.toolNames(); !slices.Equal(got, bintToolNames) {
-				t.Errorf("phải vẫn đủ 6 tool của Bint: %v", got)
+				t.Errorf("phải vẫn đủ 7 tool của Bint: %v", got)
 			}
 			if res, _ := c.call("context_for_task", nil); res == nil {
 				t.Error("tool của Bint phải vẫn gọi được")
