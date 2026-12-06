@@ -23,10 +23,10 @@ One line per principle; open the leaf file when its trigger fits. Each leaf is s
 | [fix-root-causes](fix-root-causes.md) | debugging: fix the first place the system went wrong; a guard is a fix only when the state it handles is legitimate |
 | [encode-lessons-in-structure](encode-lessons-in-structure.md) | writing the same instruction a second time, or a recurring correction: encode it as a check, not more text |
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- Nguyên tắc không thắng cổng của Bint: phạm vi sửa (`scope.allow`), lệnh kiểm chứng, duyệt người và ngân sách luôn đứng trên.
-- Trong `bint run`: không sinh agent con để áp nguyên tắc (ví dụ thử nhiều phương án song song); làm tuần tự trong phiên.
-- `prove-it-works` ở Bint nghĩa là bằng chứng chạy được: `bint task criteria … --evidence "<lệnh + kết quả>"`, test mục tiêu xanh, hoặc
-  skill `verify-<app>` của dự án khi có.
-- `encode-lessons-in-structure` đi cùng `/retro`: lỗi lặp lại thành check/test; tri thức (`bint knowledge add`) chỉ cho phán đoán.
+- A principle never beats Bint's gates: the edit scope (`scope.allow`), the verify command, human approval and the budget always rank above it.
+- Inside `bint run`: spawn no sub-agents to apply a principle (for example trying several options in parallel); work sequentially in the session.
+- Under Bint, `prove-it-works` means runnable evidence: `bint task criteria … --evidence "<command + result>"` (written in the user's language, Vietnamese by default), the goal test green, or the
+  project's `verify-<app>` skill when there is one.
+- `encode-lessons-in-structure` goes with `/retro`: a recurring mistake becomes a check/test; knowledge (`bint knowledge add`) is only for judgment.

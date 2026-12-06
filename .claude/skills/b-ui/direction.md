@@ -1,84 +1,84 @@
-# Hợp đồng, hướng thiết kế và quy tắc theo loại màn
+# Contract, design direction and per-screen-type rules
 
-Nạp theo chế độ đã chọn ở SKILL.md Bước 1. Mỗi mục độc lập; đừng đọc mục không thuộc chế độ của mình.
+Loaded by the mode chosen in SKILL.md Step 1. Each section is independent; do not read sections outside your mode.
 
-Con số và lựa chọn ở mục 3, 4 là mặc định khi hệ thiết kế và đề bài không nói gì, không phải luật: hệ của dự án, đối tượng (trẻ em, màn
-cảm ứng, người lớn tuổi) và F12 thắng chúng.
+The numbers and choices in sections 3 and 4 are defaults when the design system and the task text are silent, not laws: the project's system, the audience (children,
+touch screens, older users) and F12 beat them.
 
-## 1. Hợp đồng thiết kế (mọi chế độ trừ component, audit)
+## 1. Design contract (every mode except component and audit)
 
-4–6 dòng, viết trước khi code:
+4–6 lines, written before coding, in the user's language (labels and values; the English labels below are a template):
 
 ```
-Việc: <màn này giúp ai làm gì, một câu>
-Hành động chính: <một hành động; hành động phụ nếu có>
-Trạng thái: <rỗng | đang tải | lỗi | không quyền | dữ liệu dài/nhiều — cái nào áp dụng, hiển thị gì>
-Responsive: <375px xếp thế nào, phần nào gọn lại, phần nào ẩn sau menu>
-Loại: <REFLEX chủ động tránh ở màn này, ví dụ R7 lưới card đều, R13 hero khuôn mẫu>
+Job: <who this screen helps do what, one sentence>
+Primary action: <one action; secondary action if any>
+States: <empty | loading | error | no permission | long/much data — whichever apply, and what is shown>
+Responsive: <how 375px stacks, what condenses, what hides behind a menu>
+Avoid: <REFLEX actively avoided on this screen, e.g. R7 equal-card grid, R13 template hero>
 ```
 
-Có ảnh/màn tham chiếu (người dùng đưa, hoặc màn tốt có sẵn trong repo) thì lấy **cấu trúc và tỉ lệ**, dựng lại bằng component, token và
-nội dung của sản phẩm này; không chép thương hiệu hay bố cục nguyên xi.
+With a reference image/screen (supplied by the user, or a good screen already in the repo) take its **structure and proportions**, rebuild with this product's
+components, tokens and content; do not copy the brand or layout verbatim.
 
-## 2. Hướng 5 dòng (chỉ trang/nhận diện mới, làm lại mức nặng)
+## 2. 5-line direction (new page/identity only, heavy redo)
 
-Rút từ việc sản phẩm làm và cho ai, không từ xu hướng:
+Derive from what the product does and for whom, not from trends:
 
-- **Sản phẩm**: làm gì, cho ai, một câu thường.
-- **Tính cách**: 2–3 từ cụ thể ("điềm tĩnh, chính xác, hơi ấm"). Cấm: clean, modern, sleek, minimal, premium — chúng tả mọi template.
-- **Thế giới**: nơi chốn hay chất liệu sản phẩm thuộc về (app ghi chú gần giấy và mực; công cụ giám sát gần đồng hồ đo và ca đêm). Nó quyết
-  định sắc của màu trung tính, accent và hình minh hoạ.
-- **Khoảnh khắc**: 1–2 chỗ màn được giàu màu và chi tiết, chọn từ thứ sản phẩm hiển thị (biểu đồ chính, vật thể dựng bằng mã, ảnh thật).
-- **Chữ ký**: một chi tiết nhỏ chỉ sản phẩm này có, dùng nhất quán (chấm trạng thái sống cho công cụ giám sát, keycap cho công cụ dev).
+- **Product**: what it does, for whom, one plain sentence.
+- **Personality**: 2–3 concrete words ("calm, precise, slightly warm"). Banned: clean, modern, sleek, minimal, premium — they describe every template.
+- **World**: the place or material the product belongs to (a notes app is near paper and ink; a monitoring tool is near gauges and night shifts). It decides
+  the tint of the neutrals, the accent and the illustrations.
+- **Moment**: 1–2 places where the screen is rich in color and detail, chosen from what the product displays (main chart, an object built in code, a real photo).
+- **Signature**: one small detail only this product has, used consistently (a live status dot for a monitoring tool, a keycap for a dev tool).
 
-Sản phẩm có thương hiệu thật (logo, màu, font không phải "slop") thì giữ và dựng hướng quanh nó. Gradient tím–xanh, sparkle, glow không tính
-là thương hiệu trừ khi người dùng nói vậy.
+A product with a real brand (logo, color, font that is not "slop"): keep it and build the direction around it. Purple–blue gradient, sparkle, glow do not count
+as a brand unless the user says so.
 
-## 3. Màn app (dashboard, cài đặt, bảng quản trị, form, công cụ)
+## 3. App screens (dashboard, settings, admin table, form, tool)
 
-- Nền, bề mặt, viền, chữ dùng thang trung tính; màu nằm ở nội dung (biểu đồ, trạng thái, con số quan trọng). Nền ngả cam/nâu/xanh là quá.
-- Ba vai chữ: chính, phụ, mờ. Một accent trong khung, dùng hiếm: hành động chính, mục đang chọn, con số quan trọng nhất.
-- Tỉ lệ app thật: khung lấp viewport, sidebar ~240–280px, nội dung co giãn (thường giới hạn ~1440–1600px), trang dài theo nội dung. Không ép
-  app vào một cột hẹp căn giữa.
-- Mật độ: nav và bảng là phần dày nhất (hàng ~32–36px); card 20–24px padding; mép trang 24–32px.
-- Thẻ số liệu là số: nhãn, con số lớn, mức đổi kèm mốc so sánh ("+12% so với tháng trước"). Không nhét sparkline, icon trang trí cho đầy.
-- Biểu đồ có thứ bậc: một biểu đồ chính lớn nhất; phần dữ liệu khác nhỏ hơn và khác loại (danh sách xếp hạng, bảng ngắn). Một accent mỗi
-  biểu đồ; nhiều sắc chỉ khi phải phân biệt chuỗi. Loại biểu đồ theo dữ liệu: xu hướng → đường, so sánh → cột, tỉ phần → một thanh chồng.
-- Số dùng `tabular-nums` và một định dạng trên cả màn.
-- Không ảnh sinh/hero cho màn app; khoảnh khắc đến từ chính sản phẩm (biểu đồ chăm chút, dữ liệu thật, trạng thái sống).
-- Lưới có nhịp: 3–4 thẻ số nhỏ trên một biểu đồ rộng, hoặc biểu đồ rộng cạnh danh sách hẹp; tránh hàng thẻ bằng nhau cùng nội dung.
+- Background, surface, border, text use the neutral scale; color lives in the content (charts, status, key numbers). A background tilted orange/brown/blue is too much.
+- Three text roles: primary, secondary, muted. One accent per frame, used sparingly: primary action, selected item, the most important number.
+- Real-app proportions: the frame fills the viewport, sidebar ~240–280px, content flexes (usually capped at ~1440–1600px), page length follows content. Do not squeeze
+  an app into a narrow centered column.
+- Density: nav and tables are the densest part (rows ~32–36px); cards 20–24px padding; page margin 24–32px.
+- A metric card is a number: label, big figure, change with its comparison ("+12% vs last month"). Do not stuff in sparklines or decorative icons to fill space.
+- Charts have hierarchy: one main chart, largest; other data smaller and of a different kind (ranked list, short table). One accent per
+  chart; several hues only when series must be told apart. Chart type follows data: trend → line, comparison → bars, share → one stacked bar.
+- Numbers use `tabular-nums` and one format across the screen.
+- No generated image/hero for app screens; the moment comes from the product itself (a well-made chart, real data, live status).
+- A grid with rhythm: 3–4 small metric cards above one wide chart, or a wide chart beside a narrow list; avoid a row of equal cards with the same content.
 
-## 4. Trang (landing, marketing) và kế hoạch token
+## 4. Pages (landing, marketing) and the token plan
 
-Làm hai lượt trước khi code:
+Do two passes before coding:
 
-1. **Kế hoạch token gọn**: 4–6 màu đặt tên kèm hex; font và vai (một họ, hoặc hai họ khác hẳn nhau); ý tưởng bố cục bằng một câu + phác ASCII
-   (căn trái/giữa ra sao); 2–3 nguyên tắc riêng của trang này.
-2. **Soát "mặc định?"**: với từng phần, hỏi một đề bài tương tự có ra đúng thứ này không; nếu có, đổi phần đó và ghi đổi gì, vì sao. Đặc biệt
-   so với các cụm R12 và R13 của floor.md.
+1. **Compact token plan**: 4–6 named colors with hex; fonts and roles (one family, or two clearly different); the layout idea in one sentence + an ASCII sketch
+   (how it aligns left/center); 2–3 principles specific to this page.
+2. **"Default?" check**: for each part, ask whether a similar prompt would produce exactly this; if so, change that part and record what changed and why. Check especially
+   against the R12 and R13 clusters of floor.md.
 
-Rồi dựng:
+Then build:
 
-- Hero mở bằng thứ đặc trưng nhất của chủ đề (ảnh thật, sản phẩm đang chạy, một con số là lời chào hàng). Tiêu đề, một câu và hành động
-  chính thấy trọn ở 1280×800 không cuộn. Tiêu đề dài căn trái; căn giữa chỉ cho 1–2 dòng ngắn.
-- Một hành động chính, tối đa một hành động phụ. Nav yên: logo, các link có sẵn, một nút.
-- Dòng chữ < 80 ký tự; chữ thân ≥ 16px; cỡ chữ theo thang; phân bậc bằng cỡ và màu hơn là độ đậm.
-- Táo bạo ở một chỗ, phần còn lại kỷ luật; bỏ trang trí không phục vụ đề bài ("nhìn gương, bỏ bớt một món").
-- Container giới hạn và căn giữa: màn 1920px thì lề rộng ra, độ dài dòng và lưới không giãn.
-- Trang dùng chữ sẵn có của người dùng; thiếu ảnh/số thật thì để chỗ trống đúng kích thước, không bịa.
+- The hero opens with the most characteristic thing of the topic (a real photo, the running product, a number as the pitch). Heading, one sentence and the primary
+  action fully visible at 1280×800 without scrolling. Long headings left-aligned; centered only for 1–2 short lines.
+- One primary action, at most one secondary. Quiet nav: logo, the existing links, one button.
+- Lines < 80 characters; body text ≥ 16px; sizes from a scale; build hierarchy with size and color rather than weight.
+- Bold in one place, disciplined elsewhere; drop decoration that does not serve the brief ("look in the mirror, take one thing off").
+- A bounded, centered container: on a 1920px screen the margins widen, line length and grid do not stretch.
+- The page uses the user's existing copy; missing images/real numbers get a correctly sized empty slot, not invention.
 
-## 5. Làm lại (polish, redesign, unslop)
+## 5. Redo (polish, redesign, unslop)
 
-1. **Nhìn**: tìm tệp dựng màn; render được thì chụp để đánh giá thứ người dùng thấy, không chỉ mã.
-2. **Audit**: chạy `scripts/floor.sh` trên các tệp đó và đọc các luật "đọc"; liệt kê mỗi dấu hiệu một dòng kèm vị trí.
-3. **Phân mức** trung thực:
-   - **Nặng** (nhiều dấu hiệu ở màu, chữ, icon, câu chữ): viết hướng 5 dòng (mục 2) rồi sửa đủ lượt.
-   - **Nhẹ** (màn đã được thiết kế, còn vài dấu hiệu): chỉ sửa thứ audit tìm thấy; giữ bảng màu, font, bố cục, hướng thương hiệu. Ý lớn hơn
-     ghi vào báo cáo dạng đề xuất.
-   - **Không có**: nói thẳng; đề xuất tối đa 2–3 tinh chỉnh kèm giá trị cụ thể, chỉ làm khi người dùng đồng ý. Không đổi màn tốt chỉ để khác.
-4. **Hỏi trước khi sửa** khi chạy tương tác: đưa audit + hướng cho người dùng và chờ, trừ khi họ đã nói cứ làm. Trong bước `bint run` không
-   hỏi được: làm theo mức đã phân, ghi hướng đã chọn vào báo cáo.
-5. **Sửa theo lượt, xong một lượt trên cả màn rồi mới tới lượt sau**: khoảng cách → màu → icon → chữ (copy) → kiểu chữ → bố cục → chi tiết
-   (bo góc, trạng thái) → hình → chuyển động. Khoảng cách trước vì nhịp đổi thì mọi thứ khác đọc khác; copy trước kiểu chữ và bố cục vì độ
-   dài tiêu đề quyết định cỡ và chỗ của nó; hình và chuyển động sau cùng vì chúng phải hợp một màn đã ổn khi không có chúng.
-6. Giữ nguyên sản phẩm: tên, tính năng, nội dung, thứ tự section. Không thay trang trí bỏ đi bằng trang trí mới (glass, grain, neon, bento).
+1. **Look**: find the files that build the screen; if you can render, capture it to judge what the user sees, not only the code.
+2. **Audit**: run `scripts/floor.sh` on those files and read the "read" rules; list each tell on one line with its location.
+3. **Grade severity** honestly:
+   - **Heavy** (many tells across color, type, icons, copy): write the 5-line direction (section 2), then fix in full passes.
+   - **Light** (the screen was designed, a few tells remain): fix only what the audit found; keep palette, fonts, layout, brand direction. Bigger ideas
+     go in the report as proposals.
+   - **None**: say so plainly; propose at most 2–3 refinements with concrete values, do them only if the user agrees. Do not change a good screen just to be different.
+4. **Ask before fixing** when interactive: give the user the audit + direction and wait, unless they already said go ahead. Inside a `bint run` step you cannot
+   ask: work to the graded severity and record the chosen direction in the report.
+5. **Fix in passes, finish one pass across the whole screen before the next**: spacing → color → icons → copy → typography → layout → details
+   (radius, states) → imagery → motion. Spacing first because once the rhythm changes everything else reads differently; copy before typography and layout because
+   heading length decides its size and place; imagery and motion last because they must suit a screen that already works without them.
+6. Keep the product intact: name, features, content, section order. Do not replace removed decoration with new decoration (glass, grain, neon, bento).

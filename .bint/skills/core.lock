@@ -4,40 +4,40 @@
 bint_version: 0.1.0-dev
 skills:
   b-add-flow:
-    sha256: 764770783c741263
+    sha256: 51a28255bf61edcd
     published:
       - .agents/skills/b-add-flow/SKILL.md
       - .claude/skills/b-add-flow/SKILL.md
     variants:
-      agents: 2ef0e6112f29a5d5
+      agents: beea09dd9384a501
   b-add-skill:
-    sha256: 831f1fecf1e9157c
+    sha256: d54cb9dd1aa49ab1
     published:
       - .agents/skills/b-add-skill/SKILL.md
       - .claude/skills/b-add-skill/SKILL.md
     variants:
-      agents: 021ac222df84a0a4
+      agents: 302b5c46f4558fcb
   b-bootstrap:
-    sha256: 4ce0e1d98454a778
+    sha256: fd99f70f3870bb39
     published:
       - .agents/skills/b-bootstrap/SKILL.md
       - .claude/skills/b-bootstrap/SKILL.md
     variants:
-      agents: a9fa9899d0d8addc
+      agents: 67b9e7941713a1ea
   b-config:
-    sha256: ac52d414df96d261
+    sha256: 46454c5689b68615
     published:
       - .agents/skills/b-config/SKILL.md
       - .claude/skills/b-config/SKILL.md
     variants:
-      agents: ac52d414df96d261
+      agents: 46454c5689b68615
   b-debug:
-    sha256: b8075e3129149515
+    sha256: 3aeb3676b4e797e5
     published:
       - .agents/skills/b-debug/SKILL.md
       - .claude/skills/b-debug/SKILL.md
     variants:
-      agents: 23ebb5ae7475ef20
+      agents: 3c04778da9573757
   b-do:
     sha256: 5f950906f2e5c6c9
     published:
@@ -46,70 +46,70 @@ skills:
     variants:
       agents: 244ed64526215982
   b-do-fast:
-    sha256: 1f1b321e2ff134b2
+    sha256: c11d09c60c9913a3
     published:
       - .agents/skills/b-do-fast/SKILL.md
       - .claude/skills/b-do-fast/SKILL.md
     variants:
-      agents: b4d42d188ac0e4e7
+      agents: c11d09c60c9913a3
   b-feat:
-    sha256: 08d27e90f149371f
+    sha256: 7d703429f103831a
     published:
       - .agents/skills/b-feat/SKILL.md
       - .claude/skills/b-feat/SKILL.md
     variants:
-      agents: 5612a00ccc52bfb3
+      agents: a5afa40fc17a9198
   b-fix:
-    sha256: 50fb481500650d4d
+    sha256: ed8c3c17db4a6b79
     published:
       - .agents/skills/b-fix/SKILL.md
       - .claude/skills/b-fix/SKILL.md
     variants:
-      agents: 6f193fa6fe56c873
+      agents: 4806da682ee10aa7
   b-goal:
-    sha256: ab4aa307e1debed7
+    sha256: a72f5dec6fa2776f
     published:
       - .agents/skills/b-goal/SKILL.md
       - .claude/skills/b-goal/SKILL.md
     variants:
-      agents: 81669b7c94d30361
+      agents: f7467335288a5899
   b-knowledge:
-    sha256: 89fc6603e02e1ff8
+    sha256: 0d2f15126eb3a53d
     published:
       - .agents/skills/b-knowledge/SKILL.md
       - .claude/skills/b-knowledge/SKILL.md
     variants:
-      agents: 737de59640107905
+      agents: 38c32765d88525a1
   b-knowledge-audit:
-    sha256: f3122c2a04b5f63f
+    sha256: 167e1f4f94dfe893
     published:
       - .agents/skills/b-knowledge-audit/SKILL.md
       - .claude/skills/b-knowledge-audit/SKILL.md
     variants:
-      agents: f3122c2a04b5f63f
+      agents: 167e1f4f94dfe893
   b-repro:
-    sha256: 372ce0c90eb1ec42
+    sha256: 240b75271943e02e
     published:
       - .agents/skills/b-repro/SKILL.md
       - .claude/skills/b-repro/SKILL.md
     variants:
-      agents: 6b215f149995e96b
+      agents: e53eff978e992ada
   b-req:
-    sha256: 02ca557b855a90b9
+    sha256: 507834c8522c7c0b
     published:
       - .agents/skills/b-req/SKILL.md
       - .claude/skills/b-req/SKILL.md
     variants:
-      agents: 8e083b47bdece0d5
+      agents: 524d4f5637862ff7
   b-review:
-    sha256: 7759fa5db76c005a
+    sha256: e86579665479a695
     published:
       - .agents/skills/b-review/SKILL.md
       - .claude/skills/b-review/SKILL.md
     variants:
-      agents: 3b58f425abce9b8a
+      agents: bc6d32847c5120fd
   b-ui:
-    sha256: d78680c65c4ff1bd
+    sha256: e8d8c96618579a5f
     published:
       - .agents/skills/b-ui/SKILL.md
       - .agents/skills/b-ui/UPSTREAM.md
@@ -130,40 +130,40 @@ skills:
       - .claude/skills/b-ui/floor.md
       - .claude/skills/b-ui/scripts/floor.sh
     variants:
-      agents: 1329e8ac5d1bdad4
+      agents: f796f771f88ff884
     files:
-      .agents/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
+      .agents/skills/b-ui/UPSTREAM.md: a9035291d5d8a831
       .agents/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
-      .agents/skills/b-ui/audit.md: 2c1647982ae85aca
-      .agents/skills/b-ui/copy.md: 88c1f3d95b3477b7
-      .agents/skills/b-ui/design-system.md: f4bd57e09c638451
-      .agents/skills/b-ui/direction.md: c85590293c01b4f5
-      .agents/skills/b-ui/floor.md: ce8368dcd8e2dfd7
+      .agents/skills/b-ui/audit.md: 9dc887dc000de9e1
+      .agents/skills/b-ui/copy.md: 5ffe34914506bc93
+      .agents/skills/b-ui/design-system.md: b1246c054230e391
+      .agents/skills/b-ui/direction.md: 7855138f8df63391
+      .agents/skills/b-ui/floor.md: a8f0b82a6503430e
       .agents/skills/b-ui/scripts/floor.sh: bc58ec96f8da67c0
-      .claude/skills/b-ui/UPSTREAM.md: a4ef2186d4b0dc31
+      .claude/skills/b-ui/UPSTREAM.md: a9035291d5d8a831
       .claude/skills/b-ui/agents/openai.yaml: 0be4ad2a2f29db25
-      .claude/skills/b-ui/audit.md: 2c1647982ae85aca
-      .claude/skills/b-ui/copy.md: 88c1f3d95b3477b7
-      .claude/skills/b-ui/design-system.md: f4bd57e09c638451
-      .claude/skills/b-ui/direction.md: c85590293c01b4f5
-      .claude/skills/b-ui/floor.md: ce8368dcd8e2dfd7
+      .claude/skills/b-ui/audit.md: 9dc887dc000de9e1
+      .claude/skills/b-ui/copy.md: 5ffe34914506bc93
+      .claude/skills/b-ui/design-system.md: b1246c054230e391
+      .claude/skills/b-ui/direction.md: 7855138f8df63391
+      .claude/skills/b-ui/floor.md: a8f0b82a6503430e
       .claude/skills/b-ui/scripts/floor.sh: bc58ec96f8da67c0
   b-ypass:
-    sha256: e6cf0bdf7e9586b0
+    sha256: 5f6a8ebb83fbb568
     published:
       - .agents/skills/b-ypass/SKILL.md
       - .claude/skills/b-ypass/SKILL.md
     variants:
-      agents: 767872f11b53912b
+      agents: b6b2a9932abed203
   b-ypass-max:
-    sha256: 38942dedbb7d38e5
+    sha256: 648e262317271edc
     published:
       - .agents/skills/b-ypass-max/SKILL.md
       - .claude/skills/b-ypass-max/SKILL.md
     variants:
-      agents: 28327b0cb3531a50
+      agents: 720cef84709015ae
   codebase-design:
-    sha256: 3efc292928566169
+    sha256: 41100c1a5c1e2a8d
     published:
       - .agents/skills/codebase-design/SKILL.md
       - .agents/skills/codebase-design/DEEPENING.md
@@ -178,17 +178,17 @@ skills:
       - .claude/skills/codebase-design/UPSTREAM.md
       - .claude/skills/codebase-design/agents/openai.yaml
     variants:
-      agents: 188b9bf98829835f
+      agents: 3fa353f89569cde7
     files:
       .agents/skills/codebase-design/DEEPENING.md: f3dd099ce99289bd
       .agents/skills/codebase-design/DESIGN-IT-TWICE.md: c222ab5a82e04056
       .agents/skills/codebase-design/LICENSE: 0e7ac423bf2c6e22
-      .agents/skills/codebase-design/UPSTREAM.md: 2be8fe4359ac91ee
+      .agents/skills/codebase-design/UPSTREAM.md: 225d29be4a555ab2
       .agents/skills/codebase-design/agents/openai.yaml: edebc9e4fcfe1021
       .claude/skills/codebase-design/DEEPENING.md: f3dd099ce99289bd
       .claude/skills/codebase-design/DESIGN-IT-TWICE.md: c222ab5a82e04056
       .claude/skills/codebase-design/LICENSE: 0e7ac423bf2c6e22
-      .claude/skills/codebase-design/UPSTREAM.md: 2be8fe4359ac91ee
+      .claude/skills/codebase-design/UPSTREAM.md: 225d29be4a555ab2
       .claude/skills/codebase-design/agents/openai.yaml: edebc9e4fcfe1021
   create-verification-skill:
     sha256: 1530763d17c2ce74
@@ -223,7 +223,7 @@ skills:
       .claude/skills/create-verification-skill/references/feature-map-example/create-note.md: 644a44c74f35d38c
       .claude/skills/create-verification-skill/references/feature-map-example/search.md: 6e87b9e7f2791a77
   diagnosing-bugs:
-    sha256: 9e103118d984789e
+    sha256: 7f83e380653f56b4
     published:
       - .agents/skills/diagnosing-bugs/SKILL.md
       - .agents/skills/diagnosing-bugs/LICENSE
@@ -236,18 +236,18 @@ skills:
       - .claude/skills/diagnosing-bugs/agents/openai.yaml
       - .claude/skills/diagnosing-bugs/scripts/hitl-loop.template.sh
     variants:
-      agents: c35ad53e660d8aa7
+      agents: f50352840ee65aa2
     files:
       .agents/skills/diagnosing-bugs/LICENSE: 0e7ac423bf2c6e22
-      .agents/skills/diagnosing-bugs/UPSTREAM.md: f9cd9e9e5cda7ef2
+      .agents/skills/diagnosing-bugs/UPSTREAM.md: 11685b29a043ff0f
       .agents/skills/diagnosing-bugs/agents/openai.yaml: 3e430dbe4334a875
       .agents/skills/diagnosing-bugs/scripts/hitl-loop.template.sh: 35103539fc36873e
       .claude/skills/diagnosing-bugs/LICENSE: 0e7ac423bf2c6e22
-      .claude/skills/diagnosing-bugs/UPSTREAM.md: f9cd9e9e5cda7ef2
+      .claude/skills/diagnosing-bugs/UPSTREAM.md: 11685b29a043ff0f
       .claude/skills/diagnosing-bugs/agents/openai.yaml: 3e430dbe4334a875
       .claude/skills/diagnosing-bugs/scripts/hitl-loop.template.sh: 35103539fc36873e
   domain-modeling:
-    sha256: a74063a1a0268f82
+    sha256: 9ecb67e4122eb1a5
     published:
       - .agents/skills/domain-modeling/SKILL.md
       - .agents/skills/domain-modeling/ADR-FORMAT.md
@@ -262,20 +262,20 @@ skills:
       - .claude/skills/domain-modeling/UPSTREAM.md
       - .claude/skills/domain-modeling/agents/openai.yaml
     variants:
-      agents: 4912f79f543090c5
+      agents: b8aa1f62a2c6c239
     files:
       .agents/skills/domain-modeling/ADR-FORMAT.md: 944c92aa790e8fbd
       .agents/skills/domain-modeling/GLOSSARY-FORMAT.md: 21dcc40cdec8e151
       .agents/skills/domain-modeling/LICENSE: 0e7ac423bf2c6e22
-      .agents/skills/domain-modeling/UPSTREAM.md: fc5dec211ac7504c
+      .agents/skills/domain-modeling/UPSTREAM.md: 8a00ab0a403d49ed
       .agents/skills/domain-modeling/agents/openai.yaml: f6bf2aa996c6e6f5
       .claude/skills/domain-modeling/ADR-FORMAT.md: 944c92aa790e8fbd
       .claude/skills/domain-modeling/GLOSSARY-FORMAT.md: 21dcc40cdec8e151
       .claude/skills/domain-modeling/LICENSE: 0e7ac423bf2c6e22
-      .claude/skills/domain-modeling/UPSTREAM.md: fc5dec211ac7504c
+      .claude/skills/domain-modeling/UPSTREAM.md: 8a00ab0a403d49ed
       .claude/skills/domain-modeling/agents/openai.yaml: f6bf2aa996c6e6f5
   grill-with-docs:
-    sha256: eced4f46507c3e86
+    sha256: ab6c8b84b2df84bf
     published:
       - .agents/skills/grill-with-docs/SKILL.md
       - .agents/skills/grill-with-docs/LICENSE
@@ -286,7 +286,7 @@ skills:
       - .claude/skills/grill-with-docs/UPSTREAM.md
       - .claude/skills/grill-with-docs/agents/openai.yaml
     variants:
-      agents: 58054942896f58b8
+      agents: d8aa06b576d79c53
     files:
       .agents/skills/grill-with-docs/LICENSE: 0e7ac423bf2c6e22
       .agents/skills/grill-with-docs/UPSTREAM.md: 590e288f5d94791d
@@ -295,7 +295,7 @@ skills:
       .claude/skills/grill-with-docs/UPSTREAM.md: 590e288f5d94791d
       .claude/skills/grill-with-docs/agents/openai.yaml: 904f5ef63baa3284
   grilling:
-    sha256: e4ff312435cc0e78
+    sha256: 01dec3d8411bd45d
     published:
       - .agents/skills/grilling/SKILL.md
       - .agents/skills/grilling/LICENSE
@@ -306,13 +306,13 @@ skills:
       - .claude/skills/grilling/UPSTREAM.md
       - .claude/skills/grilling/agents/openai.yaml
     variants:
-      agents: abef98911dfcb8f2
+      agents: b0d129228efaed6e
     files:
       .agents/skills/grilling/LICENSE: 0e7ac423bf2c6e22
-      .agents/skills/grilling/UPSTREAM.md: 598435536c7fd2ea
+      .agents/skills/grilling/UPSTREAM.md: 13a017af3f31ee87
       .agents/skills/grilling/agents/openai.yaml: 1411d7df7d99b7e6
       .claude/skills/grilling/LICENSE: 0e7ac423bf2c6e22
-      .claude/skills/grilling/UPSTREAM.md: 598435536c7fd2ea
+      .claude/skills/grilling/UPSTREAM.md: 13a017af3f31ee87
       .claude/skills/grilling/agents/openai.yaml: 1411d7df7d99b7e6
   handoff:
     sha256: 4fea21b17459e47a
@@ -335,7 +335,7 @@ skills:
       .claude/skills/handoff/UPSTREAM.md: 19f52e329c5f312f
       .claude/skills/handoff/agents/openai.yaml: 7c49c6dfd02a4265
   improve-arch:
-    sha256: ec6719e536212bea
+    sha256: c91587d48fa6f06e
     published:
       - .agents/skills/improve-arch/SKILL.md
       - .agents/skills/improve-arch/HTML-REPORT.md
@@ -348,7 +348,7 @@ skills:
       - .claude/skills/improve-arch/UPSTREAM.md
       - .claude/skills/improve-arch/agents/openai.yaml
     variants:
-      agents: 2da6b75b80715ca0
+      agents: e6d1f63f0fe83cc2
     files:
       .agents/skills/improve-arch/HTML-REPORT.md: 581e8bb5a521e46b
       .agents/skills/improve-arch/LICENSE: 0e7ac423bf2c6e22
@@ -379,7 +379,7 @@ skills:
       .claude/skills/maintain-verification-skill/UPSTREAM.md: b7c712a3fc60414f
       .claude/skills/maintain-verification-skill/agents/openai.yaml: afb2d94561ca80fd
   principles:
-    sha256: 482c1b10fe0b5100
+    sha256: 08010a4934fdf5bb
     published:
       - .agents/skills/principles/SKILL.md
       - .agents/skills/principles/LICENSE
@@ -416,10 +416,10 @@ skills:
       - .claude/skills/principles/subtract-before-you-add.md
       - .claude/skills/principles/test-behavior-not-implementation.md
     variants:
-      agents: 84e5a302edb011a5
+      agents: e71bc8e9319cc9c2
     files:
       .agents/skills/principles/LICENSE: bc957ca6bee02792
-      .agents/skills/principles/UPSTREAM.md: 8b1e9ca831d90904
+      .agents/skills/principles/UPSTREAM.md: 326e393c5ac4f295
       .agents/skills/principles/agents/openai.yaml: 0395865a6ea1bcdd
       .agents/skills/principles/attack-the-premise.md: 59b468f6b363da84
       .agents/skills/principles/boundary-discipline.md: b28f6dd506c12eeb
@@ -435,7 +435,7 @@ skills:
       .agents/skills/principles/subtract-before-you-add.md: d8c03a51bf875892
       .agents/skills/principles/test-behavior-not-implementation.md: 1e7919d1442be11e
       .claude/skills/principles/LICENSE: bc957ca6bee02792
-      .claude/skills/principles/UPSTREAM.md: 8b1e9ca831d90904
+      .claude/skills/principles/UPSTREAM.md: 326e393c5ac4f295
       .claude/skills/principles/agents/openai.yaml: 0395865a6ea1bcdd
       .claude/skills/principles/attack-the-premise.md: 59b468f6b363da84
       .claude/skills/principles/boundary-discipline.md: b28f6dd506c12eeb
@@ -451,7 +451,7 @@ skills:
       .claude/skills/principles/subtract-before-you-add.md: d8c03a51bf875892
       .claude/skills/principles/test-behavior-not-implementation.md: 1e7919d1442be11e
   retro:
-    sha256: b103c9dd94c3ac2b
+    sha256: 624bbcd402282e3b
     published:
       - .agents/skills/retro/SKILL.md
       - .agents/skills/retro/LICENSE
@@ -462,7 +462,7 @@ skills:
       - .claude/skills/retro/UPSTREAM.md
       - .claude/skills/retro/agents/openai.yaml
     variants:
-      agents: 66289052efd0b8af
+      agents: 50f1cc477c4722a7
     files:
       .agents/skills/retro/LICENSE: 34d7213019a8a163
       .agents/skills/retro/UPSTREAM.md: 08f8abe8f8614f14
@@ -471,7 +471,7 @@ skills:
       .claude/skills/retro/UPSTREAM.md: 08f8abe8f8614f14
       .claude/skills/retro/agents/openai.yaml: d1fd0785b0aa177b
   tdd:
-    sha256: 247e162d23eb15e2
+    sha256: 4836d106e169af48
     published:
       - .agents/skills/tdd/SKILL.md
       - .agents/skills/tdd/LICENSE
@@ -486,15 +486,15 @@ skills:
       - .claude/skills/tdd/mocking.md
       - .claude/skills/tdd/tests.md
     variants:
-      agents: 2514a3adf6e40317
+      agents: f0d1f1266f83a00d
     files:
       .agents/skills/tdd/LICENSE: 0e7ac423bf2c6e22
-      .agents/skills/tdd/UPSTREAM.md: caa498b0f2f7e212
+      .agents/skills/tdd/UPSTREAM.md: 19f94ae7278d54b2
       .agents/skills/tdd/agents/openai.yaml: ea6f01cf1b8c06a4
       .agents/skills/tdd/mocking.md: 3ceb807fdf4a47d6
       .agents/skills/tdd/tests.md: 859f9e592c188fda
       .claude/skills/tdd/LICENSE: 0e7ac423bf2c6e22
-      .claude/skills/tdd/UPSTREAM.md: caa498b0f2f7e212
+      .claude/skills/tdd/UPSTREAM.md: 19f94ae7278d54b2
       .claude/skills/tdd/agents/openai.yaml: ea6f01cf1b8c06a4
       .claude/skills/tdd/mocking.md: 3ceb807fdf4a47d6
       .claude/skills/tdd/tests.md: 859f9e592c188fda
@@ -539,7 +539,7 @@ skills:
       .claude/skills/ui-craft/floor.md: 26836588dc5d0660
       .claude/skills/ui-craft/scripts/floor.sh: a677b192d99cbfcc
   writing-for-agents:
-    sha256: 5fa32cccdbb890e5
+    sha256: 2e781be21e15d5fa
     published:
       - .agents/skills/writing-for-agents/SKILL.md
       - .agents/skills/writing-for-agents/LICENSE
@@ -552,15 +552,15 @@ skills:
       - .claude/skills/writing-for-agents/UPSTREAM.md
       - .claude/skills/writing-for-agents/agents/openai.yaml
     variants:
-      agents: 7ba8cfb63bab8953
+      agents: f3f25a92e8b09836
     files:
       .agents/skills/writing-for-agents/LICENSE: 0e7ac423bf2c6e22
       .agents/skills/writing-for-agents/SKILL-MECHANICS.md: c768e6307c7c1072
-      .agents/skills/writing-for-agents/UPSTREAM.md: 0f6cdcb30f4e90db
+      .agents/skills/writing-for-agents/UPSTREAM.md: 2362883f145a7188
       .agents/skills/writing-for-agents/agents/openai.yaml: eacb24b2a618cfb8
       .claude/skills/writing-for-agents/LICENSE: 0e7ac423bf2c6e22
       .claude/skills/writing-for-agents/SKILL-MECHANICS.md: c768e6307c7c1072
-      .claude/skills/writing-for-agents/UPSTREAM.md: 0f6cdcb30f4e90db
+      .claude/skills/writing-for-agents/UPSTREAM.md: 2362883f145a7188
       .claude/skills/writing-for-agents/agents/openai.yaml: eacb24b2a618cfb8
 agents:
   bint-implementer:

@@ -1,34 +1,37 @@
 ---
 name: b-ypass-max
-description: Như /b-ypass nhưng không hỏi người dùng; orchestrator tự quyết mọi chốt chờ người của Bint theo đề xuất của chính nó, chạy tới khi xong rồi báo nhật ký các quyết định. Dùng khi người dùng chạy /b-ypass-max (kèm yêu cầu thì chạy luôn /b-do ở chế độ này).
+description: Like /b-ypass but never asks the user; the orchestrator itself decides every Bint human-wait gate by its own recommendation, runs until done, then reports the log of its decisions. Use when the user runs /b-ypass-max (with a request, run /b-do in this mode right away).
 ---
 
-# b-ypass-max — tự quyết mọi chốt, không hỏi
+# b-ypass-max — decide every gate, ask nothing
 
-Đầu vào: $ARGUMENTS
+Input: $ARGUMENTS
 
-Chế độ này chỉ có hiệu lực khi chính tin nhắn của người dùng trong phiên gọi `/b-ypass-max` (Codex: `$b-ypass-max`); bị tìm đến
-theo cách khác thì không bật.
+## Language
 
-Đọc `../b-ypass/SKILL.md` (cạnh thư mục skill này) và làm theo đúng như vậy, gồm cách chạy như người, bảng chốt, nhật ký bypass và báo
-cáo, với hai khác biệt dưới đây. Người dùng đã chọn chạy **liền một mạch**: họ đọc kết quả khi xong, không ngồi trả lời giữa chừng.
+Reply to the user, and write the bypass log and the report, in the user's language (Vietnamese by default); quote Bint's messages verbatim. Under the same rule, the
+heading **Việc chờ bạn** below is the Vietnamese form of "Waiting on you": use the user's language for it.
 
-## Cột "Hỏi khi" thành quyết định của bạn
+This mode takes effect only when the user's own message in the session invokes `/b-ypass-max` (Codex: `$b-ypass-max`); found by any other route, do not turn it on.
 
-Gặp điều ở cột **Hỏi khi** của bảng chốt, bạn quyết luôn, không dừng:
+Read `../b-ypass/SKILL.md` (next to this skill's directory) and follow it exactly, including how to run as a human, the gate table, the bypass log and the report, with the two
+differences below. The user chose to run **in one go**: they read the result when it is finished and are not sitting there to answer midway.
 
-- Chọn phương án **đảo ngược được** và hẹp nhất còn đạt yêu cầu; câu hỏi về hành vi sản phẩm thì chọn hành vi khớp quy ước sẵn có của
-  repo, ghi rõ giả định vào tài liệu của tác vụ (`— Trả lời (b-ypass-max, giả định): …`).
-- Vòng sửa thêm vẫn đỏ hoặc không hội tụ: thêm **một** vòng `--fix-round` nữa; vẫn đỏ thì để tác vụ dừng ở đó (không `--accept`),
-  ghi lý do và chuyển sang tác vụ kế tiếp nếu có.
-- Xung đột 3way còn lại, nguyên nhân `failed` không gỡ được: để tác vụ dừng, ghi lý do, làm tiếp phần độc lập còn lại.
+## The "Ask when" column becomes your decision
 
-Mỗi quyết định như vậy đánh dấu `[thay người dùng]` trong nhật ký bypass.
+On a case in the **Ask when** column of the gate table, decide it yourself, do not stop:
 
-## Việc vẫn để người dùng
+- Pick the **reversible** and narrowest option that still meets the requirement; for a product-behaviour question pick the behaviour that matches the repo's existing
+  conventions, and record the assumption in the task's documents (`— Trả lời (b-ypass-max, giả định): …`).
+- An extra fix round is still red or not converging: add **one** more `--fix-round`; still red → leave the task stopped there (no `--accept`), record the reason, and move to the
+  next task if there is one.
+- A 3way conflict that remains, a `failed` cause that cannot be removed: leave the task stopped, record the reason, continue with the remaining independent work.
 
-Mục "Luôn để người dùng làm" của b-ypass vẫn giữ, nhưng bạn không dừng để hỏi: bỏ qua việc đó, ghi vào cuối báo cáo dưới tiêu đề
-**Việc chờ bạn** kèm lệnh chính xác, rồi làm tiếp mọi việc khác. Hết ngân sách `limits` cũng vậy: tác vụ đó dừng, ghi vào **Việc chờ
-bạn**.
+Mark each such decision `[thay người dùng]` (on the user's behalf; keep this tag as written) in the bypass log.
 
-Bạn chỉ trả lượt cho người dùng khi mọi tác vụ của yêu cầu đã `done` hoặc đã dừng hẳn với lý do nằm trong báo cáo.
+## Still left to the user
+
+b-ypass's section "Always leave to the user" still holds, but you do not stop to ask: skip that work, list it at the end of the report under the heading **Việc chờ bạn**
+with the exact command, and carry on with everything else. An exhausted `limits` budget is the same: that task stops, listed under **Việc chờ bạn**.
+
+Hand the turn back to the user only when every task of the request is `done` or has stopped for good with its reason in the report.

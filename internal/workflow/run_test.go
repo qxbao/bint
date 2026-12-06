@@ -455,7 +455,7 @@ func TestBDoHappyPathLinksRunsByTask(t *testing.T) {
 	}
 	// Đề bài: nội dung skill + khối tác vụ + phạm vi.
 	p := h.prompts[StepFeat]
-	if !strings.Contains(p, "# b-feat — thực thi kế hoạch") || !strings.Contains(p, "tác vụ "+res.TaskID) ||
+	if !strings.Contains(p, "# b-feat — execute the plan") || !strings.Contains(p, "tác vụ "+res.TaskID) ||
 		!strings.Contains(p, "app.txt") || !strings.Contains(p, "plan: ") {
 		t.Fatalf("đề bài b-feat:\n%s", p)
 	}

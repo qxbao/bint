@@ -15,7 +15,7 @@ tên skill mà thêm **tiêu chí chấp nhận** khi yêu cầu chạm giao di�
 
 ```
 Giao diện qua sàn b-ui: chạy sh <dir>/b-ui/scripts/floor.sh trên tệp UI đã sửa; mọi FAIL đã xác nhận được sửa,
-REFLEX còn lại có lý do; bằng chứng chép bảng tóm tắt thật của script (b-ui/floor.md, mục Ghi kết quả)
+REFLEX còn lại có lý do; bằng chứng chép bảng tóm tắt thật của script (b-ui/floor.md, mục "Recording results")
 ```
 
 Tiêu chí đi qua cơ chế sẵn có: b-feat phải ghi `met|unmet --evidence`, tác vụ không `done` khi còn `unmet`, b-review đối chiếu từng tiêu
@@ -56,7 +56,7 @@ internal/skills/core/b-ui/
   scripts/floor.sh   quét ứng viên trên tệp UI đổi so với HEAD (hoặc tệp chỉ định)
   direction.md       hợp đồng; hướng 5 dòng; quy tắc màn app; trang + kế hoạch token; làm lại theo lượt
   copy.md            chữ giao diện
-  audit.md           rubric 5 × 0–4, P0–P3, mục "Dưới b-review"
+  audit.md           rubric 5 × 0–4, P0–P3, mục "Under b-review"
   design-system.md   DESIGN.md, shadcn info, token; quy tắc shadcn; dự án chưa có hệ
   UPSTREAM.md        nguồn ý tưởng, commit, giấy phép, ghi công CC-BY
   agents/openai.yaml tên hiển thị cho Codex

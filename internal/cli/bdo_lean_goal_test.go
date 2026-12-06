@@ -696,8 +696,13 @@ func checkLintStrategy(t *testing.T) {
 
 // ---------- skill ----------
 
-// Không gắn với Go: "gói", "package" hay "phần" đã sửa đều được (Bint chạy cho dự án mọi ngôn ngữ).
-var bdoPkgTestRule = regexp.MustCompile(`(?i)(test|kiểm thử)[^\n]{0,80}(gói|package|phần)[^\n]{0,40}(đã sửa|vừa sửa|bị sửa|đã đổi|mình sửa|có thay đổi|bị ảnh hưởng)`)
+// Không gắn với Go: "gói", "package" hay "phần" đã sửa đều được (Bint chạy cho dự án mọi ngôn ngữ). Khớp đề bài do Go dựng (tiếng Việt).
+var bdoPkgTestRule = regexp.MustCompile(`(?i)(test|kiểm thử)[^
+]{0,80}(gói|package|phần)[^
+]{0,40}(đã sửa|vừa sửa|bị sửa|đã đổi|mình sửa|có thay đổi|bị ảnh hưởng)`)
+
+// bdoSkillPkgTestRule khớp câu tiếng Anh của skill b-feat/b-req ("the tests of the edited part", "the narrow test of the part edited").
+var bdoSkillPkgTestRule = regexp.MustCompile(`(?i)tests? of the (edited|changed|affected) (part|package)|narrow tests? of the (part|package) (edited|changed)`)
 
 func checkSkills(t *testing.T) {
 	repo := filepath.Join("..", "..")
@@ -741,19 +746,19 @@ func checkSkills(t *testing.T) {
 		}
 	}
 	feat, _ := skills.Get("b-feat")
-	if !bdoPkgTestRule.Match(feat.Content) {
-		t.Errorf("skill b-feat chưa dặn chỉ chạy test của gói đã sửa (không khớp %s)", bdoPkgTestRule)
+	if !bdoSkillPkgTestRule.Match(feat.Content) {
+		t.Errorf("skill b-feat chưa dặn chỉ chạy test của gói đã sửa (không khớp %s)", bdoSkillPkgTestRule)
 	}
 	req, _ := skills.Get("b-req")
-	if !bdoPkgTestRule.Match(req.Content) {
-		t.Errorf("skill b-req chưa dặn tasks.md chỉ đòi test của gói đã sửa (không khớp %s)", bdoPkgTestRule)
+	if !bdoSkillPkgTestRule.Match(req.Content) {
+		t.Errorf("skill b-req chưa dặn tasks.md chỉ đòi test của gói đã sửa (không khớp %s)", bdoSkillPkgTestRule)
 	}
 	for _, want := range []string{"## Chiến lược thực thi", "Chia lát:", "Kiểm tra mục tiêu độc lập (b-goal):"} {
 		if !strings.Contains(string(req.Content), want) {
 			t.Errorf("skill b-req chưa hướng dẫn ghi %q trong plan.md", want)
 		}
 	}
-	if !strings.Contains(string(req.Content), "không đòi chạy toàn bộ bộ test") {
+	if !strings.Contains(string(req.Content), "never the whole test suite") {
 		t.Errorf("skill b-req phải nói rõ tasks.md không đòi chạy toàn bộ bộ test")
 	}
 }

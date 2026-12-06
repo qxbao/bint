@@ -5,16 +5,17 @@ description: Scan a codebase for deepening opportunities, present them as a visu
 
 # Improve architecture
 
-Hướng: $ARGUMENTS
+Direction: $ARGUMENTS
 
 Surface architectural friction and propose **deepening opportunities**: refactors that turn shallow modules into deep ones. The aim is
-testability and AI-navigability. Phiên tương tác, chỉ đọc mã cho tới khi người chọn ứng viên; không sửa mã trong skill này.
+testability and AI-navigability. Interactive session: read code only until the human picks a candidate; this skill never edits code.
 
 - Call the Skill tool with "codebase-design" for the architecture vocabulary (**module**, **interface**, **depth**, **seam**, **adapter**,
   **leverage**, **locality**) and its principles (the deletion test, "the interface is the test surface", "one adapter = hypothetical
   seam, two = real"). Use these terms exactly in every suggestion.
 - The domain language in `GLOSSARY.md` gives names to good seams; ADRs in `docs/adr/` and Bint knowledge of type `decision` record
   decisions this command should not re-litigate.
+- Language: talk to the user, and write the HTML report, in the user's language (Vietnamese by default); keep the vocabulary terms above in English.
 
 ## 1. Explore
 

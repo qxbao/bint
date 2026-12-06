@@ -8545,10 +8545,10 @@
         true
       ],
       "prompts": [
-        "21587:81c2228405e3d8bb",
-        "11057:0371b2c29ff6ccfc",
-        "11872:96a3177d4fa1476f",
-        "17483:7e649b9dc6ea75b6"
+        "20615:d2c162c69ebdca16",
+        "10742:7a9184e3f88c7eb8",
+        "11003:c3ea71de07e6c304",
+        "16594:f4a12ec6ff7c807e"
       ],
       "results": [
         {
@@ -8584,7 +8584,7 @@
         false
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc"
+        "10126:813d38814dd7289e"
       ],
       "results": [
         {
@@ -8616,10 +8616,10 @@
         true
       ],
       "prompts": [
-        "21585:50c986f3ccf6d0a2",
-        "11057:0371b2c29ff6ccfc",
-        "11872:96a3177d4fa1476f",
-        "17483:7e649b9dc6ea75b6"
+        "20613:23cb09a526ca4d72",
+        "10742:7a9184e3f88c7eb8",
+        "11003:c3ea71de07e6c304",
+        "16594:f4a12ec6ff7c807e"
       ],
       "results": [
         {
@@ -8657,8 +8657,8 @@
         true
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc",
-        "16158:12b5314a9baeae17"
+        "10126:813d38814dd7289e",
+        "15269:7bcad5a9dd16b645"
       ],
       "results": [
         {
@@ -8689,7 +8689,7 @@
         false
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc"
+        "10126:813d38814dd7289e"
       ],
       "results": [
         {
@@ -8719,7 +8719,7 @@
         true
       ],
       "prompts": [
-        "21585:50c986f3ccf6d0a2"
+        "20613:23cb09a526ca4d72"
       ],
       "results": [
         {
@@ -8748,7 +8748,7 @@
         true
       ],
       "prompts": [
-        "21585:50c986f3ccf6d0a2"
+        "20613:23cb09a526ca4d72"
       ],
       "results": [
         {
@@ -8775,7 +8775,7 @@
         true
       ],
       "prompts": [
-        "21585:50c986f3ccf6d0a2"
+        "20613:23cb09a526ca4d72"
       ],
       "results": [
         {
@@ -8802,8 +8802,8 @@
         true
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc",
-        "16391:6de3519c24395de9"
+        "10126:813d38814dd7289e",
+        "15502:0673a7a75204a638"
       ],
       "results": [
         {
@@ -8851,10 +8851,10 @@
         true
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc",
-        "16158:12b5314a9baeae17",
-        "11118:ce6c5b3582f121e6",
-        "16584:d38413c5d26ca96e"
+        "10126:813d38814dd7289e",
+        "15269:7bcad5a9dd16b645",
+        "10249:862330e5edd7afea",
+        "15695:e5567cbfe2458bd3"
       ],
       "results": [
         {
@@ -8897,10 +8897,10 @@
         true
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc",
-        "16158:12b5314a9baeae17",
-        "11118:ce6c5b3582f121e6",
-        "16584:d38413c5d26ca96e"
+        "10126:813d38814dd7289e",
+        "15269:7bcad5a9dd16b645",
+        "10249:862330e5edd7afea",
+        "15695:e5567cbfe2458bd3"
       ],
       "results": [
         {
@@ -8937,7 +8937,7 @@
         false
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc"
+        "10126:813d38814dd7289e"
       ],
       "results": [
         {
@@ -8963,7 +8963,7 @@
         false
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc"
+        "10126:813d38814dd7289e"
       ],
       "results": [
         {
@@ -8992,7 +8992,7 @@
         false
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc"
+        "10126:813d38814dd7289e"
       ],
       "results": [
         {
@@ -9031,7 +9031,7 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226"
+        "19362:635fbbbe1ce48c63"
       ],
       "results": [
         {
@@ -9064,7 +9064,7 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226"
+        "19362:635fbbbe1ce48c63"
       ],
       "results": [
         {
@@ -9090,7 +9090,7 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226"
+        "19362:635fbbbe1ce48c63"
       ],
       "results": [
         {
@@ -9115,7 +9115,7 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226"
+        "19362:635fbbbe1ce48c63"
       ],
       "results": [
         {
@@ -9140,7 +9140,7 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226"
+        "19362:635fbbbe1ce48c63"
       ],
       "results": [
         {
@@ -9168,7 +9168,7 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226"
+        "19362:635fbbbe1ce48c63"
       ],
       "results": [
         {
@@ -9207,8 +9207,8 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226",
-        "20507:32bc16ea502ad4d0"
+        "19362:635fbbbe1ce48c63",
+        "19535:361f0285ded8f853"
       ],
       "results": [
         {
@@ -9246,10 +9246,10 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226",
-        "11057:0371b2c29ff6ccfc",
-        "11872:96a3177d4fa1476f",
-        "17483:7e649b9dc6ea75b6"
+        "19362:635fbbbe1ce48c63",
+        "10742:7a9184e3f88c7eb8",
+        "11003:c3ea71de07e6c304",
+        "16594:f4a12ec6ff7c807e"
       ],
       "results": [
         {
@@ -9294,9 +9294,9 @@
         true
       ],
       "prompts": [
-        "20334:2c4baec8eaf23226",
-        "11686:4aa4a27a73c1f147",
-        "17192:61c943a8f4f87884"
+        "19362:635fbbbe1ce48c63",
+        "10817:813ee6a96011bc6c",
+        "16303:f4a78f1996ec20d0"
       ],
       "results": [
         {
@@ -9342,8 +9342,8 @@
         true
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc",
-        "16158:12b5314a9baeae17"
+        "10126:813d38814dd7289e",
+        "15269:7bcad5a9dd16b645"
       ],
       "results": [
         {
@@ -9376,8 +9376,8 @@
         true
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc",
-        "16158:12b5314a9baeae17"
+        "10126:813d38814dd7289e",
+        "15269:7bcad5a9dd16b645"
       ],
       "results": [
         {
@@ -9415,8 +9415,8 @@
         true
       ],
       "prompts": [
-        "10995:f879e44f2d1478bc",
-        "16158:12b5314a9baeae17"
+        "10126:813d38814dd7289e",
+        "15269:7bcad5a9dd16b645"
       ],
       "results": [
         {
@@ -9454,7 +9454,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "11178:330631837cce825a"
+          "prompt": "10309:70cfb96b62e1d5b2"
         },
         {
           "call": "abort",
@@ -9479,7 +9479,7 @@
           "step": "b-req",
           "subagent": "bint-planner",
           "readonly": true,
-          "prompt": "20517:fafc233c29ee9799"
+          "prompt": "19545:a7d2435f1109888c"
         },
         {
           "call": "complete",
@@ -9499,7 +9499,7 @@
           "task_status": "planned",
           "step": "b-goal",
           "subagent": "bint-implementer",
-          "prompt": "11240:4ed5220a265478e5"
+          "prompt": "10925:19966d0cc2a1e903"
         },
         {
           "call": "complete",
@@ -9519,7 +9519,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "12055:88b3941a690de8cd"
+          "prompt": "11186:59a2ce4afbd292e8"
         },
         {
           "call": "complete",
@@ -9540,7 +9540,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "17666:7c83b8c39cea125e"
+          "prompt": "16777:1ffab65625cfab8a"
         },
         {
           "call": "complete",
@@ -9570,7 +9570,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "11178:330631837cce825a"
+          "prompt": "10309:70cfb96b62e1d5b2"
         },
         {
           "call": "complete",
@@ -9591,7 +9591,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16341:605f14c077f3f9c5"
+          "prompt": "15452:0b55763bee89869e"
         },
         {
           "call": "complete",
@@ -9621,7 +9621,7 @@
           "step": "b-req",
           "subagent": "bint-planner",
           "readonly": true,
-          "prompt": "20517:fafc233c29ee9799"
+          "prompt": "19545:a7d2435f1109888c"
         },
         {
           "call": "complete",
@@ -9650,7 +9650,7 @@
           "step": "b-req",
           "subagent": "bint-planner",
           "readonly": true,
-          "prompt": "20517:fafc233c29ee9799"
+          "prompt": "19545:a7d2435f1109888c"
         },
         {
           "call": "complete",
@@ -9725,7 +9725,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "11178:330631837cce825a"
+          "prompt": "10309:70cfb96b62e1d5b2"
         },
         {
           "call": "complete",
@@ -9777,7 +9777,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "11178:330631837cce825a"
+          "prompt": "10309:70cfb96b62e1d5b2"
         },
         {
           "call": "complete",
@@ -9797,7 +9797,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16574:f16ecfa377d23224"
+          "prompt": "15685:bbc9a03bf0ac34d7"
         },
         {
           "call": "complete",
@@ -9828,7 +9828,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "11178:330631837cce825a"
+          "prompt": "10309:70cfb96b62e1d5b2"
         },
         {
           "call": "complete",
@@ -9849,7 +9849,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16341:605f14c077f3f9c5"
+          "prompt": "15452:0b55763bee89869e"
         },
         {
           "call": "complete",
@@ -9892,7 +9892,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16767:ae07007fb968d9f0"
+          "prompt": "15878:43a78b3222d45a60"
         },
         {
           "call": "complete",
@@ -9923,7 +9923,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "11178:330631837cce825a"
+          "prompt": "10309:70cfb96b62e1d5b2"
         },
         {
           "call": "complete",
@@ -9944,7 +9944,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16341:605f14c077f3f9c5"
+          "prompt": "15452:0b55763bee89869e"
         },
         {
           "call": "complete",
@@ -9987,7 +9987,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16767:ae07007fb968d9f0"
+          "prompt": "15878:43a78b3222d45a60"
         },
         {
           "call": "complete",
@@ -10018,7 +10018,7 @@
           "task_status": "in_progress",
           "step": "b-feat",
           "subagent": "bint-implementer",
-          "prompt": "11178:330631837cce825a"
+          "prompt": "10309:70cfb96b62e1d5b2"
         },
         {
           "call": "complete",
@@ -10039,7 +10039,7 @@
           "step": "b-review",
           "subagent": "bint-reviewer",
           "readonly": true,
-          "prompt": "16341:605f14c077f3f9c5"
+          "prompt": "15452:0b55763bee89869e"
         },
         {
           "call": "complete",

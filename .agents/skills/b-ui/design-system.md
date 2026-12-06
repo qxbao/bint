@@ -1,36 +1,36 @@
-# Đọc hệ thiết kế của dự án
+# Reading the project's design system
 
-Mục tiêu: dùng đúng thứ dự án đã có trước khi tạo thứ mới. Chỉ đọc; đừng cài hay khởi tạo gì (trừ khi đề bài yêu cầu).
+Goal: use what the project already has before creating anything new. Read-only; install or initialize nothing (unless the task text asks).
 
-## Tín hiệu, theo thứ tự
+## Signals, in order
 
-1. **`DESIGN.md` / `design.md` ở gốc** (định dạng của Google Stitch, còn alpha): token YAML trong front matter hoặc khối ```yaml (màu,
-   typography, khoảng cách, bo góc, component) là giá trị chuẩn; văn xuôi giải thích cách dùng. Có tệp này thì hệ đã khoá: màu, font, bo
-   góc lấy từ đó, không chọn lại. Mâu thuẫn giữa DESIGN.md và mã thì theo mã đang chạy và nêu chỗ lệch trong báo cáo.
-2. **`components.json`** (shadcn/ui): đọc thẳng nó và thư mục component. Lấy: framework, phiên bản Tailwind, alias, base (`radix` /
-   `base`), thư viện icon, component đã cài. Gói `shadcn` đã có trong dự án (`node_modules/.bin/shadcn`) thì có thể chạy
-   `npx --no shadcn info --json` (`--no`: không tải gói từ mạng). Không chạy `shadcn@latest` hay `dlx`: đó là tải và chạy mã ngoài.
-3. **Token**: Tailwind (`tailwind.config.*`, hoặc `@theme` trong CSS với Tailwind v4), biến CSS ở `:root`/`[data-theme]`/`.dark`, theme
-   provider (MUI, Chakra, Mantine, styled-components `ThemeProvider`, vanilla-extract). Ghi: thang màu ngữ nghĩa, thang khoảng cách, bo góc,
-   font.
-4. **Font và icon**: font nạp ở đâu (`next/font`, `<link>`, `@font-face`); một bộ icon (lucide, heroicons, phosphor…). Dùng đúng bộ đó.
-5. **Màn mẫu**: một màn gần nhất đã làm tốt; bắt chước cấu trúc, khoảng cách, cách tách component.
+1. **`DESIGN.md` / `design.md` at the root** (Google Stitch format, still alpha): YAML tokens in the front matter or a ```yaml block (color,
+   typography, spacing, radius, components) are the canonical values; the prose explains usage. With this file the system is locked: color, font, radius
+   come from it, not re-chosen. If DESIGN.md contradicts the code, follow the running code and note the mismatch in the report.
+2. **`components.json`** (shadcn/ui): read it and the component directory directly. Take: framework, Tailwind version, aliases, base (`radix` /
+   `base`), icon library, installed components. If the `shadcn` package is already in the project (`node_modules/.bin/shadcn`) you may run
+   `npx --no shadcn info --json` (`--no`: do not download packages from the network). Never run `shadcn@latest` or `dlx`: that downloads and runs outside code.
+3. **Tokens**: Tailwind (`tailwind.config.*`, or `@theme` in CSS with Tailwind v4), CSS variables on `:root`/`[data-theme]`/`.dark`, theme
+   provider (MUI, Chakra, Mantine, styled-components `ThemeProvider`, vanilla-extract). Record: semantic color scale, spacing scale, radius,
+   fonts.
+4. **Fonts and icons**: where fonts load (`next/font`, `<link>`, `@font-face`); the one icon set (lucide, heroicons, phosphor…). Use exactly that set.
+5. **Reference screen**: the nearest well-made screen; copy its structure, spacing, component split.
 
-## Quy tắc khi dự án dùng shadcn/ui
+## Rules when the project uses shadcn/ui
 
-- Tìm component có sẵn trong thư mục component trước khi viết markup riêng. Thêm component bằng CLI (tải registry từ mạng) chỉ khi người
-  dùng nhờ, ngoài bước `bint run`; trong bước `bint run` thì dùng component đã có, thiếu thì ghi vào báo cáo.
-- Biến thể có sẵn (`variant`, `size`) trước style riêng; `className` cho bố cục, không đè màu hay kiểu chữ của component.
-- Màu ngữ nghĩa (`bg-primary`, `text-muted-foreground`), không `bg-blue-500`; không `dark:` thủ công cho màu.
-- `flex` + `gap-*` thay cho `space-x-*`/`space-y-*`; `size-*` khi rộng = cao; `cn()` cho class có điều kiện.
-- Overlay (`Dialog`, `Sheet`, `Drawer`) luôn có tiêu đề (`DialogTitle`…, có thể `className="sr-only"`). Item nằm trong Group của nó
-  (`SelectItem` trong `SelectGroup`…). `Avatar` có `AvatarFallback`.
-- Form dùng `Field`/`FieldGroup` nếu bản shadcn có; lỗi bằng `data-invalid` trên Field và `aria-invalid` trên control.
-- Callout → `Alert`, rỗng → `Empty`, kẻ ngang → `Separator`, khung tải → `Skeleton`, nhãn → `Badge`.
+- Look for an existing component in the component directory before writing your own markup. Add components via the CLI (downloads the registry from the network) only when the user
+  asks, outside a `bint run` step; inside a `bint run` step use installed components, and record any missing one in the report.
+- Existing variants (`variant`, `size`) before custom styling; `className` for layout, not to override a component's color or typography.
+- Semantic colors (`bg-primary`, `text-muted-foreground`), not `bg-blue-500`; no manual `dark:` for color.
+- `flex` + `gap-*` instead of `space-x-*`/`space-y-*`; `size-*` when width = height; `cn()` for conditional classes.
+- Overlays (`Dialog`, `Sheet`, `Drawer`) always have a title (`DialogTitle`…, may be `className="sr-only"`). Items sit inside their Group
+  (`SelectItem` in `SelectGroup`…). `Avatar` has `AvatarFallback`.
+- Forms use `Field`/`FieldGroup` if the shadcn version has them; errors via `data-invalid` on Field and `aria-invalid` on the control.
+- Callout → `Alert`, empty → `Empty`, rule line → `Separator`, loading shell → `Skeleton`, label → `Badge`.
 
-## Khi dự án chưa có hệ
+## When the project has no system
 
-Đừng dựng cả một design system. Định nghĩa đủ dùng ở một chỗ (biến CSS ở `:root` hoặc theme Tailwind): 4–6 màu ngữ nghĩa (nền, bề mặt,
-chữ chính, chữ phụ, viền, accent), thang khoảng cách 4px, 2–3 bán kính bo, một họ font (thêm một họ cho tiêu đề nếu hướng cần). Màn sau dùng
-lại các token đó. Người dùng muốn giữ hệ cho các phiên sau thì đề xuất ghi `DESIGN.md` (token YAML + vài dòng cách dùng); đừng tự tạo khi
-không được nhờ.
+Do not build a whole design system. Define just enough in one place (CSS variables on `:root` or the Tailwind theme): 4–6 semantic colors (background, surface,
+primary text, secondary text, border, accent), a 4px spacing scale, 2–3 radii, one font family (add one for headings if the direction needs it). Later screens
+reuse those tokens. If the user wants to keep the system for later sessions, propose writing a `DESIGN.md` (YAML tokens + a few lines on usage); do not create it
+unasked.

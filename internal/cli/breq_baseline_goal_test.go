@@ -128,7 +128,8 @@ func TestGoalBReqBaselineAndSkillGates(t *testing.T) {
 		// b-do 29600→34400 cho repo nhiều module (2f460f3), run wait (297d3fc), chờ reset hạn mức (1f5c9dd), cách làm trong TUI của blocker (7076d7c),
 		// reason_code kèm đường lui cho phiếu cũ (5cebc43).
 		// b-do 34400→33500 sau khi dịch sang tiếng Anh (32498 byte, dư ~3%; tiếng Anh gần như không đổi số byte nhưng giảm ~45% token).
-		limits := map[string]int{"b-do": 33500, "b-req": 18800}
+		// b-req 18800→18300 sau khi dịch sang tiếng Anh (17762 byte, dư ~3%; b-do đo lại 32572 byte, trần 33500 vẫn dư ~2,9%).
+		limits := map[string]int{"b-do": 33500, "b-req": 18300}
 		for _, name := range []string{"b-do", "b-req"} {
 			s, ok := skills.Get(name)
 			if !ok {

@@ -1,50 +1,52 @@
-# Audit giao diện
+# UI audit
 
-Chỉ đọc: ghi phát hiện, không sửa. Dùng cho chế độ **audit** và bước review.
+Read-only: record findings, do not fix. Used for **audit** mode and the review step.
 
-## Cách làm
+## Procedure
 
-1. Xác định phạm vi: tệp/màn được nhờ audit, hoặc diff của tác vụ.
-2. Chạy `sh <thư mục skill>/scripts/floor.sh <tệp…>`; xác nhận từng ứng viên trong ngữ cảnh (bỏ báo nhầm, nói rõ là báo nhầm).
-3. Đọc các luật "đọc" của [floor.md](floor.md); render nếu dự án/phiên có sẵn công cụ (tối đa 3 lượt), không thì ghi phần chưa kiểm.
-4. Chấm 5 chiều, mỗi chiều 0–4, kèm phát hiện quan trọng nhất của chiều đó.
+1. Fix the scope: the files/screens the audit was asked for, or the task's diff.
+2. Run `sh <skill dir>/scripts/floor.sh <file…>`; confirm each candidate in context (drop false positives, and say they are false positives).
+3. Read the "read" rules of [floor.md](floor.md); render if the project/session already has the tooling (at most 3 passes), otherwise record what was not checked.
+4. Score 5 dimensions, each 0–4, with the most important finding of that dimension.
 
-| Chiều | 0 | 2 | 4 |
+| Dimension | 0 | 2 | 4 |
 |---|---|---|---|
-| Truy cập (F2–F6, F9, F10, F12, F13) | trượt WCAG A (không dùng được bằng bàn phím, thiếu nhãn khắp nơi) | có cố gắng, còn lỗ lớn | đạt WCAG AA, tiệm cận AAA |
-| Hiệu năng (R17, R9, ảnh, re-render) | animate bố cục, ảnh nặng không tối ưu khắp nơi | tối ưu một phần | nhẹ, chuyển động rẻ, ảnh đúng cỡ |
-| Theme (R0, theme tối, F10 ở theme tối) | literal khắp nơi | có token, dùng không đều | token đầy đủ, theme tối đúng |
-| Responsive (F11, F12, F15) | chỉ desktop | dùng được trên di động, còn gợn | lỏng ở mọi độ rộng, vùng chạm đúng |
-| Toàn vẹn thiết kế (R1–R16, R18, F1, F14, dùng hệ) | trôi khỏi hệ, dấu vết AI có hệ thống | vài lỗi đã xác nhận | nhất quán, có chủ đích, riêng cho sản phẩm |
+| Accessibility (F2–F6, F9, F10, F12, F13) | fails WCAG A (unusable by keyboard, labels missing throughout) | effort made, big holes remain | meets WCAG AA, near AAA |
+| Performance (R17, R9, images, re-render) | animates layout, heavy unoptimized images throughout | partly optimized | light, cheap motion, right-sized images |
+| Theming (R0, dark theme, F10 in dark theme) | literals everywhere | tokens exist, used unevenly | full tokens, dark theme correct |
+| Responsive (F11, F12, F15) | desktop only | usable on mobile, rough edges | fluid at every width, correct touch targets |
+| Design integrity (R1–R16, R18, F1, F14, system use) | drifts from the system, systematic AI tells | a few confirmed defects | consistent, deliberate, specific to the product |
 
-Tổng /20: 18–20 rất tốt (chỉ đánh bóng) · 14–17 tốt · 10–13 tạm (cần làm thêm đáng kể) · 6–9 kém · 0–5 nghiêm trọng.
+Total /20: 18–20 excellent (polish only) · 14–17 good · 10–13 fair (needs substantial work) · 6–9 poor · 0–5 critical.
 
-Chiều thiếu bằng chứng (chưa render, không biết màu lúc chạy) chấm `?`, không quy ra 0 hay 4; tổng chỉ cộng chiều đã chấm (ví dụ 11/16).
-Quét tĩnh không đủ để chấm 4 ở Truy cập: "đạt WCAG AA" cần đã tính tương phản và đã render.
+A dimension lacking evidence (not rendered, runtime colors unknown) scores `?`, not 0 or 4; the total sums only scored dimensions (for example 11/16).
+A static scan is not enough to give Accessibility a 4: "meets WCAG AA" needs contrast computed and a render.
 
-## Báo cáo
+## Report
 
-- Dòng cổng đầu tiên: `Sàn: đạt` | `không đạt (n FAIL)` | `chưa đủ bằng chứng (luật …)`. Còn P0/P1 thì không dùng nhãn dải "tốt"/"rất
-  tốt", dù tổng cao: điểm là chẩn đoán, không phải nghiệm thu.
-- Kết luận toàn vẹn: giao diện có biểu đạt một hệ nhất quán, riêng cho sản phẩm này không; dẫn bằng chứng đã xác nhận.
-- Bảng điểm 5 chiều + tổng + dải.
-- Phát hiện theo mức, mỗi mục có vị trí (`tệp:dòng`), chiều, tác động lên người dùng, chuẩn vi phạm (WCAG…), cách sửa:
-  - **P0** chặn việc của người dùng · **P1** vi phạm WCAG AA hoặc khó dùng đáng kể · **P2** phiền, có cách vòng · **P3** đánh bóng.
-- Ít P3: danh sách dài lỗi vặt chôn mất lỗi quan trọng. Ghi cả điều đang làm tốt nên giữ.
-- Vấn đề có tính hệ thống ("màu literal ở 15 component") gộp thành một mục, không lặp từng chỗ.
+Write the report in the user's language (Vietnamese by default); translate the gate and band labels below the same way.
 
-## Dưới b-review
+- First line is the gate: `Floor: pass` | `fail (n FAIL)` | `insufficient evidence (rules …)`. While any P0/P1 remains, use no "good"/"excellent" band label,
+  however high the total: the score is a diagnosis, not an acceptance.
+- Integrity conclusion: does the UI express one consistent system specific to this product; cite confirmed evidence.
+- Score table of the 5 dimensions + total + band.
+- Findings by severity, each with location (`file:line`), dimension, user impact, violated standard (WCAG…), fix:
+  - **P0** blocks the user's task · **P1** WCAG AA violation or significantly hard to use · **P2** annoying, has a workaround · **P3** polish.
+- Few P3: a long list of nitpicks buries the important defects. Also note what is done well and should stay.
+- Systemic problems ("literal colors in 15 components") merge into one item, not repeated per place.
 
-Phiếu có tiêu chí "Giao diện qua sàn b-ui" (hoặc diff chạm giao diện người dùng thấy):
+## Under b-review
 
-- Chạy lại `floor.sh` trên tệp UI của diff và so với bằng chứng b-feat ghi ở tiêu chí. Bằng chứng không khớp đầu ra thật (ghi FAIL 0 nhưng
-  script còn ứng viên FAIL chưa được giải thích) là phát hiện trục **[Spec]** gắn với tiêu chí đó.
-- FAIL ghi "giữ theo đề bài": đối chiếu câu trích với đề bài; đề bài không nói vậy thì coi như FAIL còn trong diff.
-- FAIL đã xác nhận còn trong diff: `bug` trục [Spec], mức theo tác động (P0/P1 → `high`, P2 → `medium`), `repro` là `tệp:dòng` của chỗ sai
-  hoặc lệnh `sh …/floor.sh <tệp>` cho thấy nó.
-- REFLEX không có lý do, điểm rubric, gu thẩm mỹ: `suggestion` trục **[Standards]** mức `low`. Không mở vòng sửa vì gu; không nâng mức vì
-  điểm rubric thấp.
-- Đề bài có mục "Ảnh chụp giao diện" (Bint chụp sau b-feat): mở từng ảnh bằng Read. Lỗi hiển thị thấy được (chữ chồng hay bị cắt,
-  phần tử đè nhau, vỡ bố cục, nút chính không thấy ở màn đầu) là `bug` [Spec], `repro` là `tệp:dòng` gây ra kèm đường dẫn ảnh; dấu vết
-  "AI làm" thấy trên ảnh vẫn chỉ là `suggestion` `low`.
-- Không đòi render hay công cụ dự án không có; phần chưa kiểm được là ghi chú, không phải lỗi.
+The ticket has the criterion "Giao diện qua sàn b-ui" (or the diff touches user-visible UI):
+
+- Re-run `floor.sh` on the diff's UI files and compare with the evidence b-feat recorded on the criterion. Evidence that does not match the real output (records FAIL 0 but
+  the script still has unexplained FAIL candidates) is a finding on axis **[Spec]**, tied to that criterion.
+- A FAIL recorded as kept per the task text ("giữ theo đề bài"): match the quote against the task text; if the task text does not say that, treat it as a FAIL still in the diff.
+- A confirmed FAIL still in the diff: `bug` on axis [Spec], severity by impact (P0/P1 → `high`, P2 → `medium`), `repro` is the `file:line` of the defect
+  or the command `sh …/floor.sh <file>` that shows it.
+- A REFLEX with no reason, a rubric score, aesthetic taste: `suggestion` on axis **[Standards]**, severity `low`. Do not open a fix round over taste; do not
+  raise severity because of a low rubric score.
+- The task text has a section "Ảnh chụp giao diện" (Bint screenshots after b-feat): open each image with Read. A visible rendering defect (overlapping or clipped text,
+  elements on top of each other, broken layout, the primary button not visible on the first screen) is a `bug` [Spec], `repro` is the causing `file:line` plus the image path; "AI-made" tells
+  seen in the image remain only a `suggestion` `low`.
+- Do not demand a render or tooling the project lacks; what could not be checked is a note, not a defect.

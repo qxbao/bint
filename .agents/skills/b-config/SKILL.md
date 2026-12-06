@@ -1,102 +1,105 @@
 ---
 name: b-config
-description: Sửa cấu hình Bint (.bint/config.yml, .bint/local.yml, bgraph.toml) thay người dùng rồi kiểm lại bằng bint doctor. Dùng khi người dùng nhờ đổi, bật, tắt một thiết lập của Bint (model, harness, role, giới hạn, lệnh test, kiểm chứng, MCP, worktree, chọn test), khi nhờ cấu hình Bint cho hợp với repo, hoặc khi bint doctor báo cấu hình cần sửa.
+description: Edit Bint configuration (.bint/config.yml, .bint/local.yml, bgraph.toml) on the user's behalf, then re-check with bint doctor. Use when the user asks to change, enable or disable a Bint setting (model, harness, role, limits, test command, verification, MCP, worktree, test selection; "đổi cấu hình bint", "bật/tắt thiết lập"), asks to configure Bint to fit the repo, or when bint doctor reports that configuration needs fixing.
 ---
 
-# b-config — sửa cấu hình Bint thay người dùng
+# b-config — edit Bint configuration for the user
 
-Yêu cầu: $ARGUMENTS
+Request: $ARGUMENTS
 
-Người dùng không muốn tự mở tệp cấu hình: bạn tìm đúng khoá, sửa, kiểm, rồi báo lại từng thay đổi bằng lời thường. Xong khi `bint doctor`
-không có mục `fail` nào và không thêm `warn` nào do thay đổi của bạn, và mọi khoá người dùng nhắc tới đều đã có giá trị mới hoặc có lý do
-vì sao chưa.
+The user does not want to open config files themselves: you find the right key, edit it, verify, and report each change in plain words. Done when `bint doctor`
+has no `fail` item and no new `warn` caused by your change, and every key the user mentioned has its new value or a reason why not yet.
 
-## Bước 1 — Xác định thay đổi
+## Language
 
-- Yêu cầu nêu thiết lập cụ thể ("dùng opus cho reviewer", "tắt fast path", "test cần -race"): tìm khoá tương ứng. Chú thích trong
-  `.bint/config.yml` giải thích từng khoá; tài liệu đầy đủ ở `docs/configuration.md` của Bint nếu repo có. Thiếu khoá trong tệp (mẫu cũ)
-  thì `bint init --update` nâng mẫu trước (xem trước rồi mới ghi).
-- Yêu cầu là "cấu hình cho hợp repo": **khảo sát** trước khi sửa: `bint doctor --json`, `bint inspect --json` (ngôn ngữ, manifest, lệnh
-  đề xuất), `bint test affected` trên vài commit gần đây (`--base <commit>~1`) để thấy scope và lý do nới. Áp các **công thức** bên dưới
-  cho đúng triệu chứng thấy được, không áp cho đủ bộ.
+Reply to the user in their language (Vietnamese by default). Bint's output is Vietnamese: quote it verbatim (doctor check names, `cũ`/`thiếu`, `test (đề xuất)`).
 
-## Bước 2 — Chọn lớp cấu hình
+## Step 1 — Identify the change
 
-| Lớp | Khi nào |
+- The request names a specific setting ("use opus for the reviewer", "turn off fast path", "tests need -race"): find the matching key. The comments in
+  `.bint/config.yml` explain each key; full docs are in Bint's `docs/configuration.md` if the repo has it. If a key is missing from the file (old template),
+  `bint init --update` upgrades the template first (preview, then write).
+- The request is "configure for this repo": **survey** before editing: `bint doctor --json`, `bint inspect --json` (language, manifests, suggested
+  commands), `bint test affected` on a few recent commits (`--base <commit>~1`) to see the scope and the reasons for widening. Apply the **recipes** below
+  for the symptoms actually seen, not the whole set.
+
+## Step 2 — Choose the config layer
+
+| Layer | When |
 |---|---|
-| `.bint/config.yml` | mặc định: thiết lập của dự án, commit cùng repo |
-| `.bint/local.yml` | thiết lập của riêng máy này (profile iso, model riêng, tỉ lệ TUI…), không commit; chỉ ghi các khoá cần ghi đè |
-| `<thư mục cấu hình người dùng>/bint/config.yml` | người dùng nói "cho mọi repo" |
-| `bgraph.toml` ở gốc repo | cách Bint chọn test bị ảnh hưởng (bgraph); xem công thức chọn test |
+| `.bint/config.yml` | default: project settings, committed with the repo |
+| `.bint/local.yml` | settings specific to this machine (iso profile, personal model, TUI ratio…), not committed; write only the keys to override |
+| `<user config dir>/bint/config.yml` | the user says "for every repo" |
+| `bgraph.toml` at the repo root | how Bint selects affected tests (bgraph); see the test-selection recipes |
 
-## Bước 3 — Sửa
+## Step 3 — Edit
 
-Sửa tối thiểu, giữ nguyên chú thích và thứ tự khoá, đúng thụt lề YAML. Bint từ chối khoá lạ (nạp cấu hình hỏng cả repo), nên chỉ dùng
-khoá có trong mẫu hoặc tài liệu.
+Edit minimally, keep comments and key order, correct YAML indentation. Bint rejects unknown keys (the whole repo's config load breaks), so use only
+keys present in the template or docs.
 
-Các khoá sau là **xác nhận của người**: ghi khi người dùng đã nói rõ giá trị trong yêu cầu, còn lại thì nêu đề xuất kèm căn cứ và chờ họ
-đồng ý trong hội thoại rồi mới ghi:
+These keys are **human confirmations**: write them when the user stated the value explicitly in the request; otherwise present a proposal with its rationale and wait for
+their agreement in the conversation before writing:
 
-- `eval.test_command`, `eval.setup_command` (Bint sẽ chạy lệnh đó trên máy). Lệnh tự đoán ghi vào `suggested_test_command` /
-  `suggested_setup_command` thì không cần hỏi.
-- `security.*`; tăng `limits.*`; bớt `limits.protected_paths`; nới `workflow.agent.permission_mode`.
+- `eval.test_command`, `eval.setup_command` (Bint will run that command on the machine). A command Bint guessed and wrote to `suggested_test_command` /
+  `suggested_setup_command` needs no asking.
+- `security.*`; raising `limits.*`; shrinking `limits.protected_paths`; loosening `workflow.agent.permission_mode`.
 
-## Bước 4 — Kiểm
+## Step 4 — Verify
 
-1. `bint doctor --json`: không có `fail`; so với lúc chưa sửa, không thêm `warn` nào.
-2. Khoá ảnh hưởng tới chọn test (`workflow.verify.*`, `bgraph.toml`): chạy `bint test affected --base <commit>~1` trên commit có triệu
-   chứng, thấy scope, đơn vị test và lệnh đúng như mong đợi.
-3. Lớp dynamic đang bật (`workflow.verify.dynamic: on` hoặc `bgraph.toml [dynamic_layer]`) mà vừa đổi phiên bản toolchain, `GOFLAGS`,
-   cấu hình runner hay `[dynamic_layer]`: `bint test record --status`; hệ nào `cũ`/`thiếu` thì lượt nền tự ghi lại ở lần chọn test kế tiếp,
-   nêu trong báo cáo. Bật dynamic lần đầu trên repo lớn: báo người dùng lượt ghi đầu tốn cỡ chạy cả bộ test.
-4. Đổi skill/harness/hook: `bint sync` (hoặc `bint init --hooks`) để xuất bản lại.
+1. `bint doctor --json`: no `fail`; compared with before the edit, no new `warn`.
+2. A key that affects test selection (`workflow.verify.*`, `bgraph.toml`): run `bint test affected --base <commit>~1` on the commit with the symptom and
+   see the scope, test units and command are as expected.
+3. The dynamic layer is on (`workflow.verify.dynamic: on` or `bgraph.toml [dynamic_layer]`) and you just changed the toolchain version, `GOFLAGS`, runner
+   config or `[dynamic_layer]`: `bint test record --status`; an ecosystem showing `cũ`/`thiếu` (stale/missing) is re-recorded by the background pass at the next test selection,
+   say so in the report. First-time enabling dynamic on a large repo: tell the user the first recording costs about a full test-suite run.
+4. Changed a skill/harness/hook: `bint sync` (or `bint init --hooks`) to republish.
 
-Kiểm không qua thì sửa lại hoặc trả về giá trị cũ; không để repo ở trạng thái cấu hình hỏng.
+If verification fails, fix again or restore the old value; never leave the repo with broken config.
 
-## Bước 5 — Báo cáo
+## Step 5 — Report
 
-Mỗi khoá một dòng: tệp, `khoá: cũ → mới`, lý do. Kèm `git diff -- .bint/config.yml bgraph.toml` (local.yml không theo dõi: nêu nội dung).
-Liệt kê khoá đang chờ người dùng xác nhận cùng giá trị đề xuất.
+One line per key: file, `key: old → new`, reason. Include `git diff -- .bint/config.yml bgraph.toml` (local.yml is untracked: state its content).
+List the keys awaiting the user's confirmation with their proposed values.
 
-## Công thức theo đặc điểm repo
+## Recipes by repo characteristic
 
-| Triệu chứng | Sửa |
+| Symptom | Fix |
 |---|---|
-| `bint doctor` báo "cờ go test": lệnh test là `make …`/script mà Bint không đọc được cờ | `workflow.verify.runner_args.go` = cờ của recipe test (vd. `["-count=1"]`); monorepo cờ khác nhau theo module thì `go@<thư mục module>` cho từng module |
-| Test của một runner cần cờ riêng khi chạy hẹp (timeout, chạy tuần tự, config) | `workflow.verify.runner_args.<runner>`, hoặc `<runner>@<thư mục project>` khi chỉ một project cần |
-| Test cần biến môi trường hay cờ build khi chạy (`CGO_ENABLED=0`, `-tags integration`, `pytest -m`) | `workflow.verify.runner_env.<runner>` / `runner_args.<runner>` (hoặc `<runner>@<project>`). Lớp dynamic dùng đúng các giá trị này: đổi xong thì bản ghi cũ hết, `bint test record --status` báo `cũ` cho tới lượt ghi kế tiếp |
-| Monorepo chưa có lệnh test ở gốc | Lệnh `bint inspect` đề xuất (`test (đề xuất)`) cho `eval.test_command`, hoặc đích `test` của Makefile gốc; hỏi người dùng trước khi ghi |
-| Mã bên thứ ba chép thẳng vào repo kéo theo test lạ (ctest, dotnet…) vào mọi lần chọn | `bgraph.toml`: loại thư mục đó khỏi chỉ mục (công thức chọn test) |
-| Dockerfile, Makefile, `.env` trong thư mục con làm mọi lần chọn thành `full` | `bgraph.toml`: nới theo cây con (công thức chọn test) |
-| Tệp chỉ phục vụ công cụ (`.agents/**`, script của skill) làm cả repo bị nới (`unreferenced_file`) | `bgraph.toml`: `[[rule]]` với `affects = "none"` và `reason` |
-| Thay đổi trong `.bint/**` làm chạy test thừa | `workflow.verify.bint_config_full: false` |
+| `bint doctor` reports "cờ go test": the test command is `make …`/a script and Bint cannot read the flags | `workflow.verify.runner_args.go` = the flags of the test recipe (e.g. `["-count=1"]`); in a monorepo with different flags per module use `go@<module dir>` per module |
+| A runner's tests need their own flags when run narrowly (timeout, serial, config) | `workflow.verify.runner_args.<runner>`, or `<runner>@<project dir>` when only one project needs it |
+| Tests need environment variables or build flags when run (`CGO_ENABLED=0`, `-tags integration`, `pytest -m`) | `workflow.verify.runner_env.<runner>` / `runner_args.<runner>` (or `<runner>@<project>`). The dynamic layer uses exactly these values: after changing them old records expire, and `bint test record --status` reports `cũ` until the next recording pass |
+| A monorepo with no root test command | The command `bint inspect` suggests (`test (đề xuất)`) for `eval.test_command`, or the root Makefile's `test` target; ask the user before writing |
+| Third-party code copied straight into the repo drags foreign tests (ctest, dotnet…) into every selection | `bgraph.toml`: exclude that directory from the index (test-selection recipes) |
+| A Dockerfile, Makefile, `.env` in a subdirectory turns every selection into `full` | `bgraph.toml`: widen by subtree (test-selection recipes) |
+| Tooling-only files (`.agents/**`, skill scripts) widen the whole repo (`unreferenced_file`) | `bgraph.toml`: a `[[rule]]` with `affects = "none"` and `reason` |
+| Changes under `.bint/**` cause redundant test runs | `workflow.verify.bint_config_full: false` |
 
-## Công thức chọn test (`bgraph.toml`)
+## Test-selection recipes (`bgraph.toml`)
 
-`bgraph.toml` nằm ở gốc repo; khoá lạ hay giá trị sai làm phần chọn thành `full` (lý do `user_rule`), nên kiểm lại bằng
-`bint test affected` sau mỗi lần sửa. Mục **thu hẹp** (ít test chạy hơn: `[index]`, `affects = "none"`, `nested_global_inputs =
-"subtree"`) có thể làm bỏ sót test bị ảnh hưởng: ghi `reason` thật, và nêu nó trong báo cáo để người dùng rà. `bint test affected` báo
-`user_rule` ngay sau khi thêm `[index]` hay `nested_global_inputs` nghĩa là bản Bint đang cài còn nhúng bgraph cũ: trả lại giá trị cũ và
-báo người dùng cần cập nhật Bint.
+`bgraph.toml` sits at the repo root (write each `reason` in the user's language, Vietnamese by default); an unknown key or bad value turns the selection into `full` (reason `user_rule`), so re-check with
+`bint test affected` after every edit. **Narrowing** entries (fewer tests run: `[index]`, `affects = "none"`, `nested_global_inputs =
+"subtree"`) can miss affected tests: write a real `reason`, and state it in the report so the user can review. If `bint test affected` reports
+`user_rule` right after adding `[index]` or `nested_global_inputs`, the installed Bint embeds an old bgraph: restore the old value and
+tell the user Bint needs updating.
 
 ```toml
-# Mã bên thứ ba chép vào repo: không phân tích, không sinh đơn vị test; import từ mã của repo vào đó vẫn được theo.
+# Third-party code copied into the repo: not analyzed, no test units generated; imports from the repo's code into it are still followed.
 [index]
 exclude = ["voice/telephony/freeswitch/**", "voice/telephony/fusionpbx/**"]
-reason = "mã upstream chép vào repo; bộ test của chúng chạy ở upstream, không test nào ở đây đi qua chúng"
+reason = "upstream code copied into the repo; its tests run upstream, none here goes through it"
 
-# Dockerfile, Makefile, .env, go.work, pnpm-workspace.yaml… nằm dưới thư mục con chỉ nới tới project/cây con chứa nó thay vì cả bộ.
-# Tệp ở gốc repo, tệp CI và .gitmodules vẫn chạy cả bộ.
+# Dockerfile, Makefile, .env, go.work, pnpm-workspace.yaml… under a subdirectory widen only to the project/subtree containing them instead of the whole suite.
+# Files at the repo root, CI files and .gitmodules still run the whole suite.
 [options]
 nested_global_inputs = "subtree"
 
 [[rule]]
 paths = [".agents/**"]
 affects = "none"
-reason = "script của skill agent, không build hay test nào đọc"
+reason = "agent skill scripts, read by no build or test"
 
 [[rule]]
 paths = ["proto/**/*.proto"]
 affects = ["server", "web"]
-reason = "mã sinh từ proto nằm trong server/ và web/"
+reason = "code generated from proto lives in server/ and web/"
 ```

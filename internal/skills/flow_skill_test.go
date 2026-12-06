@@ -47,10 +47,10 @@ func TestFlowSkillTDD(t *testing.T) {
 	}
 	for _, want := range []string{
 		"$ARGUMENTS",
-		`bint task new "<yêu cầu nguyên văn>" --workflow testfirst --plan|--no-plan [--depth deep]`,
+		`bint task new "<request verbatim>" --workflow testfirst --plan|--no-plan [--depth deep]`,
 		"bint run testfirst --task <id> --json",
 		"--driver session", "bint run next <id> --json --no-wait", "bint run complete <id> --run <run_id> --agent-id <agentId>",
-		"bint run resume <id>", "Flow đổi giữa chừng", ".bint/flows/testfirst.yml", "limits.workflows.testfirst",
+		"bint run resume <id>", "Flow changed mid-run", ".bint/flows/testfirst.yml", "limits.workflows.testfirst",
 		"| plan | plan | b-req | planner | optional: bỏ qua theo phân loại |",
 		"| red | implement | b-feat | test-writer | không kiểm chứng sau bước |",
 		"| green | implement | b-feat | implementer |  |",

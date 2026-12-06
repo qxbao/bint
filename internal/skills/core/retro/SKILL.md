@@ -7,13 +7,15 @@ disable-model-invocation: true
 
 # Retro
 
-Phạm vi: $ARGUMENTS
+Scope: $ARGUMENTS
 
 You are improving the coding agents' **environment** so future runs go better: the repo, its checks, its knowledge — not this session's
 code. Assume every contributor is an agent that sees only the files it opened, copies the nearest example, and takes the shortest
 path that compiles. Make a change that looks right from one file right for the whole repo.
 
 Call the Skill tool with "writing-for-agents" for the writing style guide before writing any rule, skill or knowledge text.
+
+Language: talk to the user, and write knowledge entries and rule text, in the user's language (Vietnamese by default).
 
 ## 1. Gather evidence
 

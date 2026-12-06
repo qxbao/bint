@@ -1,87 +1,93 @@
 ---
 name: b-ui
-description: Dựng, sửa, làm lại hoặc audit giao diện web (trang, màn app, dashboard, component; React, Vue, Svelte, HTML/CSS, Tailwind, shadcn) để giao diện đúng hệ thiết kế của dự án, truy cập được và không mang dấu vết "do AI làm" (gradient tím, glow, emoji làm icon, nhãn chữ HOA, số liệu bịa). Dùng khi tạo hoặc chỉnh giao diện người dùng, khi người dùng nói UI trông generic/AI-looking/"slop" hay nhờ polish, redesign, unslop, hoặc audit/review chất lượng giao diện.
+description: Build, edit, redo or audit web UI (pages, app screens, dashboards, components; React, Vue, Svelte, HTML/CSS, Tailwind, shadcn) so it matches the project's design system, is accessible and carries no "made by AI" tells (purple gradient, glow, emoji as icons, ALL-CAPS labels, invented numbers). Use when creating or changing a user interface, when the user says the UI looks generic/AI-looking/"slop", or asks to polish, redesign, unslop ("làm lại giao diện", "giao diện trông như AI làm") or audit/review UI quality ("review giao diện").
 ---
 
-# b-ui — giao diện được thiết kế, không phải được sinh ra
+# b-ui — a designed interface, not a generated one
 
-Đầu vào: $ARGUMENTS
+Input: $ARGUMENTS
 
-Giao diện do mô hình sinh ra hỏng theo cùng một kiểu: dùng mặc định thay cho lựa chọn (gradient tím, card đều nhau, nhãn chữ HOA, chữ
-quảng cáo), bỏ qua hệ thiết kế đang có, thiếu trạng thái và truy cập. Skill này giữ một **sàn** kiểm được cho mọi thay đổi giao diện, và
-chỉ thêm định hướng thẩm mỹ khi tác vụ thật sự cần.
+Model-generated UI fails in one pattern: defaults stand in for choices (purple gradient, equal cards, ALL-CAPS labels, marketing copy), the existing
+design system is ignored, states and accessibility are missing. This skill keeps a checkable **floor** for every UI change and adds aesthetic
+direction only when the task truly needs it.
 
-Mâu thuẫn về lựa chọn thẩm mỹ: **lời của người dùng/đề bài > hệ thiết kế của dự án > hướng dẫn của skill này**. Sàn **FAIL** là cổng, không
-xếp hạng: hệ thiết kế không miễn được FAIL; chỉ đề bài nói rõ (ví dụ "giữ nút bằng div") mới giữ được, và giữ thì ghi lại, không báo là
-đạt ([floor.md](floor.md) mục "Hai tầng").
+Conflicts on aesthetic choices: **the user's words/the task text > the project's design system > this skill's guidance**. Floor **FAIL** is a gate, not a
+ranking: a design system does not waive a FAIL; only the task text stating it explicitly (for example "keep the button as a div") keeps one, and keeping it
+is recorded, not reported as passing ([floor.md](floor.md), section "Two tiers").
 
-## Bước 0 — Ngữ cảnh trước, gu sau
+## Language
 
-Đọc trước khi quyết định gì (chi tiết: [design-system.md](design-system.md)):
+Reply to the user, and write the report and the design contract (labels and values, [direction.md](direction.md)), in the user's language (Vietnamese by default). Project UI text follows the project's own UI language
+([copy.md](copy.md)). The output of `floor.sh` and Bint is Vietnamese: copy it verbatim. The Vietnamese strings quoted in this skill are what Bint prints or
+what other skills name by exact text (the criterion "Giao diện qua sàn b-ui", the section "Ảnh chụp giao diện").
 
-1. `DESIGN.md`/`design.md` ở gốc: hệ đã khoá, thắng mọi gợi ý thẩm mỹ của skill.
-2. `components.json` (shadcn): đọc nó và thư mục component; CLI chỉ khi gói đã có trong dự án, không tải từ mạng.
-3. Token: Tailwind config / `@theme`, biến CSS ở `:root`, theme provider; font đã nạp; thư viện icon, motion.
-4. Component có sẵn và một màn gần nhất đã làm tốt trong repo: bắt chước cấu trúc, khoảng cách, cách đặt tên của nó.
+## Step 0 — Context first, taste second
 
-Viết một dòng: hệ đang có gì, bạn sẽ dùng gì. Dự án chưa có hệ nào thì nói vậy.
+Read before deciding anything (details: [design-system.md](design-system.md)):
 
-## Bước 1 — Chọn chế độ
+1. `DESIGN.md`/`design.md` at the root: a locked system, beats every aesthetic suggestion of this skill.
+2. `components.json` (shadcn): read it and the component directory; use the CLI only when the package is already in the project, never download from the network.
+3. Tokens: Tailwind config / `@theme`, CSS variables on `:root`, theme provider; loaded fonts; icon library, motion library.
+4. Existing components and the nearest well-made screen in the repo: copy its structure, spacing, naming.
 
-Chọn **một**, theo phạm vi thật của việc (không theo độ dài đề bài):
+Write one line: what system exists, what you will use. A project with no system: say so.
 
-| Chế độ | Khi | Làm gì thêm ngoài sàn |
+## Step 1 — Pick the mode
+
+Pick **one**, by the real scope of the work (not by the length of the task text):
+
+| Mode | When | What to do beyond the floor |
 |---|---|---|
-| **component** | một nút, ô nhập, card, modal, menu… | đủ trạng thái (F14), dùng component/variant của hệ; không hợp đồng, không hướng |
-| **trong hệ** | sửa/thêm vào màn có sẵn, tính năng mới trên app đã có hệ | hợp đồng ngắn ([direction.md](direction.md) mục 1); giữ nguyên hướng thẩm mỹ |
-| **màn app mới** | màn làm việc mới (dashboard, cài đặt, bảng quản trị, form) | hợp đồng + quy tắc màn app ([direction.md](direction.md) mục 3) |
-| **trang/nhận diện mới** | landing, trang marketing, sản phẩm chưa có hệ | hợp đồng + hướng 5 dòng + kế hoạch token, tự soát "mặc định?" trước khi code ([direction.md](direction.md) mục 2, 4) |
-| **làm lại** | người dùng nói UI trông AI/generic, nhờ polish/redesign/unslop | audit dấu hiệu → phân mức → sửa theo lượt ([direction.md](direction.md) mục 5) |
-| **audit** | nhờ review/đánh giá giao diện, hoặc bước review | chỉ đọc; [audit.md](audit.md) |
+| **component** | one button, input, card, modal, menu… | all states (F14), use the system's components/variants; no contract, no direction |
+| **in-system** | edit/add to an existing screen, new feature in an app that has a system | short contract ([direction.md](direction.md) section 1); keep the existing aesthetic direction |
+| **new app screen** | new working screen (dashboard, settings, admin table, form) | contract + app-screen rules ([direction.md](direction.md) section 3) |
+| **new page/identity** | landing, marketing page, product with no system yet | contract + 5-line direction + token plan, self-check "default?" before coding ([direction.md](direction.md) sections 2, 4) |
+| **redo** | user says the UI looks AI/generic, asks to polish/redesign/unslop | audit the tells → grade severity → fix in passes ([direction.md](direction.md) section 5) |
+| **audit** | asked to review/assess the UI, or the review step | read-only; [audit.md](audit.md) |
 
-Đa số tác vụ trong một repo đang chạy là **component** hoặc **trong hệ**: đừng bịa "thế giới", "chữ ký" hay bảng màu mới cho màn cài đặt.
+Most tasks in a running repo are **component** or **in-system**: do not invent a "world", "signature" or new palette for a settings screen.
 
-## Bước 2 — Hợp đồng thiết kế
+## Step 2 — Design contract
 
-Trừ chế độ component và audit, viết hợp đồng theo mẫu ở [direction.md](direction.md) mục 1 trước khi code (trong báo cáo hoặc kế hoạch).
+Except in component and audit modes, write the contract using the template in [direction.md](direction.md) section 1 before coding (in the report or the plan).
 
-## Bước 3 — Dựng
+## Step 3 — Build
 
-- Component, variant và token của hệ trước; markup tự viết chỉ khi hệ không có (R16). Màu và font qua token (R0).
-- Một điểm nhấn mỗi màn: một thứ mang màu và sự chăm chút (biểu đồ chính, ảnh sản phẩm, con số quan trọng); xung quanh yên tĩnh.
-- Khoảng cách theo thang của dự án; trong nhóm nhỏ hơn giữa các nhóm; thứ giống nhau có kích thước giống nhau.
-- Nội dung thật hoặc mẫu hợp lý; không bịa số liệu, lời chứng thực, logo (F1). Chữ giao diện theo [copy.md](copy.md).
-- Chuyển động chỉ khi giải thích một thay đổi (mở, xác nhận, số đổi); `transform`/`opacity`; có nhánh giảm chuyển động (F6, R17).
-- Theme tối (nếu dự án có): qua token ngữ nghĩa, không rải `dark:` thủ công.
+- The system's components, variants and tokens first; hand-written markup only when the system has none (R16). Colors and fonts through tokens (R0).
+- One focal point per screen: one thing carries color and care (the main chart, product image, the key number); quiet around it.
+- Spacing on the project's scale; tighter inside a group than between groups; equal things get equal sizes.
+- Real or plausible content; never invent numbers, testimonials, logos (F1). UI text follows [copy.md](copy.md).
+- Motion only to explain a change (open, confirm, number change); `transform`/`opacity`; with a reduced-motion branch (F6, R17).
+- Dark theme (if the project has one): via semantic tokens, no scattered manual `dark:`.
 
-## Bước 4 — Kiểm
+## Step 4 — Verify
 
-1. Chạy sàn: `sh <thư mục skill>/scripts/floor.sh` (xem [floor.md](floor.md)); xác nhận từng ứng viên; sửa mọi FAIL; REFLEX sửa hoặc ghi lý
-   do. Đọc các luật "đọc". Chạy lại script sau khi sửa.
-2. Chạy lint, typecheck, test liên quan **của dự án**. Không cài công cụ mới chỉ để kiểm.
-3. Render chỉ khi đã có sẵn: dev server, Storybook, Playwright/Cypress trong dự án, hoặc công cụ trình duyệt của phiên. Xem ở ~375 và
-   ~1280 px (thêm theme tối nếu có); **tối đa 3 lượt render** cho cả tác vụ. Không render được thì nói rõ phần nào chưa kiểm bằng mắt.
-4. Chế độ trang/nhận diện mới và làm lại: **thử đổi tên** — thay tên sản phẩm bằng một sản phẩm khác cùng ngành; màn vẫn hợp thì hướng
-   chưa đủ riêng, đẩy thêm ở chữ, hình và chi tiết chữ ký.
+1. Run the floor: `sh <skill dir>/scripts/floor.sh` (see [floor.md](floor.md)); confirm each candidate; fix every FAIL; fix each REFLEX or record the reason.
+   Read the "read" rules. Re-run the script after fixing.
+2. Run the **project's** lint, typecheck, relevant tests. Install no new tool just to verify.
+3. Render only when something is already available: dev server, Storybook, the project's Playwright/Cypress, or the session's browser tool. View at ~375 and
+   ~1280 px (plus dark theme if any); **at most 3 render passes** for the whole task. If you cannot render, say which parts were not checked by eye.
+4. New page/identity and redo modes: **rename test** — swap the product name for another product in the same field; if the screen still fits, the direction
+   is not specific enough: push further on copy, imagery and signature detail.
 
-Ngân sách: một lượt quét gộp, một lô sửa, tối đa một lượt kiểm xác nhận. Đừng sửa vòng quanh để đổi REFLEX thành 0 khi lý do giữ là thật.
+Budget: one combined scan, one fix batch, at most one confirming check. Do not loop on fixes to bring REFLEX to 0 when the reason to keep is real.
 
-## Bước 5 — Báo cáo
+## Step 5 — Report
 
-- Chế độ đã chọn và dòng ngữ cảnh (Bước 0); hợp đồng (Bước 2) nếu có.
-- Kết quả sàn theo mẫu "Ghi kết quả" của [floor.md](floor.md): lệnh, bảng tóm tắt thật, kết luận từng ứng viên, luật chưa kiểm.
-- Lint/typecheck/test đã chạy và kết quả; render đã làm hay chưa.
-- Chỗ trống chờ nội dung thật (ảnh, số liệu, lời chứng) và kích thước của chúng.
+- The chosen mode and the context line (Step 0); the contract (Step 2) if any.
+- Floor result in the "Recording results" format of [floor.md](floor.md): command, the real summary table, a verdict per candidate, rules not checked.
+- Lint/typecheck/tests run and their results; whether rendering was done.
+- Slots awaiting real content (images, numbers, testimonials) and their sizes.
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; phạm vi sửa (`scope.allow`), lệnh kiểm
-  chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này. Không cài gói, không mở trình duyệt nếu bước không có sẵn.
-- Phiếu có tiêu chí "Giao diện qua sàn b-ui": ghi `bint task criteria <id> <số> met --evidence "<kết quả theo mẫu floor.md>"` chỉ khi
-  script đã chạy trên tệp UI đã sửa, mọi FAIL đã xác nhận được sửa (hoặc giữ theo đề bài, có trích lời) và chạy lại sạch; FAIL không sửa được trong
-  `scope.allow` thì `unmet` kèm lý do, không mở rộng phạm vi. Script
-  không có tệp UI nào để quét (mã thoát 2) thì ghi đúng như vậy.
-- Bint tự chụp giao diện sau b-feat (`workflow.ui_preview`: tệp `.html` đã sửa, hoặc app khai báo `url`) ở mọi độ rộng cấu hình; tràn
-  ngang là kiểm chứng đỏ, đề bài vòng sửa và b-review nêu đường dẫn ảnh. Có ảnh thì mở bằng Read thay vì tự dựng trình duyệt.
-- Bước b-review: chấm theo [audit.md](audit.md) mục "Dưới b-review".
-- Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng `cite_knowledge`.
+- **Inside a `bint run` step** (task text opens with a `<bint-task …>` block): spawn no sub-agents; the edit scope (`scope.allow`), the verify command and Bint's
+  approval gates always beat this skill. Install no packages, open no browser unless the step already has one.
+- Ticket has the criterion "Giao diện qua sàn b-ui": record `bint task criteria <id> <n> met --evidence "<result in the floor.md format>"` only when
+  the script ran on the edited UI files, every FAIL was confirmed fixed (or kept per the task text, with the quote) and a re-run is clean; a FAIL that cannot be fixed within
+  `scope.allow` gets `unmet` with a reason, do not widen the scope. If the script
+  finds no UI file to scan (exit code 2), record exactly that.
+- Bint screenshots the UI itself after b-feat (`workflow.ui_preview`: edited `.html` files, or an app that declares a `url`) at every configured width; horizontal
+  overflow is a red verification, and the fix-round task text and b-review cite the image paths. When images exist, open them with Read instead of building your own browser.
+- b-review step: grade by [audit.md](audit.md) section "Under b-review".
+- When you apply a project knowledge entry (`[k:<id>]`), report it with `cite_knowledge`.

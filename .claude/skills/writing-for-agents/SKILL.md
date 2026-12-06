@@ -80,10 +80,10 @@ You win twice: fewer tokens, and a sharper hook for the agent to hang its thinki
 - Check every line for **relevance**: does it still bear on what the document does? A line loses relevance by never bearing on the task (mere exposition, or a branch that should be disclosed) or by going stale as the behaviour or world it describes changes. Shorter documents are easier to keep relevant. Without a pruning discipline the default fate is **sediment**: stale layers that settle because adding feels safe and removing feels risky, until you must core down through them to find what is still live.
 - Hunt **no-ops** sentence by sentence: an instruction the model already obeys by default pays load to say nothing. The test (does it change behaviour versus the default?) is model-relative, not reader-relative: two people disagreeing about a no-op disagree about the default, and settle it by running the document, not by debate. When a sentence fails, delete the whole sentence rather than trim words from it. The test also grades leading words: a word too weak to beat the default (_be thorough_ when the agent is already thorough-ish) is a no-op, and the fix is a stronger word (_relentless_), not a different technique.
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; tự làm mọi việc ngay trong phiên (quy tắc 0 agent con ở bước implement, `docs/mattpocock-skills-plan.md` mục 3.2). Phạm vi sửa, lệnh kiểm chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này.
-- Đọc `GLOSSARY.md` ở gốc repo (hoặc `GLOSSARY-MAP.md` khi có nhiều ngữ cảnh) nếu có, để dùng đúng từ vựng miền.
-- Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng công cụ `cite_knowledge`.
-- Skill tuỳ biến của dự án viết bằng `/b-add-skill` (khung, lint, kịch bản áp lực, `bint skill test`); dùng skill này làm tài liệu tham chiếu cho phần viết. Frontmatter của skill tuỳ biến chỉ nhận `name`, `description`, `disable-model-invocation`, `argument-hint`.
-- Tri thức (`bint knowledge add`) và `AGENTS.md` cũng là tài liệu cho agent: áp cùng các đòn bẩy (leading word, nêu điều nên làm thay vì cấm, bỏ câu không đổi hành vi).
+- **Inside a `bint run` step** (the task prompt opens with a `<bint-task …>` block): spawn no sub-agents; do all the work yourself in the session (the zero-sub-agent rule at the implement step, `docs/mattpocock-skills-plan.md` section 3.2). Bint's edit scope, verify command and review gate always win over this skill.
+- Read `GLOSSARY.md` at the repo root (or `GLOSSARY-MAP.md` when there are several contexts), if present, to use the domain vocabulary.
+- When you apply a project knowledge entry (`[k:<id>]`), report it with the `cite_knowledge` tool.
+- Project custom skills are written with `/b-add-skill` (scaffold, lint, pressure scenarios, `bint skill test`); use this skill as the reference for the writing. A custom skill's frontmatter accepts only `name`, `description`, `disable-model-invocation`, `argument-hint`.
+- Knowledge (`bint knowledge add`) and `AGENTS.md` are documents for agents too: apply the same levers (leading words, state what to do instead of prohibiting, drop sentences that change no behaviour).

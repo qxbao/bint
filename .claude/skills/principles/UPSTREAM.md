@@ -7,6 +7,6 @@
 
 - Gộp 13 skill `principle-*` thành một skill mục lục (`SKILL.md`: một dòng mỗi nguyên tắc) với tệp lá là tệp phụ, để chỉ một mô tả nằm
   trong ngữ cảnh mọi lượt thay vì 13.
-- Thêm mục "Khi chạy dưới Bint".
+- Thêm mục "Under Bint" (trước đây "Khi chạy dưới Bint").
 
 Kế hoạch và lý do: `docs/mattpocock-skills-plan.md` (mục 4b, TSK-3.7), ADR `docs/adr/0001-mattpocock-skills.md`.

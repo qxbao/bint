@@ -7,44 +7,48 @@ disable-model-invocation: true
 
 # Grill with docs
 
-Yêu cầu: $ARGUMENTS
+Request: $ARGUMENTS
 
-Phiên **tương tác** để chốt một yêu cầu trước khi lập phiếu (cách A của `docs/adr/0001-mattpocock-skills.md`). Bạn phỏng vấn người dùng,
-ghi thuật ngữ và quyết định ngay khi chúng thành hình, rồi dừng ở một **bản nháp phiếu**: người chạy nó (hoặc chuyển sang `/b-do`).
+An **interactive** session that settles a request before the ticket is written (approach A of `docs/adr/0001-mattpocock-skills.md`). You interview the user,
+record terms and decisions as soon as they take shape, then stop at a **ticket draft**: the human runs it (or hands over to `/b-do`).
 
-## Bước
+## Language
 
-1. Call the Skill tool twice, for "grilling" and "domain-modeling". Hai skill đó là luật của phiên: hỏi theo vòng, mỗi vòng trọn
-   *frontier*, mỗi câu kèm đáp án đề xuất; tra sự thật là việc của bạn (đọc mã, `bint context`, MCP `cg_*`, agent con được phép ở đây);
-   quyết định là của người.
-2. Đọc `GLOSSARY.md` (hoặc `GLOSSARY-MAP.md`), ADR trong `docs/adr/`, và tri thức liên quan (`context_for_task`). Thuật ngữ được chốt →
-   sửa `GLOSSARY.md` ngay; quyết định khó đảo ngược + gây bất ngờ + có đánh đổi thật → đề nghị ADR.
-3. Trong vòng hỏi, đảm bảo frontier có đủ các nhánh mà phiếu Bint cần:
-   - **kết quả mong muốn** từ góc người dùng và điều **ngoài phạm vi**;
-   - **tiêu chí chấp nhận** kiểm được (mỗi tiêu chí một câu, có cách quan sát);
-   - **seam kiểm thử**: seam cao nhất chạm được hành vi, càng ít càng tốt (lý tưởng là một); ưu tiên seam có sẵn;
-   - **phạm vi sửa** (glob) và **lệnh kiểm chứng** nếu đã biết;
-   - kế hoạch nhiều giai đoạn giao riêng → đề nghị phiếu cha + phiếu con (`--parent`, `--depends-on`).
-4. **Hoàn thành khi** frontier rỗng (mọi nhánh của cây quyết định đã đi qua, không còn giả định ngầm) **và** người dùng xác nhận đã hiểu
-   chung. Chưa đạt thì chưa viết bản nháp. Người dùng đòi bỏ qua câu hỏi ("đưa lệnh luôn"): trả lời bằng **một vòng rút gọn** — chỉ các
-   câu đổi được phiếu (kết quả, tiêu chí, phạm vi), mỗi câu kèm đề xuất để họ chỉ cần đáp "có" — rồi dừng chờ. Lệnh `bint task new` chỉ in
-   sau khi họ trả lời vòng đó.
-5. In bản nháp phiếu, chưa chạy:
+Talk to the user, and write the ticket draft text (request, goal, criteria, constraint), in the user's language (Vietnamese by default). Quote Bint's output verbatim.
+
+## Steps
+
+1. Call the Skill tool twice, for "grilling" and "domain-modeling". Those two skills are the rules of the session: ask in rounds, each round the whole
+   *frontier*, every question with a recommended answer; looking up facts is your job (read code, `bint context`, MCP `cg_*`, sub-agents are allowed here);
+   decisions are the human's.
+2. Read `GLOSSARY.md` (or `GLOSSARY-MAP.md`), the ADRs in `docs/adr/`, and the relevant knowledge (`context_for_task`). A term settled →
+   edit `GLOSSARY.md` at once; a decision that is hard to reverse + surprising + a real trade-off → propose an ADR.
+3. During the rounds, make sure the frontier covers the branches a Bint ticket needs:
+   - the **desired outcome** from the user's viewpoint and what is **out of scope**;
+   - **acceptance criteria** that can be checked (one sentence each, with a way to observe it);
+   - the **test seam**: the highest seam that reaches the behaviour, as few as possible (ideally one); prefer an existing seam;
+   - the **edit scope** (glob) and the **verify command** if known;
+   - a multi-phase plan delivered separately → propose a parent ticket + child tickets (`--parent`, `--depends-on`).
+4. **Done when** the frontier is empty (every branch of the decision tree visited, nothing silently assumed) **and** the user confirms shared
+   understanding. Until then write no draft. The user asks to skip the questions ("đưa lệnh luôn", "just give me the command"): answer with **one condensed round**: only
+   the questions that change the ticket (outcome, criteria, scope), each with a recommendation so they only need to reply "yes", then stop and wait. Print the
+   `bint task new` command only after they answer that round.
+5. Print the ticket draft, without running it:
 
    ```sh
-   bint task new "<yêu cầu đã chốt, một đoạn>" --workflow b-do --plan [--depth deep] \
-     --goal "<mục tiêu một dòng>" \
-     --criteria "<tiêu chí 1>" --criteria "<tiêu chí 2>" \
+   bint task new "<settled request, one paragraph>" --workflow b-do --plan [--depth deep] \
+     --goal "<one-line goal>" \
+     --criteria "<criterion 1>" --criteria "<criterion 2>" \
      --clear-scope --allow '<glob>' [--allow '<glob>'] \
-     [--constraint "Seam kiểm thử: <seam> — <bắt được gì / bỏ sót gì>"] [--verify-command '<lệnh>'] --json
+     [--constraint "Seam kiểm thử: <seam> — <what it catches / what it misses>"] [--verify-command '<command>'] --json
    ```
 
-   Kèm một đoạn ngắn: thuật ngữ/ADR đã ghi, câu hỏi nào đã chốt theo đề xuất, điều gì còn để b-req quyết.
-6. Hỏi người dùng muốn (a) tự chạy lệnh trên, hay (b) chuyển sang `/b-do` với yêu cầu đã chốt. Không tự `bint task approve`, không tự xác
-   nhận lệnh kiểm chứng: đó là việc của người.
+   Add a short paragraph: terms/ADRs recorded, which questions were settled by the recommendation, what is left for b-req to decide.
+6. Ask the user whether they want (a) to run the command themselves, or (b) to hand over to `/b-do` with the settled request. Never run `bint task approve`,
+   never confirm the verify command yourself: that is the human's job.
 
-## Ghi chú
+## Notes
 
-- Không đăng issue lên tracker ngoài: Bint dùng kho phiếu riêng (`bint task`).
-- Lệnh kiểm chứng chỉ chạy sau khi người xác nhận (`bint task approve`); bản nháp chỉ đề xuất nó.
-- Seam kiểm thử đi tiếp vào `plan.md` (mục `## Seam kiểm thử`) khi b-req lập kế hoạch; ghi nó vào ràng buộc để b-req thấy.
+- Do not post issues to an external tracker: Bint uses its own ticket store (`bint task`).
+- The verify command runs only after a human confirms it (`bint task approve`); the draft only proposes it.
+- The test seam carries on into `plan.md` (the `## Seam kiểm thử` section) when b-req plans; put it in the constraint so b-req sees it.

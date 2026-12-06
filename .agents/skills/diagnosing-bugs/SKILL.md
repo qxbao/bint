@@ -137,12 +137,12 @@ Required before declaring done:
 - [ ] Throwaway prototypes deleted (or moved to a clearly-marked debug location)
 - [ ] The hypothesis that turned out correct is stated in the commit / PR message, so the next debugger learns
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; tự làm mọi việc ngay trong phiên (quy tắc 0 agent con ở bước implement, `docs/mattpocock-skills-plan.md` mục 3.2). Phạm vi sửa, lệnh kiểm chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này.
-- Đọc `GLOSSARY.md` ở gốc repo (hoặc `GLOSSARY-MAP.md` khi có nhiều ngữ cảnh) nếu có, để dùng đúng từ vựng miền.
-- Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng công cụ `cite_knowledge`.
-- Vòng phản hồi chính là `verify.command` của phiếu khi nó đỏ đúng triệu chứng; không thì dựng lệnh hẹp hơn và ghi vào báo cáo bước.
-- Mỗi giả thuyết bị bác ghi lại bằng `bint task error <id> --step <bước> "<giả thuyết> — bác bỏ: <bằng chứng>"` để lượt sau không thử lại.
-- Trên Windows, `scripts/hitl-loop.template.sh` chạy qua Git Bash (`bash scripts/hitl-loop.template.sh`); đường dẫn trong lệnh viết bằng `/`. Trong `bint run` (không có người ở terminal) không dùng vòng HITL: dừng và hỏi người như "When you genuinely cannot build a loop".
-- Xem thêm skill `b-repro` (dựng lệnh tái hiện đỏ) và `b-fix` (sửa tới khi xanh) cho luồng `b-debug`.
+- **Inside a `bint run` step** (the task prompt opens with a `<bint-task …>` block): spawn no sub-agents; do all the work yourself in the session (the zero-sub-agent rule at the implement step, `docs/mattpocock-skills-plan.md` section 3.2). Bint's edit scope, verify command and review gate always win over this skill.
+- Read `GLOSSARY.md` at the repo root (or `GLOSSARY-MAP.md` when there are several contexts), if present, to use the domain vocabulary.
+- When you apply a project knowledge entry (`[k:<id>]`), report it with the `cite_knowledge` tool.
+- The main feedback loop is the ticket's `verify.command` when it goes red on exactly the symptom; otherwise build a narrower command and put it in the step report.
+- Record each rejected hypothesis with `bint task error <id> --step <step> "<hypothesis> — bác bỏ: <evidence>"` so a later run does not retry it (write hypothesis and evidence in the user's language, Vietnamese by default).
+- On Windows, run `scripts/hitl-loop.template.sh` through Git Bash (`bash scripts/hitl-loop.template.sh`); write paths in the command with `/`. Inside `bint run` (no human at a terminal) do not use the HITL loop: stop and ask the human as in "When you genuinely cannot build a loop".
+- See also the skills `b-repro` (build the red reproduction command) and `b-fix` (fix until green) for the `b-debug` flow.

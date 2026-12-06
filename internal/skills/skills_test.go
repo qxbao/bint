@@ -92,8 +92,8 @@ func TestCoreSkillBReqKeepsAnchorsAndContract(t *testing.T) {
 // Một skill b-req cho cả hai mức; b-do chuyển giao độ sâu và giữ anchor routing.
 func TestCoreSkillsDepthGuidance(t *testing.T) {
 	req, _ := Get("b-req")
-	for _, want := range []string{"## Độ sâu phân tích", "standard", "deep", "Giả định và mâu thuẫn", "Lựa chọn và lý do",
-		"Vùng ảnh hưởng", "Rủi ro và rollback", "Chiến lược kiểm thử", "Checklist nhất quán", "classification.depth"} {
+	for _, want := range []string{"## Độ sâu phân tích", "standard", "deep", "Assumptions and contradictions", "Options and rationale",
+		"Impact area", "Risk and rollback", "Test strategy", "Consistency checklist", "classification.depth"} {
 		if !strings.Contains(req.Body(), want) {
 			t.Errorf("b-req thiếu %q", want)
 		}
@@ -119,12 +119,12 @@ func TestCoreSkillBReqSurfacesAndAssumptions(t *testing.T) {
 	flat := strings.Join(strings.Fields(body), " ") // gộp xuống dòng để cụm từ không phụ thuộc cách ngắt dòng
 	for _, want := range []string{
 		"## Bề mặt bị ảnh hưởng", "## Giả định thay người dùng",
-		"từng nơi", "gộp theo nhóm", "lý do nằm ngoài phạm vi", "lưu đệm, sao chép và xuất", "vòng đời",
-		"bản nhỏ nhất vẫn đạt mục đích", "không im lặng bỏ", "hậu quả người dùng sẽ thấy",
+		"every place the data or behavior passes through", "merge by group", "the reason it is out of scope", "cached, copied and exported", "lifecycle",
+		"smallest version that still meets it", "never silently leave a part for later", "consequence the user will see",
 		"≤ 5 `AC`", "≤ 5 `TSK`", "## Đề xuất tách giai đoạn",
-		"không đảo ngược được", "đảo ngược được, ít xâm lấn", "`--dry-run`", "cảnh báo thay vì từ chối",
-		"tối đa 2–3 câu", "kết quả mong muốn", "## Câu hỏi mở",
-		"người không rành kỹ", "mọi mức phân tích",
+		"irreversible or changes existing behavior/data", "reversible, least invasive option", "`--dry-run`", "warn instead of refuse",
+		"at most 2–3 questions", "desired outcome", "## Câu hỏi mở",
+		"non-technical user", "all analysis depths",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-req thiếu %q", want)
@@ -150,18 +150,19 @@ func TestCoreSkillBReviewFindsOmissions(t *testing.T) {
 	s, _ := Get("b-review")
 	body := strings.Join(strings.Fields(s.Body()), " ") // gộp xuống dòng để cụm từ không phụ thuộc cách ngắt dòng
 	for _, want := range []string{
-		"yêu cầu gốc", "Bề mặt bị ảnh hưởng", "bỏ sót", "ngoài diff", "`criterion`", "tệp ngoài diff",
+		"original request", "Bề mặt bị ảnh hưởng", "omission", "outside the diff", "`criterion`", "file outside the diff",
 		// GĐ2 nhóm 2: chấm theo MỤC TIÊU người dùng; high cho chỗ sót có bằng chứng kể cả ngoài kế hoạch, low chỉ cho ngoài mục tiêu/suy đoán;
 		// high cũng dành cho AC chưa đạt/hồi quy/lỗi đúng đắn; có điều kiện dừng.
-		"MỤC TIÊU của người dùng", "## Kiểm tra mục tiêu", "kể cả khi nằm ngoài kế hoạch", "Chỉ giữ `low`", "suy đoán",
-		"kiểm chứng cuối", "không bị nới", "AC chưa đạt, hồi quy", "KHÔNG HỘI TỤ", "không giảm", "Bint tự dừng",
+		"the user's GOAL", "## Kiểm tra mục tiêu", "even when it is outside the plan", "Keep `low`/a note only", "guess",
+		"final verification **did not pass**", "not loosened", "an unmet user goal or AC, regressions", "KHÔNG HỘI TỤ", "has **not decreased**", "Bint stops the fix rounds itself",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("b-review thiếu %q", want)
 		}
 	}
 	// Luật cũ (benchmark lần 3) hạ chỗ sót ngoài kế hoạch thành low dù kiểm tra mục tiêu bắt được: đã bỏ.
-	for _, not := range []string{"ngoài kế hoạch hoặc ngoài mọi AC", "chỉ là `low`/ghi chú, không `high`"} {
+	for _, not := range []string{"ngoài kế hoạch hoặc ngoài mọi AC", "chỉ là `low`/ghi chú, không `high`",
+		"outside the plan or outside every AC", "only `low`/a note, never `high`"} {
 		if strings.Contains(body, not) {
 			t.Errorf("b-review còn luật cũ %q", not)
 		}
@@ -173,10 +174,10 @@ func TestCoreSkillBReqGoalCheckAndNoScopeCut(t *testing.T) {
 	s, _ := Get("b-req")
 	flat := strings.Join(strings.Fields(s.Body()), " ")
 	for _, want := range []string{
-		"## Kiểm tra mục tiêu", "một kiểm tra chạy được", "từng nhóm", "Chuẩn bị", "Hành động", "Quét/đo", "Điều kiện đạt", "Tên test",
-		"không còn X ở đâu", "mỗi loại một mẫu", "giảm/dọn Y", "đo trước và sau", "đúng một AC", "goal_check_missing",
-		"bộ test mà `verify.command` chạy",
-		"Không tự cắt phạm vi", "cấm tách giai đoạn chỉ vì ngân sách AC/TSK", "toàn bộ", "`- G-N:", "`G-1` là phiếu này", "mới xong 1/N giai đoạn",
+		"## Kiểm tra mục tiêu", "one runnable check", "every group", "Chuẩn bị", "Hành động", "Quét/đo", "Điều kiện đạt", "Tên test",
+		"X is gone everywhere", "one sample per type", "reduce/clean Y", "measure before and after", "exactly one AC", "goal_check_missing",
+		"suite that `verify.command` runs",
+		"Never cut scope on your own", "splitting phases merely because of the AC/TSK budget is forbidden", "total", "`- G-N:", "`G-1` is this ticket", "mới xong 1/N giai đoạn",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-req thiếu %q", want)
@@ -184,7 +185,7 @@ func TestCoreSkillBReqGoalCheckAndNoScopeCut(t *testing.T) {
 	}
 	// Mục kiểm tra mục tiêu đứng trước phần độ sâu (áp mọi mức) và có trong khuôn requirement.md.
 	body := s.Body()
-	if i, j := strings.Index(body, "## Kiểm tra mục tiêu (mọi mức phân tích)"), strings.Index(body, "## Độ sâu phân tích"); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(body, "## Kiểm tra mục tiêu — goal check (all analysis depths)"), strings.Index(body, "## Độ sâu phân tích"); i < 0 || j < 0 || i > j {
 		t.Errorf("mục kiểm tra mục tiêu phải đứng trước phần độ sâu (%d, %d)", i, j)
 	}
 	if !strings.Contains(body[strings.Index(body, "bint task write <id> requirement"):], "## Kiểm tra mục tiêu") {
@@ -198,8 +199,8 @@ func TestCoreSkillBFeatRunsGoalCheckUntilGreen(t *testing.T) {
 	s, _ := Get("b-feat")
 	flat := strings.Join(strings.Fields(s.Body()), " ")
 	for _, want := range []string{
-		"Chưa có kiểm tra mục tiêu đóng băng", "Kiểm tra mục tiêu đã đóng băng thì không viết lại", "ĐÃ ĐƯỢC VIẾT độc lập", "không viết, sửa, xoá hay đổi tên", "`## Kiểm tra mục tiêu`", "test tự động", "bộ test mà `verify.command` của phiếu chạy", "trước khi sửa",
-		"sau mỗi nhóm sửa", "Không nới", "Không kết thúc khi kiểm tra mục tiêu còn đỏ", "`unmet`", "đầu ra của test", "workflow.max_review_rounds",
+		"No frozen goal check yet", "A frozen goal check is never rewritten", "ĐÃ ĐƯỢC VIẾT độc lập", "never write, edit, delete or rename", "`## Kiểm tra mục tiêu`", "automated test", "suite that the ticket's `verify.command` runs", "before editing",
+		"after each group of edits", "Never loosen", "Never finish while the goal check is red", "`unmet`", "test output", "workflow.max_review_rounds",
 	} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-feat thiếu %q", want)
@@ -237,14 +238,14 @@ func TestCoreSkillBDoFastAndPlanSize(t *testing.T) {
 		t.Error("b-do-fast chỉ do người gọi")
 	}
 	flat := strings.Join(strings.Fields(s.Body()), " ")
-	for _, want := range []string{"bint task new", "--workflow b-do --fast", "bint run b-do --task <id> --fast", "classification.fast", "/b-do", "bỏ b-req"} {
+	for _, want := range []string{"bint task new", "--workflow b-do --fast", "bint run b-do --task <id> --fast", "classification.fast", "/b-do", "no b-req"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("b-do-fast thiếu %q", want)
 		}
 	}
 	req, _ := Get("b-req")
 	rflat := strings.Join(strings.Fields(req.Body()), " ")
-	for _, want := range []string{"## Cỡ kế hoạch", "Kết luận: nhỏ", "Kết luận: lớn", "workflow.small_plan_max_files", "Không dùng `nhỏ` để cắt phạm vi", "G-N"} {
+	for _, want := range []string{"## Cỡ kế hoạch", "Kết luận: nhỏ", "Kết luận: lớn", "workflow.small_plan_max_files", "Never use `nhỏ` to cut scope", "G-N"} {
 		if !strings.Contains(rflat, want) {
 			t.Errorf("b-req thiếu %q", want)
 		}
@@ -254,7 +255,7 @@ func TestCoreSkillBDoFastAndPlanSize(t *testing.T) {
 // b-feat hỏi bằng --question (tác vụ dừng chờ người); b-do chuyển câu hỏi và ba lựa chọn tới người, không tự chấp nhận.
 func TestCoreSkillsQuestionAndChoices(t *testing.T) {
 	feat, _ := Get("b-feat")
-	for _, want := range []string{"--question", "bint run resume <id> --answer", "không đổi tệp nào"} {
+	for _, want := range []string{"--question", "bint run resume <id> --answer", "without changing any file"} {
 		if !strings.Contains(strings.Join(strings.Fields(feat.Body()), " "), want) {
 			t.Errorf("b-feat thiếu %q", want)
 		}
@@ -282,7 +283,7 @@ func TestCoreSkillBKnowledgeContract(t *testing.T) {
 	}
 	for _, want := range []string{
 		"bint knowledge add", "--tags nguon:", "--evidence", "--third-party", "bint knowledge verify",
-		"không bao giờ** chạy `bint knowledge approve`",
+		"**never** run `bint knowledge approve`",
 		"<!-- bint:anchor ingest-focus -->", "<!-- bint:anchor-end ingest-focus -->",
 	} {
 		if !strings.Contains(s.Body(), want) {
@@ -316,8 +317,8 @@ func TestCoreSkillsMentionWorktreeIsolation(t *testing.T) {
 	want := map[string][]string{
 		"b-do": {"isolation_reason", "concurrent_task", "--worktree", "--shared", "bint task land <id>", "xung đột khi đưa về",
 			"--3way", "only a human", "bint task cancel <id>", "landed", "isolated tree"},
-		"b-review": {"worktree riêng", "bint task diff <id>", "không `bint task land`"},
-		"b-feat":   {"worktree riêng", "bint/<id>", "bint run b-do|b-feat --task <id>"},
+		"b-review": {"own worktree", "bint task diff <id>", "no `bint task land`"},
+		"b-feat":   {"own worktree", "bint/<id>", "bint run b-do|b-feat --task <id>"},
 	}
 	for name, subs := range want {
 		sk, ok := Get(name)
@@ -403,13 +404,18 @@ func TestBDoChecksSubagentStopHook(t *testing.T) {
 	}
 }
 
+// hasUseWhenPrefix: lint chấp nhận cả "Use when" (skill tiếng Anh) lẫn "Dùng khi" (skill tiếng Việt), xem custom.go.
+func hasUseWhenPrefix(desc string) bool {
+	return strings.HasPrefix(desc, "Use when") || strings.HasPrefix(desc, "Dùng khi")
+}
+
 func TestCoreSkillBAddSkillContract(t *testing.T) {
 	s, ok := Get("b-add-skill")
 	if !ok {
 		t.Fatal("thiếu skill gốc b-add-skill")
 	}
 	d, err := ParseDoc(s.Content)
-	if err != nil || d.Name != "b-add-skill" || !strings.HasPrefix(d.Description, "Dùng khi") {
+	if err != nil || d.Name != "b-add-skill" || !hasUseWhenPrefix(d.Description) {
 		t.Fatalf("frontmatter: %v %+v", err, d)
 	}
 	if len(d.Extra) != 1 || d.Extra[0] != "disable-model-invocation" || !strings.Contains(string(s.Content), "disable-model-invocation: true") {
@@ -426,9 +432,9 @@ func TestCoreSkillBAddSkillContract(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"bint skill new", "bint skill lint", "bint sync", "RED", "GREEN", "REFACTOR", "subagent",
-		"bint knowledge add", "bint skill overlay", "Không tự `git commit`", "bint knowledge approve", "bint task approve", "tests/",
-		"bint skill test <tên> --arm without", "bint skill test <tên>\n", "--yes", ".bint/skills/<tên>/tests/", "không được xuất bản",
-		"runtime/skill-tests/", "hỏi người dùng đồng ý chi phí", "expect:", "pressures:",
+		"bint knowledge add", "bint skill overlay", "Never `git commit` on your own", "bint knowledge approve", "bint task approve", "tests/",
+		"bint skill test <name> --arm without", "bint skill test <name>\n", "--yes", ".bint/skills/<name>/tests/", "not published",
+		"runtime/skill-tests/", "ask the user to agree to the cost", "expect:", "pressures:",
 		"Quy ước dự án", "context_for_paths", "cite_knowledge"} {
 		if !strings.Contains(s.Body(), want) {
 			t.Errorf("b-add-skill thiếu %q", want)
@@ -445,7 +451,7 @@ func TestCoreSkillBAddFlowContract(t *testing.T) {
 		t.Fatal("thiếu skill gốc b-add-flow")
 	}
 	d, err := ParseDoc(s.Content)
-	if err != nil || d.Name != "b-add-flow" || !strings.HasPrefix(d.Description, "Dùng khi") {
+	if err != nil || d.Name != "b-add-flow" || !hasUseWhenPrefix(d.Description) {
 		t.Fatalf("frontmatter: %v %+v", err, d)
 	}
 	if len(d.Extra) != 1 || d.Extra[0] != "disable-model-invocation" || !strings.Contains(string(s.Content), "disable-model-invocation: true") {
@@ -462,9 +468,9 @@ func TestCoreSkillBAddFlowContract(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"kind", "skill", "role", "optional", "verify", "fix", "plan → implement → review",
-		"bint task write", "hợp đồng v1", "bint task review", "bint flow lint", "bint flow list", "bint sync", "/b-add-skill",
-		"bint task new", "--workflow <tên>", "bint run <tên> --task", "phiếu nhỏ",
-		"Không tự `git commit`", "bint knowledge approve", "bint task approve", ".bint/flows/<tên>.yml", "Quy ước dự án"} {
+		"bint task write", "contract v1", "bint task review", "bint flow lint", "bint flow list", "bint sync", "/b-add-skill",
+		"bint task new", "--workflow <name>", "bint run <name> --task", "small ticket",
+		"Never `git commit` on your own", "bint knowledge approve", "bint task approve", ".bint/flows/<name>.yml", "Quy ước dự án"} {
 		if !strings.Contains(s.Body(), want) {
 			t.Errorf("b-add-flow thiếu %q", want)
 		}
@@ -487,7 +493,7 @@ func TestCoreSkillBAddFlowContract(t *testing.T) {
 // Benchmark lần 3: b-feat dặn không sinh agent con; b-do biết dừng vòng sửa khi review báo không hội tụ.
 func TestCoreSkillsNoSubagentsAndNonConvergence(t *testing.T) {
 	feat, _ := Get("b-feat")
-	if !strings.Contains(feat.Body(), "không sinh agent con") {
+	if !strings.Contains(feat.Body(), "never spawn subagents") {
 		t.Error("b-feat phải dặn không sinh agent con")
 	}
 	do, _ := Get("b-do")
@@ -510,10 +516,10 @@ func TestCoreSkillsGoalMatrixScopeAndMergedConfig(t *testing.T) {
 	}
 	req := flat("b-req")
 	for _, want := range []string{
-		"**Ma trận loại × nơi**", "`Loại:`", "`Nơi:`", "**mọi cặp**", "**không được hẹp hơn** loại người dùng nêu, bộ quy tắc/danh mục sẵn có của dự án",
-		"biến thể phổ biến ngoài đời", "**Giữ phạm vi theo lời người dùng**", "**Phần mở rộng**", "không vào `AC`: ghi một dòng `G-N`",
-		"nhóm bề mặt **cuối cùng** ghi `(mở rộng)`", "**Cấu hình hiệu lực**", "đừng suy từ một tệp `.bint/*.yml` riêng lẻ",
-		"`.bint/local.yml` thắng `.bint/config.yml`",
+		"**Type × place matrix**", "`Loại:`", "`Nơi:`", "**every pair**", "**must not be narrower** than the kinds the user named, the project's existing rule set/catalog",
+		"common real-world variants", "**Keep scope to the user's words**", "**Extensions**", "stay out of `AC`: write one `G-N` line",
+		"the **last** surface group, marked `(mở rộng)`", "**Cấu hình hiệu lực**", "never infer from one `.bint/*.yml` file alone",
+		"`.bint/local.yml` wins over `.bint/config.yml`",
 	} {
 		if !strings.Contains(req, want) {
 			t.Errorf("b-req thiếu %q", want)
@@ -521,14 +527,14 @@ func TestCoreSkillsGoalMatrixScopeAndMergedConfig(t *testing.T) {
 	}
 	goal := flat("b-goal")
 	for _, want := range []string{
-		"**Phủ ma trận loại × nơi**", "subtest `<loại>/<nơi>`", "**Không hẹp hơn bộ mẫu sẵn có**", "dòng `Loại:` của requirement.md",
-		"vẫn thêm vào test", "**hình dạng thật**", "danh sách loại × nơi đã phủ",
+		"**Cover the type × place matrix**", "subtest `<type>/<place>`", "**Never narrower than the existing pattern set**", "the `Loại:` line of requirement.md",
+		"is still added to the test", "**real-world shape**", "the list of types × places covered",
 		// Đợt cestlavie phase 3: không ràng buộc chi tiết cài đặt (mục 7); typecheck chỉ gói chứa tệp test, cấm chạy cả repo (Bint tự chạy verify.command trước khi đóng băng).
-		"**Chỉ đi qua lối vào công khai hoặc seam mà yêu cầu nêu tên**", "**Không ràng buộc điều yêu cầu không nêu**", "đừng đếm tệp theo mẫu tên",
-		"đừng đoán rồi thử lần lượt nhiều tên", "định dạng chuỗi, khoá, ID nội bộ", "**chỉ gói chứa nó**", "**Không tự chạy test cả repo/cả module**",
+		"**Go only through a public entry point or a seam the requirement names**", "**Never constrain what the requirement does not state**", "do not count files by name pattern",
+		"do not guess and try several names in turn", "string formats, keys, internal IDs", "**only the package that contains it**", "**Never run the whole repo/module's tests yourself**",
 		// Ràng buộc của phiếu và ngưỡng số có nguồn (hai đợt chạy thật: test đặt trần thời gian không có trong yêu cầu, test trái constraints).
-		"**Không trái `constraints` của phiếu**", "ràng buộc nói khác đặc tả thì theo ràng buộc", "**Ngưỡng số có nguồn**",
-		"không phải ngưỡng", "kèm chú thích nguồn ngay cạnh hằng số", "không đặt trần hay sàn cứng", "tiêu chí chấp nhận và `constraints` của phiếu",
+		"**Never contradict the ticket's `constraints`**", "when a constraint says otherwise than the spec, follow the constraint", "**Numeric thresholds need a source**",
+		"is not a threshold", "with a source comment right next to the constant", "set no hard ceiling or floor", "the acceptance criteria and the ticket's `constraints`",
 	} {
 		if !strings.Contains(goal, want) {
 			t.Errorf("b-goal thiếu %q", want)
@@ -593,7 +599,7 @@ func TestCoreSkillsMatchReasonCodeNotReasonText(t *testing.T) {
 			t.Errorf("%s còn nhắc mã goal_suspect đã bỏ", name)
 		}
 	}
-	if !strings.Contains(flatOf("b-ypass"), "`choices` có `--accept`") {
+	if !strings.Contains(flatOf("b-ypass"), "`choices` has `--accept`") {
 		t.Error("b-ypass phải chỉ dùng --accept/--fix-round khi choices có các lệnh đó")
 	}
 	// Không còn khớp câu chữ của reason để nhận diện loại blocker.

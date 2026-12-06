@@ -1,6 +1,6 @@
 # Nguồn gốc
 
-`b-ui` là skill viết riêng cho Bint (tiếng Việt), tổng hợp **ý tưởng và phương pháp** từ các bộ skill dưới đây. Không chép nguyên văn
+`b-ui` là skill viết riêng cho Bint (nay viết tiếng Anh), tổng hợp **ý tưởng và phương pháp** từ các bộ skill dưới đây. Không chép nguyên văn
 đoạn nào; giá trị mã màu, ngưỡng WCAG và tên API (shadcn, Tailwind) là sự thật kỹ thuật dùng chung. Nghiên cứu và phản biện:
 `docs/b-ui-plan.md`.
 

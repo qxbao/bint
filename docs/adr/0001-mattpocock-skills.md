@@ -26,6 +26,6 @@ Quyết định (khó đảo ngược vì mọi dự án chạy `bint sync` đ�
 Quy ước kèm theo:
 
 - **Giấy phép**: mỗi thư mục skill nhập có `LICENSE` (MIT, bản gốc) và `UPSTREAM.md` (repo, đường dẫn, commit, danh sách sửa đổi).
-- **Ngôn ngữ**: thân skill nhập giữ tiếng Anh nguyên văn; mục "Khi chạy dưới Bint" và phần viết lại cho Bint viết tiếng Việt.
+- **Ngôn ngữ**: thân skill nhập giữ tiếng Anh nguyên văn; mục "Under Bint" (trước đây "Khi chạy dưới Bint") và phần viết lại cho Bint nay cũng viết tiếng Anh, chỉ giữ tiếng Việt cho chuỗi khớp đầu ra của Bint.
 - Skill do người gọi giữ `disable-model-invocation: true`; vì `.agents/skills` bỏ khoá này, chúng có thêm `agents/openai.yaml`
   (`policy.allow_implicit_invocation: false`) cho Codex.

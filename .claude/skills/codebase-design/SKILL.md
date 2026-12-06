@@ -113,10 +113,10 @@ Good interfaces make testing natural:
 - **Deepening a cluster given its dependencies**, see [DEEPENING.md](DEEPENING.md): dependency categories, seam discipline, and replace-don't-layer testing.
 - **Exploring alternative interfaces**, see [DESIGN-IT-TWICE.md](DESIGN-IT-TWICE.md): spin up parallel sub-agents to design the interface several radically different ways, then compare on depth, locality, and seam placement.
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; tự làm mọi việc ngay trong phiên (quy tắc 0 agent con ở bước implement, `docs/mattpocock-skills-plan.md` mục 3.2). Phạm vi sửa, lệnh kiểm chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này.
-- Đọc `GLOSSARY.md` ở gốc repo (hoặc `GLOSSARY-MAP.md` khi có nhiều ngữ cảnh) nếu có, để dùng đúng từ vựng miền.
-- Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng công cụ `cite_knowledge`.
-- Trong `bint run`: chỉ dùng phần từ vựng và nguyên tắc; bỏ nhánh [DESIGN-IT-TWICE.md](DESIGN-IT-TWICE.md) (cần ≥ 3 agent con), thay bằng tự phác hai phương án interface trong phiên khi thật cần so sánh.
-- Ngoài `bint run` (phiên tương tác, `/improve-arch`): dùng nguyên bản, kể cả agent con.
+- **Inside a `bint run` step** (the task prompt opens with a `<bint-task …>` block): spawn no sub-agents; do all the work yourself in the session (the zero-sub-agent rule at the implement step, `docs/mattpocock-skills-plan.md` section 3.2). Bint's edit scope, verify command and review gate always win over this skill.
+- Read `GLOSSARY.md` at the repo root (or `GLOSSARY-MAP.md` when there are several contexts), if present, to use the domain vocabulary.
+- When you apply a project knowledge entry (`[k:<id>]`), report it with the `cite_knowledge` tool.
+- Inside `bint run`: use only the vocabulary and principles; skip the [DESIGN-IT-TWICE.md](DESIGN-IT-TWICE.md) branch (needs ≥ 3 sub-agents) and, when a comparison is really needed, sketch two interface options yourself in the session.
+- Outside `bint run` (interactive session, `/improve-arch`): use it as written, sub-agents included.

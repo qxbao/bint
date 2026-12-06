@@ -29,10 +29,11 @@ Finding _facts_ is your job, never the user's. When a frontier question needs a 
 
 The session is done when the frontier is empty: every branch of the design tree visited, nothing left silently assumed. Do not act on it until the user confirms you have reached a shared understanding.
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; tự làm mọi việc ngay trong phiên (quy tắc 0 agent con ở bước implement, `docs/mattpocock-skills-plan.md` mục 3.2). Phạm vi sửa, lệnh kiểm chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này.
-- Đọc `GLOSSARY.md` ở gốc repo (hoặc `GLOSSARY-MAP.md` khi có nhiều ngữ cảnh) nếu có, để dùng đúng từ vựng miền.
-- Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng công cụ `cite_knowledge`.
-- Trong `bint run` (bước không tương tác): tự tra sự thật ngay trong phiên thay vì gửi agent con. Câu hỏi cho người ghi thành mục `Q-N` trong `requirement.md`, mỗi câu kèm dòng `Đề xuất: …` (đáp án bạn khuyên, để "có" nghĩa là chấp nhận đề xuất); chỉ hỏi về hướng sản phẩm, không hỏi điều tự kiểm được. Câu hỏi phụ thuộc câu khác chưa trả lời để sang vòng sau (Bint nối tiếp phiên của bạn sau khi người trả lời).
-- Phiên tương tác (`/grill-with-docs`, phiên điều phối `/b-do`): làm đúng như trên, theo vòng; được dùng agent con để tra sự thật.
+- **Inside a `bint run` step** (the task prompt opens with a `<bint-task …>` block): spawn no sub-agents; do all the work yourself in the session (the zero-sub-agent rule at the implement step, `docs/mattpocock-skills-plan.md` section 3.2). Bint's edit scope, verify command and review gate always win over this skill.
+- Read `GLOSSARY.md` at the repo root (or `GLOSSARY-MAP.md` when there are several contexts), if present, to use the domain vocabulary.
+- When you apply a project knowledge entry (`[k:<id>]`), report it with the `cite_knowledge` tool.
+- Inside `bint run` (non-interactive step): look up facts yourself in the session instead of sending a sub-agent. Write the questions for the human as `Q-N` entries in `requirement.md`, each followed by a `Đề xuất: …` line (your recommended answer, so that "yes" means accepting it); ask only about product direction, never about what you can check yourself. A question that depends on another unanswered question goes to a later round (Bint continues your session after the human answers).
+- Interactive session (`/grill-with-docs`, the `/b-do` orchestrator session): do exactly as above, in rounds; sub-agents are allowed for looking up facts.
+- Language: talk to the user, and write the questions and recommended answers, in the user's language (Vietnamese by default).

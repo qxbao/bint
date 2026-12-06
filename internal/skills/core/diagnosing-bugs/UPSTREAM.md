@@ -7,5 +7,5 @@
 
 ## Sửa đổi so với bản gốc
 
-- Thêm mục "Khi chạy dưới Bint" ở cuối `SKILL.md` (tiếng Việt). Thân skill giữ nguyên văn tiếng Anh.
+- Thêm mục "Under Bint" ở cuối `SKILL.md` (tiếng Anh như thân skill; trước đây là mục "Khi chạy dưới Bint" tiếng Việt).
 - Kế hoạch và lý do: `docs/mattpocock-skills-plan.md`, ADR `docs/adr/0001-mattpocock-skills.md`.

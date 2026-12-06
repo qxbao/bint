@@ -73,10 +73,10 @@ Only offer to create an ADR when all three are true:
 
 If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](./ADR-FORMAT.md).
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; tự làm mọi việc ngay trong phiên (quy tắc 0 agent con ở bước implement, `docs/mattpocock-skills-plan.md` mục 3.2). Phạm vi sửa, lệnh kiểm chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này.
-- Đọc `GLOSSARY.md` ở gốc repo (hoặc `GLOSSARY-MAP.md` khi có nhiều ngữ cảnh) nếu có, để dùng đúng từ vựng miền.
-- Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng công cụ `cite_knowledge`.
-- `GLOSSARY.md` sửa trực tiếp, không qua duyệt tri thức (cùng mô hình tin cậy "review qua Git" như skill tuỳ biến). Quyết định khó đảo ngược mà cần Bint truy xuất theo đường dẫn thì ghi thêm tri thức loại `decision` (`bint knowledge add --type decision …`, chờ người duyệt) trỏ vào tệp ADR.
-- Trong `bint run`: chỉ sửa `GLOSSARY.md`/ADR khi chúng nằm trong phạm vi sửa (`scope.allow`); ngoài phạm vi thì nêu thuật ngữ đề xuất trong ghi chú bước (`requirement.md`/`plan.md` hoặc báo cáo).
+- **Inside a `bint run` step** (the task prompt opens with a `<bint-task …>` block): spawn no sub-agents; do all the work yourself in the session (the zero-sub-agent rule at the implement step, `docs/mattpocock-skills-plan.md` section 3.2). Bint's edit scope, verify command and review gate always win over this skill.
+- Read `GLOSSARY.md` at the repo root (or `GLOSSARY-MAP.md` when there are several contexts), if present, to use the domain vocabulary.
+- When you apply a project knowledge entry (`[k:<id>]`), report it with the `cite_knowledge` tool.
+- Edit `GLOSSARY.md` directly, not through knowledge review (same "review through Git" trust model as custom skills). A hard-to-reverse decision that Bint must retrieve by path also gets a `decision` knowledge entry (`bint knowledge add --type decision …`, pending human review) pointing at the ADR file.
+- Inside `bint run`: edit `GLOSSARY.md`/ADRs only when they are within the edit scope (`scope.allow`); outside it, put the proposed terms in the step notes (`requirement.md`/`plan.md` or the report).

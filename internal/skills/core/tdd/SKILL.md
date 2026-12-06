@@ -37,11 +37,11 @@ When the shape of that interface is itself in question (how deep the module is, 
 - **One slice at a time.** One seam, one test, one minimal implementation per cycle.
 - **Refactoring is not part of the loop.** It belongs to the review stage (see the `code-review` skill), not the red → green implementation cycle.
 
-## Khi chạy dưới Bint
+## Under Bint
 
-- **Trong một bước `bint run`** (đề bài mở đầu bằng khối `<bint-task …>`): không sinh agent con; tự làm mọi việc ngay trong phiên (quy tắc 0 agent con ở bước implement, `docs/mattpocock-skills-plan.md` mục 3.2). Phạm vi sửa, lệnh kiểm chứng và cổng duyệt của Bint luôn thắng chỉ dẫn của skill này.
-- Đọc `GLOSSARY.md` ở gốc repo (hoặc `GLOSSARY-MAP.md` khi có nhiều ngữ cảnh) nếu có, để dùng đúng từ vựng miền.
-- Áp dụng một mục tri thức của dự án (`[k:<id>]`) thì báo bằng công cụ `cite_knowledge`.
-- Seam kiểm thử lấy từ mục `## Seam kiểm thử` của `plan.md` (do b-req chốt). Phiếu có mục đó thì seam coi như đã được người xác nhận qua kế hoạch: không dừng hỏi lại. Không có thì chọn seam cao nhất chạm được hành vi và ghi lý do trong báo cáo.
-- Chạy test hẹp (test đang viết) trong vòng đỏ → xanh; xong một nhóm thì `bint task check` (test của các gói vừa đổi). Không tự chạy cả bộ test: Bint chạy lệnh kiểm chứng của phiếu.
-- "Refactoring … `code-review` skill" ở trên tương ứng bước b-review của Bint; refactor phát sinh thì ghi lại, không làm trong vòng đỏ → xanh.
+- **Inside a `bint run` step** (the task prompt opens with a `<bint-task …>` block): spawn no sub-agents; do all the work yourself in the session (the zero-sub-agent rule at the implement step, `docs/mattpocock-skills-plan.md` section 3.2). Bint's edit scope, verify command and review gate always win over this skill.
+- Read `GLOSSARY.md` at the repo root (or `GLOSSARY-MAP.md` when there are several contexts), if present, to use the domain vocabulary.
+- When you apply a project knowledge entry (`[k:<id>]`), report it with the `cite_knowledge` tool.
+- Take the test seam from the `## Seam kiểm thử` section of `plan.md` (settled by b-req). When the ticket has that section, the seam counts as confirmed by the human through the plan: do not stop to ask again. Without it, pick the highest seam that reaches the behaviour and give the reason in the report.
+- Run the narrow test (the one being written) in the red → green loop; after each group run `bint task check` (tests of the packages just changed). Never run the whole suite yourself: Bint runs the ticket's verify command.
+- "Refactoring … `code-review` skill" above maps to Bint's b-review step; note any refactor that comes up, never do it inside the red → green loop.
