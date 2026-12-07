@@ -1169,7 +1169,12 @@ func printIsolationLine(w io.Writer, prefix string, t *task.Task) {
 	}
 	fmt.Fprintf(w, "%s%s (%s)\n", prefix, mode, reason)
 	if ids := isolationTasks(t); len(ids) > 0 {
-		fmt.Fprintf(w, "%s  vì cây này đang có tác vụ chưa kết thúc: %s (huỷ tác vụ bỏ dở bằng bint task cancel <id>)\n", prefix, strings.Join(ids, ", "))
+		if mode == task.IsolationShared {
+			fmt.Fprintf(w, "%s  CẢNH BÁO: cây này đang có tác vụ shared khác chưa kết thúc: %s; hai tác vụ cùng ghi một cây dễ ghi chồng nhau và lượt chạy sau bị chặn (shared_tree_busy). Nên đổi sang --worktree (bint task set %s --worktree)\n",
+				prefix, strings.Join(ids, ", "), t.State.ID)
+		} else {
+			fmt.Fprintf(w, "%s  vì cây này đang có tác vụ chưa kết thúc: %s (huỷ tác vụ bỏ dở bằng bint task cancel <id>)\n", prefix, strings.Join(ids, ", "))
+		}
 	}
 	if mode == task.IsolationWorktree {
 		fmt.Fprintf(w, "%s  worktree riêng được tạo ở lần chạy đầu (bint run); thay đổi về cây này bằng bint task land %s\n", prefix, t.State.ID)

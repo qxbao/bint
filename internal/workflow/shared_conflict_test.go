@@ -105,6 +105,31 @@ func TestSharedWriteConflictSkipsExplicitChoice(t *testing.T) {
 	}
 }
 
+// --shared lúc lập phiếu khi cây đã có tác vụ shared khác chưa kết thúc: vẫn shared (có chủ đích) nhưng phiếu ghi tác vụ
+// đang chiếm cây để cảnh báo; cây trống thì không ghi gì.
+func TestExplicitSharedRecordsBusyTasks(t *testing.T) {
+	h := newHarness(t)
+	h.cfg.Workflow.Isolation = config.IsolationAuto
+	r := h.runner()
+	ctx := context.Background()
+	a, _, err := r.NewTask(ctx, NewTaskOptions{Request: sharedReq, Workflow: StepFeat, Isolation: task.IsolationShared})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := a.State.Classification; len(c.IsolationTasks) != 0 {
+		t.Fatalf("cây trống không được cảnh báo: %v", c.IsolationTasks)
+	}
+	b, _, err := r.NewTask(ctx, NewTaskOptions{Request: sharedReq, Workflow: StepFeat, Isolation: task.IsolationShared})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := b.State.Classification
+	if b.State.Isolation() != task.IsolationShared || c.IsolationReason != task.IsolationReasonUser ||
+		len(c.IsolationTasks) != 1 || c.IsolationTasks[0] != a.State.ID {
+		t.Fatalf("--shared phải giữ shared và ghi %s: %s %s %v", a.State.ID, b.State.Isolation(), c.IsolationReason, c.IsolationTasks)
+	}
+}
+
 // Driver session: Next trước khi mở bước implement đầu tiên cũng dừng blocked.
 func TestSessionNextBlocksOnSharedWriteConflict(t *testing.T) {
 	h := newHarness(t)

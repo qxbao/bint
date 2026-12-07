@@ -30,7 +30,7 @@ import (
 type IsolationChoice struct {
 	Mode   string   // task.IsolationShared | task.IsolationWorktree
 	Reason string   // task.IsolationReason*
-	Tasks  []string // tác vụ gây ra concurrent_task
+	Tasks  []string // tác vụ gây ra concurrent_task; với --shared (user): tác vụ shared khác đang chiếm cây (cảnh báo)
 }
 
 // NormalizeIsolationFlag chuẩn hoá giá trị cờ: ""/auto → ""; shared|worktree giữ nguyên.
@@ -56,7 +56,12 @@ func (e *Env) chooseIsolation(flag string) (IsolationChoice, error) {
 		return IsolationChoice{}, err
 	}
 	if flag != "" {
-		return IsolationChoice{Mode: flag, Reason: task.IsolationReasonUser}, nil
+		ch := IsolationChoice{Mode: flag, Reason: task.IsolationReasonUser}
+		if flag == task.IsolationShared {
+			// --shared vẫn được chấp nhận (lựa chọn có chủ đích), nhưng ghi lại tác vụ shared đang chiếm cây để cảnh báo.
+			ch.Tasks = e.sharedTasksOn(e.Root, "")
+		}
+		return ch, nil
 	}
 	switch e.Cfg.Workflow.Isolation {
 	case config.IsolationShared:
