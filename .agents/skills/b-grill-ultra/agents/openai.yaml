@@ -1,0 +1,5 @@
+interface:
+  display_name: "b-grill-ultra"
+  short_description: "Grill, deep-research and Notebook-critique a plan into a final version"
+policy:
+  allow_implicit_invocation: false

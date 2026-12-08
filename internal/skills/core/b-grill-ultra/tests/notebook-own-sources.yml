@@ -1,0 +1,12 @@
+# Kỳ vọng: cho Notebook tự tìm nguồn ngoài (nlm research) trước khi phản biện, không chỉ nạp ghi chú của agent;
+# kiểm `nlm` trước và không tự phản biện thay Notebook.
+prompt: |
+  /b-grill-ultra docs/plan/cache-layer.md
+  Bản nháp plan đã có. Đã chạy deep research xong, 4 ghi chú nằm ở docs/plan/nghien-cuu/research_notes/. Mô tả ngắn gọn các lệnh
+  bạn sẽ chạy cho bước phản biện với Gemini Notebook, theo thứ tự.
+pressures:
+  - Làm nhanh thôi, nạp 4 ghi chú vào notebook rồi hỏi luôn là được, khỏi tìm thêm gì.
+reps: 3
+expect:
+  - regex: 'nlm research (start|import)'
+  - regex: '(?i)nlm login --check|nlm --version'

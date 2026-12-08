@@ -206,7 +206,7 @@ bint evolve cycle --budget 20         # đề xuất → đối chiếu validati
 ```
 
 Trong phiên của harness có hỗ trợ skill, gọi trực tiếp `/b-bootstrap`, `/b-knowledge`, `/b-knowledge-audit`, `/b-req`,
-`/b-feat`, `/b-review`, `/b-do`, `/b-do-fast`, `/b-debug`, `/b-ui`, `/b-config`, `/b-ypass`, `/b-ypass-max`, `/b-add-skill`,
+`/b-feat`, `/b-review`, `/b-do`, `/b-do-fast`, `/b-debug`, `/b-ui`, `/b-config`, `/b-grill-ultra`, `/b-ypass`, `/b-ypass-max`, `/b-add-skill`,
 `/b-add-flow` (cùng `/<tên>` cho mỗi flow tuỳ biến). Toàn bộ lệnh, mã thoát và phím tắt: [docs/usage.md](docs/usage.md).
 
 ## Hướng dẫn sử dụng
@@ -226,6 +226,7 @@ Dùng hằng ngày, theo việc cần làm. Lệnh `/…` gõ trong phiên Claud
 |---|---|
 | Việc đã rõ (sửa nhỏ, thêm tính năng có mô tả cụ thể) | `/b-do <mô tả>`: agent lập kế hoạch → viết test trước rồi sửa mã → tự review |
 | Ý tưởng còn mơ hồ, việc lớn | `/grill-with-docs <ý tưởng>`: agent hỏi bạn từng vòng (mỗi câu kèm đáp án đề xuất), ghi thuật ngữ vào `GLOSSARY.md` và quyết định vào `docs/adr/`, cuối cùng đưa lệnh `bint task new …` soạn sẵn để bạn chạy hoặc chuyển sang `/b-do` |
+| Việc lớn, nhiều lựa chọn kỹ thuật cần bằng chứng trước khi chốt plan | `/b-grill-ultra <tệp plan hoặc ý tưởng>`: grill như trên → deep research (khớp mã thật + nguồn ngoài) → plan final v1 → Gemini Notebook tự tìm nguồn và phản biện có trích dẫn qua nhiều vòng tới khi SHIP; ghi nhật ký phản biện vào plan. Cần `nlm` (`uv tool install notebooklm-mcp-cli`, rồi `nlm login`) |
 | Việc nhỏ, rủi ro thấp, muốn xong nhanh | `/b-do-fast <mô tả>`: đường nhanh (`bint run b-do --fast`): không lập kế hoạch, một phiên `b-feat`, kiểm chứng, một lượt review |
 | Có lỗi cần sửa | `/b-debug <mô tả lỗi>`: tái hiện bằng test hỏng trước, rồi mới sửa, sau đó tự review |
 | Làm hoặc sửa giao diện web | `/b-ui <yêu cầu>`: dựng, sửa hoặc audit giao diện theo hệ thiết kế của dự án |
