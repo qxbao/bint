@@ -1518,6 +1518,8 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	} else if kind == flow.KindImplement || kind == flow.KindGoal {
 		// b-goal ghi tệp trước b-feat: đặt BaseTree ở đây (firstFeat) để tệp test vào Touched; b-feat sau đó giữ BaseTree đã có.
 		sr.featBefore = r.beginTouched(ctx, rs, firstFeat || kind == flow.KindGoal)
+		// Cây trước khi agent sửa: tác vụ worktree tạo lúc bước này còn chạy dựng base từ đây thay vì chờ khoá.
+		sr.lock.PublishTree(sr.featBefore)
 	}
 
 	if kind == flow.KindImplement {

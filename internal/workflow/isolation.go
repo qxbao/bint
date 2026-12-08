@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"bint/internal/fsafe"
 	"bint/internal/gitrepo"
 	"bint/internal/knowledge"
 	"bint/internal/state"
@@ -82,6 +83,9 @@ type holderInfo struct {
 	Mode  string `json:"mode"`
 	Owner string `json:"owner"`
 	Root  string `json:"root"`
+	// Tree: ảnh chụp cây chủ khoá độc quyền chụp ngay sau khi lấy khoá, trước khi sửa (PublishTree). Không dùng để quyết định
+	// khoá; chỉ để tác vụ worktree dựng base từ một cây ổn định thay vì chờ khoá (stableHolderTree).
+	Tree string `json:"tree,omitempty"`
 }
 
 // AcquireLock xin khoá của worktree root, không chờ.
@@ -275,6 +279,53 @@ func describeHolders(lockFile string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// PublishTree ghi vào tệp chủ khoá ảnh chụp tree của cây vừa chụp khi đã giữ khoá độc quyền và chưa sửa gì (trước agent
+// b-feat). Tác vụ worktree cần tạo base trong lúc khoá còn bị giữ dùng cây này (stableHolderTree): nó không chứa tệp dở
+// dang của bước đang sửa. Lỗi ghi bị bỏ qua (người đến sau chỉ quay về chờ khoá).
+func (l *Lock) PublishTree(tree string) {
+	if l == nil || l.f == nil || l.holderFile == "" || l.mode != LockExclusive || tree == "" {
+		return
+	}
+	b, err := os.ReadFile(l.holderFile)
+	if err != nil {
+		return
+	}
+	var h holderInfo
+	if json.Unmarshal(b, &h) != nil {
+		return
+	}
+	h.Tree = tree
+	if b, err = json.Marshal(h); err == nil {
+		_ = fsafe.WriteAtomicNoSync(l.holderFile, b, 0o600)
+	}
+}
+
+// stableHolderTree trả ảnh chụp tree mà chủ khoá độc quyền (còn sống) của root đã công bố bằng PublishTree, kèm tên chủ
+// ("" khi không có). Chỉ đọc tệp thông tin chủ, không xin khoá: tree là object git bất biến nên dùng được dù chủ nhả khoá
+// ngay sau đó.
+func stableHolderTree(tasksDir, root string) (tree, owner string) {
+	dir := lockPath(tasksDir, root) + ".d"
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return "", ""
+	}
+	for _, e := range ents {
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		var h holderInfo
+		if json.Unmarshal(b, &h) != nil || h.Tree == "" || h.Mode != LockExclusive.String() || !samePath(h.Root, root) {
+			continue
+		}
+		if h.PID <= 0 || !task.ProcessAlive(h.PID) {
+			continue
+		}
+		return h.Tree, h.Owner
+	}
+	return "", ""
 }
 
 // Release trả khoá. Không xoá tệp khoá (xem AcquireLock).

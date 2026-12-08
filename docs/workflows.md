@@ -1713,6 +1713,11 @@ Giới hạn đã biết của P4–P5:
   tác vụ (không phân biệt được ai sửa). Người sửa tệp khác **bằng IDE hoặc công cụ ngoài Bint** trong lúc bước
   chỉ đọc chạy vẫn làm bước đó `failed` ("nếu chính bạn sửa trong lúc bước chạy: bint run resume"): chỉ thay đổi đi
   qua Bint mới được miễn (xem trên). Muốn vừa sửa vừa để agent chạy thì dùng worktree riêng (`--worktree` hoặc `workflow.isolation: worktree`).
+- Worktree riêng tạo lúc `b-feat` của một tác vụ shared đang sửa cây gốc không chờ khoá: base là ảnh chụp cây gốc mà
+  `b-feat` đó chụp ngay sau khi lấy khoá ghi, trước khi agent sửa (có thay đổi chưa commit tới thời điểm đó, không có tệp
+  dở dang của bước). Thay đổi chưa commit phát sinh ở cây gốc sau thời điểm đó không có trong worktree; kết quả `bint run`
+  ghi chú điều này. Chủ khoá ghi khác (kiểm chứng, lát, land, bản Bint cũ) không công bố ảnh chụp nên tác vụ worktree vẫn
+  chờ khoá như trước.
 - Nhật ký ghi `writes.jsonl` nằm trong thư mục trạng thái mà bước chỉ đọc được ghi, nên agent cố tình có thể
   chèn dòng giả (đúng `path`, `sha256` của nội dung nó vừa ghi, `agent: false`) để được miễn. Chấp nhận: mục
   đích là tránh chặn nhầm người, không chống agent cố ý; lớp chặn chính của bước chỉ đọc vẫn là
