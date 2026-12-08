@@ -81,7 +81,7 @@ func UpgradeWith(old []byte, sug UpgradeSuggestions) (UpgradeResult, error) {
 	}
 	if u.upgradeSequence(doc.Content[0], allowedToolsUpgrade) {
 		res.Migrated = append(res.Migrated, "workflow.agent.allowed_tools")
-		res.Notes = append(res.Notes, "đã thêm NotebookEdit, Monitor, TaskStop vào allowed_tools theo mẫu cũ; xem diff trước khi áp dụng")
+		res.Notes = append(res.Notes, "đã thêm NotebookEdit, Monitor, TaskStop, WebSearch vào allowed_tools theo mẫu cũ; xem diff trước khi áp dụng")
 	}
 	for i, l := range u.oldLines {
 		if fixed := templateFixes.Replace(l); fixed != l {
@@ -140,32 +140,36 @@ var readonlyBase = []string{"Read", "Glob", "Grep", "Bash(bint:*)", "Bash(git di
 var (
 	readonlyLegacy     = append(slices.Clone(readonlyBase), "mcp__bint__*")
 	readonlyLegacyGrep = append(slices.Clone(readonlyBase), "Bash(grep:*)", "Bash(git grep:*)", "mcp__bint__*")
+	readonlyLegacyLs   = append(slices.Clone(readonlyBase), "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*")
 )
 
 var readonlyToolsUpgrade = seqUpgrade{
 	path:     []string{"workflow", "agent", "readonly_tools"},
-	legacies: [][]string{readonlyLegacy, readonlyLegacyGrep},
+	legacies: [][]string{readonlyLegacy, readonlyLegacyGrep, readonlyLegacyLs},
 	add: func(got []string) []string {
 		var add []string
 		if slices.Equal(got, readonlyLegacy) {
 			add = append(add, `"Bash(grep:*)"`, `"Bash(git grep:*)"`)
 		}
-		return append(add, `"Bash(git ls-files:*)"`)
+		if !slices.Equal(got, readonlyLegacyLs) {
+			add = append(add, `"Bash(git ls-files:*)"`)
+		}
+		return append(add, `"WebSearch"`)
 	},
-	flow: `[Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*"]`,
+	flow: `[Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch, "mcp__bint__*"]`,
 	manual: "workflow.agent.readonly_tools theo mẫu cũ nhưng bố cục không tự sửa được — thêm tay " +
-		`"Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)" (thiếu thì b-req/b-review bị chặn các lệnh này)`,
+		`"Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch còn thiếu (thiếu lệnh Bash thì b-req/b-review bị chặn lệnh đó)`,
 }
 
-// allowedToolsUpgrade thêm NotebookEdit, Monitor, TaskStop cho bước b-feat (thiếu thì subagent bint-implementer không có các
+// allowedToolsUpgrade thêm NotebookEdit, Monitor, TaskStop, WebSearch cho bước b-feat (thiếu thì subagent bint-implementer không có các
 // công cụ này, còn `claude -p` từ chối Monitor với lệnh cần duyệt).
 var allowedToolsUpgrade = seqUpgrade{
 	path:     []string{"workflow", "agent", "allowed_tools"},
 	legacies: [][]string{{"Read", "Edit", "Write", "Glob", "Grep", "Bash", "mcp__bint__*"}},
-	add:      func([]string) []string { return []string{`"NotebookEdit"`, `"Monitor"`, `"TaskStop"`} },
-	flow:     `[Read, Edit, Write, NotebookEdit, Glob, Grep, Bash, Monitor, TaskStop, "mcp__bint__*"]`,
+	add:      func([]string) []string { return []string{`"NotebookEdit"`, `"Monitor"`, `"TaskStop"`, `"WebSearch"`} },
+	flow:     `[Read, Edit, Write, NotebookEdit, Glob, Grep, Bash, Monitor, TaskStop, WebSearch, "mcp__bint__*"]`,
 	manual: "workflow.agent.allowed_tools theo mẫu cũ nhưng bố cục không tự sửa được — thêm tay " +
-		"NotebookEdit, Monitor, TaskStop (thiếu thì b-feat không theo dõi được lệnh chạy nền)",
+		"NotebookEdit, Monitor, TaskStop, WebSearch (thiếu thì b-feat không theo dõi được lệnh chạy nền, không tra cứu web được)",
 }
 
 func (u *upgrader) upgradeSequence(root *yaml.Node, sp seqUpgrade) bool {

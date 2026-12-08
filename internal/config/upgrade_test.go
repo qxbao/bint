@@ -16,7 +16,7 @@ func TestUpgradeReadonlyLoadProjectAndLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
-	old := strings.Replace(current, `, "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)"`, "", 1)
+	old := strings.Replace(current, `, "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch`, "", 1)
 	up, err := Upgrade([]byte(old))
 	if err != nil || !up.Changed() {
 		t.Fatalf("upgrade: %v", err)
@@ -44,7 +44,7 @@ func TestUpgradeReadonlyLoadProjectAndLocal(t *testing.T) {
 
 func TestUpgradeReadonlyLegacyAndCustom(t *testing.T) {
 	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
-	old := strings.Replace(current, `, "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)"`, "", 1)
+	old := strings.Replace(current, `, "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch`, "", 1)
 	result, err := Upgrade([]byte(old))
 	if err != nil || !result.Changed() || string(result.Content) != current {
 		t.Fatalf("legacy upgrade: changed=%v err=%v", result.Changed(), err)
@@ -62,7 +62,7 @@ func TestUpgradeReadonlyLegacyAndCustom(t *testing.T) {
 
 func TestUpgradeReadonlyBlockLegacy(t *testing.T) {
 	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
-	flow := `    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*"]   # b-req, b-review`
+	flow := `    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch, "mcp__bint__*"]   # b-req, b-review`
 	block := "    readonly_tools: # keep header\n      - Read\n      - Glob\n      - Grep\n      - 'Bash(bint:*)'\n      - 'Bash(git diff:*)'\n      - 'Bash(git log:*)'\n      - 'Bash(git show:*)'\n      - 'Bash(git status:*)' # keep comment\n      - 'mcp__bint__*'"
 	old := strings.Replace(current, flow, block, 1)
 	if old == current {
@@ -283,7 +283,7 @@ func TestUpgradeAddsUILanguage(t *testing.T) {
 // Tệp CRLF: dòng chèn vào danh sách block phải giữ CRLF, không trộn LF.
 func TestUpgradeReadonlyBlockCRLF(t *testing.T) {
 	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
-	flow := `    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*"]   # b-req, b-review`
+	flow := `    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch, "mcp__bint__*"]   # b-req, b-review`
 	block := "    readonly_tools:\n      - Read\n      - Glob\n      - Grep\n      - 'Bash(bint:*)'\n      - 'Bash(git diff:*)'\n      - 'Bash(git log:*)'\n      - 'Bash(git show:*)'\n      - 'Bash(git status:*)'\n      - 'mcp__bint__*'"
 	old := strings.ReplaceAll(strings.Replace(current, flow, block, 1), "\n", "\r\n")
 	result, err := Upgrade([]byte(old))
@@ -299,7 +299,7 @@ func TestUpgradeReadonlyBlockCRLF(t *testing.T) {
 // Danh sách mẫu cũ có bố cục không tự sửa được (flow trải nhiều dòng): giữ nguyên nhưng phải có ghi chú.
 func TestUpgradeReadonlyUnrewritableNotes(t *testing.T) {
 	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
-	flow := `    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*"]   # b-req, b-review`
+	flow := `    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch, "mcp__bint__*"]   # b-req, b-review`
 	wrapped := "    readonly_tools: [Read, Glob, Grep,\n      \"Bash(bint:*)\", \"Bash(git diff:*)\", \"Bash(git log:*)\", \"Bash(git show:*)\", \"Bash(git status:*)\", \"mcp__bint__*\"]"
 	old := strings.Replace(current, flow, wrapped, 1)
 	if old == current {
@@ -334,7 +334,7 @@ func TestUpgradeNotesDeprecatedVerifyKeys(t *testing.T) {
 
 func TestUpgradeAllowedToolsLegacy(t *testing.T) {
 	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
-	flowNow := `    allowed_tools: [Read, Edit, Write, NotebookEdit, Glob, Grep, Bash, Monitor, TaskStop, "mcp__bint__*"]   # bước có quyền ghi (b-feat); Monitor/TaskStop: theo dõi và dừng lệnh chạy nền`
+	flowNow := `    allowed_tools: [Read, Edit, Write, NotebookEdit, Glob, Grep, Bash, Monitor, TaskStop, WebSearch, "mcp__bint__*"]   # bước có quyền ghi (b-feat); Monitor/TaskStop: theo dõi và dừng lệnh chạy nền`
 	if !strings.Contains(current, flowNow) {
 		t.Fatal("fixture: mẫu hiện tại đã đổi dòng allowed_tools")
 	}
@@ -363,9 +363,9 @@ func TestUpgradeAllowedToolsLegacy(t *testing.T) {
 			t.Fatalf("%s: không idempotent: %v", name, err)
 		}
 		// Danh sách tuỳ biến (khác mẫu cũ) giữ nguyên.
-		custom := strings.Replace(old, "Grep, Bash,", "Grep, Bash, WebSearch,", 1)
+		custom := strings.Replace(old, "Grep, Bash,", "Grep, Bash, Custom,", 1)
 		if name == "block" {
-			custom = strings.Replace(old, "      - Bash # keep comment", "      - Bash # keep comment\n      - WebSearch", 1)
+			custom = strings.Replace(old, "      - Bash # keep comment", "      - Bash # keep comment\n      - Custom", 1)
 		}
 		if custom == old {
 			t.Fatalf("%s: fixture tuỳ biến không đổi", name)
@@ -373,5 +373,18 @@ func TestUpgradeAllowedToolsLegacy(t *testing.T) {
 		if res, err := Upgrade([]byte(custom)); err != nil || string(res.Content) != custom {
 			t.Fatalf("%s: danh sách tuỳ biến bị sửa: %v", name, err)
 		}
+	}
+}
+
+// readonly_tools của mẫu ngay trước khi có WebSearch (đã có git ls-files): chỉ thêm WebSearch.
+func TestUpgradeReadonlyAddsWebSearch(t *testing.T) {
+	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
+	old := strings.Replace(current, `"Bash(git ls-files:*)", WebSearch, "mcp__bint__*"]   # b-req`, `"Bash(git ls-files:*)", "mcp__bint__*"]   # b-req`, 1)
+	if old == current {
+		t.Fatal("fixture did not replace sequence")
+	}
+	result, err := Upgrade([]byte(old))
+	if err != nil || !slices.Contains(result.Migrated, "workflow.agent.readonly_tools") || string(result.Content) != current {
+		t.Fatalf("readonly_tools không được nâng về mẫu hiện tại: %v %v", result.Migrated, err)
 	}
 }

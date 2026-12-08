@@ -993,8 +993,8 @@ func Default() Config {
 			UIPreview: WorkflowUIPreview{Mode: UIPreviewAuto, Routes: []string{"/"}, Widths: []int{375, 1280}},
 			Agent: WorkflowAgent{
 				PermissionMode: "acceptEdits",
-				AllowedTools:   []string{"Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "Bash", "Monitor", "TaskStop", "mcp__bint__*"},
-				ReadonlyTools:  []string{"Read", "Glob", "Grep", "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*"},
+				AllowedTools:   []string{"Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "Bash", "Monitor", "TaskStop", "WebSearch", "mcp__bint__*"},
+				ReadonlyTools:  []string{"Read", "Glob", "Grep", "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "WebSearch", "mcp__bint__*"},
 				ExtraArgs:      []string{},
 			},
 		},
