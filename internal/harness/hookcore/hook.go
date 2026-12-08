@@ -102,6 +102,9 @@ type ToolInfo struct {
 	Paths []string
 	// Command: lệnh shell (ToolShell).
 	Command string
+	// Background: lệnh shell chạy nền (Monitor của Claude Code): PreToolUse áp guardrail như lệnh thường nhưng không chụp
+	// working tree, vì lúc PostToolUse lệnh mới bắt đầu.
+	Background bool
 	// MCPTool: tên công cụ MCP của Bint, không có tiền tố (ToolMCP).
 	MCPTool string
 }
@@ -431,11 +434,14 @@ func Handle(ctx context.Context, hi Input, d Dialect, env Env) (Result, error) {
 			}
 		}
 		if info.Kind == ToolShell {
-			// Ảnh chụp working tree trước lệnh shell, để phát hiện tệp lệnh đó sửa (PostTool).
-			sctx, cancel := context.WithTimeout(ctx, snapTimeout(cfg.Context.PathHookTimeoutMS))
-			defer cancel()
-			if snap, ok := takeSnapshot(sctx, repo.Toplevel, nil); ok {
-				saveSnapshot(paths.Runtime, h, hi.SessionID, hi.ToolUseID, snap)
+			// Ảnh chụp working tree trước lệnh shell, để phát hiện tệp lệnh đó sửa (PostTool). Lệnh nền (Monitor) không có
+			// PostTool ứng với lúc chạy xong nên không chụp.
+			if !info.Background {
+				sctx, cancel := context.WithTimeout(ctx, snapTimeout(cfg.Context.PathHookTimeoutMS))
+				defer cancel()
+				if snap, ok := takeSnapshot(sctx, repo.Toplevel, nil); ok {
+					saveSnapshot(paths.Runtime, h, hi.SessionID, hi.ToolUseID, snap)
+				}
 			}
 			if why := wideTestDenial(paths.Runtime, info.Command); why != "" && d.PreToolDecide != nil && containsDecision(d.PreToolDecisions, "deny") {
 				ge := ev

@@ -55,9 +55,10 @@ func Classify(tool string, input map[string]any) hookcore.ToolInfo {
 		}
 		return hookcore.ToolInfo{Kind: hookcore.ToolSkill}
 	}
-	if tool == "Bash" {
+	if tool == "Bash" || tool == "Monitor" {
+		// Monitor chạy lệnh shell nền: cùng guardrail/rào như Bash; Background để hook không chờ kết quả đồng bộ.
 		c, _ := input["command"].(string)
-		return hookcore.ToolInfo{Kind: hookcore.ToolShell, Command: c}
+		return hookcore.ToolInfo{Kind: hookcore.ToolShell, Command: c, Background: tool == "Monitor"}
 	}
 	if strings.HasPrefix(tool, MCPPrefix) {
 		return hookcore.ToolInfo{Kind: hookcore.ToolMCP, MCPTool: strings.TrimPrefix(tool, MCPPrefix)}

@@ -331,3 +331,47 @@ func TestUpgradeNotesDeprecatedVerifyKeys(t *testing.T) {
 		t.Fatalf("thiếu ghi chú khoá cũ: %v", res.Notes)
 	}
 }
+
+func TestUpgradeAllowedToolsLegacy(t *testing.T) {
+	current := Render(InitParams{ProjectName: "demo", Harnesses: []string{"claude"}})
+	flowNow := `    allowed_tools: [Read, Edit, Write, NotebookEdit, Glob, Grep, Bash, Monitor, TaskStop, "mcp__bint__*"]   # bước có quyền ghi (b-feat); Monitor/TaskStop: theo dõi và dừng lệnh chạy nền`
+	if !strings.Contains(current, flowNow) {
+		t.Fatal("fixture: mẫu hiện tại đã đổi dòng allowed_tools")
+	}
+	want := Default().Workflow.Agent.AllowedTools
+	for name, legacy := range map[string]string{
+		"flow":  `    allowed_tools: [Read, Edit, Write, Glob, Grep, Bash, "mcp__bint__*"]          # bước có quyền ghi (b-feat)`,
+		"block": "    allowed_tools: # keep header\n      - Read\n      - Edit\n      - Write\n      - Glob\n      - Grep\n      - Bash # keep comment\n      - 'mcp__bint__*'",
+	} {
+		old := strings.Replace(current, flowNow, legacy, 1)
+		result, err := Upgrade([]byte(old))
+		if err != nil || !slices.Contains(result.Migrated, "workflow.agent.allowed_tools") {
+			t.Fatalf("%s: danh sách cũ không được nâng: %v %+v", name, err, result.Migrated)
+		}
+		cfg := Default()
+		if err := Decode(strings.NewReader(string(result.Content)), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		got := slices.Sorted(slices.Values(cfg.Workflow.Agent.AllowedTools))
+		if !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+			t.Fatalf("%s: allowed_tools sau khi nâng %v, muốn (không kể thứ tự) %v", name, cfg.Workflow.Agent.AllowedTools, want)
+		}
+		if name == "block" && (!strings.Contains(string(result.Content), "# keep header") || !strings.Contains(string(result.Content), "# keep comment")) {
+			t.Fatal("block: mất chú thích")
+		}
+		if again, err := Upgrade(result.Content); err != nil || again.Changed() {
+			t.Fatalf("%s: không idempotent: %v", name, err)
+		}
+		// Danh sách tuỳ biến (khác mẫu cũ) giữ nguyên.
+		custom := strings.Replace(old, "Grep, Bash,", "Grep, Bash, WebSearch,", 1)
+		if name == "block" {
+			custom = strings.Replace(old, "      - Bash # keep comment", "      - Bash # keep comment\n      - WebSearch", 1)
+		}
+		if custom == old {
+			t.Fatalf("%s: fixture tuỳ biến không đổi", name)
+		}
+		if res, err := Upgrade([]byte(custom)); err != nil || string(res.Content) != custom {
+			t.Fatalf("%s: danh sách tuỳ biến bị sửa: %v", name, err)
+		}
+	}
+}

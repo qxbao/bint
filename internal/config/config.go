@@ -764,7 +764,8 @@ type WorktreeRegenerate struct {
 type WorkflowAgent struct {
 	Model          *string `yaml:"model"`
 	PermissionMode string  `yaml:"permission_mode"`
-	// AllowedTools cho bước có quyền ghi (b-feat).
+	// AllowedTools cho bước có quyền ghi (b-feat). Monitor (theo dõi lệnh chạy nền) và TaskStop (dừng nó) đi kèm Bash:
+	// hook PreToolUse của Bint coi lệnh của Monitor như lệnh shell (guardrail, chặn test diện rộng, rào worktree).
 	AllowedTools []string `yaml:"allowed_tools"`
 	// ReadonlyTools cho bước chỉ đọc (b-req, b-review); công cụ sửa tệp bị cấm thêm
 	// bằng --disallowedTools.
@@ -992,7 +993,7 @@ func Default() Config {
 			UIPreview: WorkflowUIPreview{Mode: UIPreviewAuto, Routes: []string{"/"}, Widths: []int{375, 1280}},
 			Agent: WorkflowAgent{
 				PermissionMode: "acceptEdits",
-				AllowedTools:   []string{"Read", "Edit", "Write", "Glob", "Grep", "Bash", "mcp__bint__*"},
+				AllowedTools:   []string{"Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep", "Bash", "Monitor", "TaskStop", "mcp__bint__*"},
 				ReadonlyTools:  []string{"Read", "Glob", "Grep", "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*"},
 				ExtraArgs:      []string{},
 			},

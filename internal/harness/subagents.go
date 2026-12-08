@@ -115,6 +115,7 @@ func SubagentFiles(cfg config.Config) []skills.AgentFile {
 			b.WriteString("- Bước chỉ đọc: không dùng công cụ sửa tệp; lệnh Bash chỉ gồm lệnh đọc (git status/diff/log, `bint task show` …), mỗi lệnh một lần gọi, không pipe, `;`, `&&` hay chuyển hướng ghi. Hook của Bint chặn các lệnh khác.\n")
 		} else {
 			b.WriteString("- Chỉ sửa trong phạm vi `scope.allow` của phiếu; không chạm `scope.deny`.\n")
+			b.WriteString("- Lệnh chạy nền (Monitor, Bash chạy nền): chờ tới khi có kết quả rồi mới viết báo cáo cuối; kết quả kiểm thử dùng làm bằng chứng phải lấy từ lệnh đã chạy xong.\n")
 		}
 		b.WriteString("- Kết thúc bằng một báo cáo ngắn (đã làm gì, kiểm thử nào, rủi ro còn lại).\n")
 		out = append(out, skills.AgentFile{Name: name, Rel: SubagentDir + "/" + name + ".md", Content: []byte(b.String())})
