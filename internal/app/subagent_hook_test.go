@@ -260,3 +260,26 @@ func TestReadonlyGuardrailFailsClosedOnBadConfig(t *testing.T) {
 		t.Fatalf("agent thường: giữ hành vi cũ (không đầu ra): %q", out)
 	}
 }
+
+// Monitor của Claude Code chạy lệnh shell nền: PreToolUse áp cùng guardrail như Bash (subagent chỉ đọc bị chặn lệnh ghi),
+// nhưng không chụp working tree vì PostToolUse của Monitor chỉ báo "đã bắt đầu".
+func TestMonitorGetsShellGuardrails(t *testing.T) {
+	root, ws := subagentRepo(t)
+	out := runHook(t, preTool(root, "bint-reviewer", "agent-r1", "Monitor", map[string]any{"command": "touch x", "description": "d"}, "tu-m1")).Output
+	h := decision(t, out)
+	if h == nil || h["permissionDecision"] != "deny" {
+		t.Fatalf("Monitor touch x của reviewer phải bị deny: %q", out)
+	}
+	evs := spoolEventsOf(t, ws, spool.GuardrailTriggered)
+	if len(evs) != 1 || evs[0].Payload["tool"] != "Monitor" || evs[0].Payload["command"] != "touch x" {
+		t.Fatalf("muốn một guardrail.triggered cho Monitor: %+v", evs)
+	}
+	runHook(t, preTool(root, "", "", "Monitor", map[string]any{"command": "go test ./src/...", "description": "d"}, "tu-m2"))
+	if snaps, _ := filepath.Glob(filepath.Join(ws.Paths.Runtime, "shellsnap-*.json")); len(snaps) != 0 {
+		t.Fatalf("Monitor không được để lại ảnh chụp working tree: %v", snaps)
+	}
+	runHook(t, preTool(root, "", "", "Bash", map[string]any{"command": "go test ./src/..."}, "tu-b1"))
+	if snaps, _ := filepath.Glob(filepath.Join(ws.Paths.Runtime, "shellsnap-*.json")); len(snaps) != 1 {
+		t.Fatalf("Bash vẫn phải chụp working tree trước lệnh: %v", snaps)
+	}
+}

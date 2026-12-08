@@ -64,7 +64,9 @@ const toolMatcher = "Edit|Write|MultiEdit|NotebookEdit|Bash|Skill|mcp__bint__.*"
 
 // pathMatcher: công cụ được chèn ngữ cảnh theo đường dẫn (PreToolUse).
 // Bash: chụp trạng thái working tree trước lệnh để phát hiện tệp sửa qua shell.
-const pathMatcher = "Read|Edit|Write|MultiEdit|NotebookEdit|Bash"
+// Monitor: lệnh chạy nền chịu cùng guardrail/rào như Bash; không có trong toolMatcher vì PostToolUse của nó chỉ báo
+// "đã bắt đầu", không phải kết quả lệnh.
+const pathMatcher = "Read|Edit|Write|MultiEdit|NotebookEdit|Bash|Monitor"
 
 // hookSubcommand nhận diện hook do Bint cài (để cập nhật/gỡ mà không động tới hook khác).
 const hookSubcommand = "hook claude"

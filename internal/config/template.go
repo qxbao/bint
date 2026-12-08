@@ -226,8 +226,8 @@ workflow:                   # workflow gốc do Bint điều phối (bint run)
   agent:
     model: null
     permission_mode: acceptEdits
-    allowed_tools: [Read, Edit, Write, Glob, Grep, Bash, "mcp__bint__*"]          # bước có quyền ghi (b-feat)
-    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", "mcp__bint__*"]   # b-req, b-review
+    allowed_tools: [Read, Edit, Write, NotebookEdit, Glob, Grep, Bash, Monitor, TaskStop, WebSearch, "mcp__bint__*"]   # bước có quyền ghi (b-feat); Monitor/TaskStop: theo dõi và dừng lệnh chạy nền
+    readonly_tools: [Read, Glob, Grep, "Bash(bint:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git status:*)", "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch, "mcp__bint__*"]   # b-req, b-review
     setting_sources: ""     # rỗng = mặc định của harness (gồm hook ghi nhận)
     extra_args: []
 

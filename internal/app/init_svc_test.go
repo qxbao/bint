@@ -196,7 +196,7 @@ func TestReadonlyUpgradePreviewAndBackup(t *testing.T) {
 	mustInit(t, InitOptions{Dir: root, Harnesses: []string{"claude"}, Hooks: no(), NoSkills: true})
 	p := config.ProjectPath(root)
 	cur := read(t, p)
-	old := strings.Replace(cur, `, "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)"`, "", 1)
+	old := strings.Replace(cur, `, "Bash(grep:*)", "Bash(git grep:*)", "Bash(git ls-files:*)", WebSearch`, "", 1)
 	if old == cur {
 		t.Fatal("legacy fixture did not change")
 	}
