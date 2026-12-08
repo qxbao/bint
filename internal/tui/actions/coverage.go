@@ -52,6 +52,7 @@ var Data = Coverage{
 		"iso create":        "thao tác của máy (profile tài khoản ngoài repo, chạy harness tương tác hoặc dọn đĩa), chưa có màn TUI; số profile, dung lượng và cảnh báo hiện ở dòng iso của thẻ Doctor (Hệ thống)",
 		"iso du":            "thao tác của máy (profile tài khoản ngoài repo, chạy harness tương tác hoặc dọn đĩa), chưa có màn TUI; số profile, dung lượng và cảnh báo hiện ở dòng iso của thẻ Doctor (Hệ thống)",
 		"iso gc":            "thao tác của máy (profile tài khoản ngoài repo, chạy harness tương tác hoặc dọn đĩa), chưa có màn TUI; số profile, dung lượng và cảnh báo hiện ở dòng iso của thẻ Doctor (Hệ thống)",
+		"gc":                "dọn đĩa thư mục trạng thái (worktree mồ côi, mục lạ do agent để lại); worktree mồ côi sửa từng cái ở thẻ Doctor (Hệ thống), phím f",
 		"iso import":        "thao tác của máy (profile tài khoản ngoài repo, chạy harness tương tác hoặc dọn đĩa), chưa có màn TUI; số profile, dung lượng và cảnh báo hiện ở dòng iso của thẻ Doctor (Hệ thống)",
 		"iso login":         "thao tác của máy (profile tài khoản ngoài repo, chạy harness tương tác hoặc dọn đĩa), chưa có màn TUI; số profile, dung lượng và cảnh báo hiện ở dòng iso của thẻ Doctor (Hệ thống)",
 		"iso remove":        "thao tác của máy (profile tài khoản ngoài repo, chạy harness tương tác hoặc dọn đĩa), chưa có màn TUI; số profile, dung lượng và cảnh báo hiện ở dòng iso của thẻ Doctor (Hệ thống)",

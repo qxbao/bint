@@ -199,6 +199,9 @@ func pruneOld(dir string, ttl time.Duration, dry bool) ([]string, error) {
 	return picked, errors.Join(errs...)
 }
 
+// RemoveTree là removeTree cho gói ngoài (bint gc dọn mục lạ trong thư mục trạng thái).
+func RemoveTree(path string) error { return removeTree(path) }
+
 // removeTree xoá path mà không đi theo liên kết: liên kết (symlink/junction) gặp trên đường chỉ bị gỡ chính
 // nó, không đụng dữ liệu ở đích. os.RemoveAll đã không theo symlink trên Unix, nhưng junction của Windows
 // (Go ≥ 1.23 không còn đặt ModeSymlink) thì có thể bị đi vào, nên tự duyệt.

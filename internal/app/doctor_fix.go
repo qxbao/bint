@@ -10,6 +10,7 @@ import (
 
 	"bint/internal/dynrec"
 	"bint/internal/gitrepo"
+	"bint/internal/iso"
 	"bint/internal/state"
 	"bint/internal/task"
 	"bint/internal/workflow"
@@ -114,26 +115,34 @@ func FixDoctor(ctx context.Context, dir string, o DoctorFixOptions) (DoctorFixRe
 	if err != nil {
 		return res, err
 	}
+	acts, err := removeOrphanWorktree(ctx, env, *orph)
+	res.Actions = append(res.Actions, acts...)
+	return res, err
+}
+
+// removeOrphanWorktree gỡ worktree mồ côi orph (đã qua orphanFixBlocker) cùng nhánh bint/<id>; trả các việc đã làm.
+func removeOrphanWorktree(ctx context.Context, env *workflow.Env, orph workflow.OrphanWorktree) ([]string, error) {
+	var acts []string
 	if err := gitrepo.WorktreeRemove(ctx, env.Root, orph.Path); err != nil {
-		return res, fmt.Errorf("gỡ worktree %s: %w", orph.Path, err)
+		return acts, fmt.Errorf("gỡ worktree %s: %w", orph.Path, err)
 	}
 	// git có thể để sót thư mục: xoá dở giữa chừng (vd. "Filename too long" trong node_modules), thư mục rỗng còn
 	// handle, hoặc phần sót từ lần gỡ trước. orphanFixBlocker đã chặn tác vụ chưa kết thúc, tệp chưa commit và commit
 	// chưa gộp, và người đã xác nhận danh sách việc (DescribeDoctorFix nêu bước này) nên xoá nốt phần còn lại.
 	if _, err := os.Lstat(orph.Path); err == nil {
-		if err := os.RemoveAll(orph.Path); err != nil {
-			return res, fmt.Errorf("worktree %s đã được git bỏ nhưng không xoá được phần thư mục còn lại: %w", orph.Path, err)
+		if err := iso.RemoveTree(orph.Path); err != nil {
+			return acts, fmt.Errorf("worktree %s đã được git bỏ nhưng không xoá được phần thư mục còn lại: %w", orph.Path, err)
 		}
 	}
-	res.Actions = append(res.Actions, "đã gỡ worktree "+orph.Path)
+	acts = append(acts, "đã gỡ worktree "+orph.Path)
 	if orph.TaskID != "" {
 		br := workflow.BranchFor(orph.TaskID)
 		if err := gitrepo.DeleteBranch(ctx, env.Root, br); err != nil {
-			return res, fmt.Errorf("xoá nhánh %s: %w", br, err)
+			return acts, fmt.Errorf("xoá nhánh %s: %w", br, err)
 		}
-		res.Actions = append(res.Actions, "đã xoá nhánh "+br)
+		acts = append(acts, "đã xoá nhánh "+br)
 	}
-	return res, nil
+	return acts, nil
 }
 
 // orphanFixBlocker trả lý do không được tự xoá worktree g (nil nếu xoá an toàn): tác vụ chưa kết thúc (kể cả Origin

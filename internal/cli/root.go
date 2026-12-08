@@ -148,7 +148,7 @@ func NewRoot(stdio IO) *cobra.Command {
 		newTUICmd(stdio))
 	add("knowledge", newInspectCmd(stdio), newBootstrapCmd(stdio), newKnowledgeCmd(stdio),
 		newContextCmd(stdio), newIndexCmd(stdio), newMCPCmd(stdio))
-	add("project", newIsoCmd(stdio))
+	add("project", newIsoCmd(stdio), newGCCmd(stdio))
 	add("workflow", newRunCmd(stdio), newTaskCmd(stdio), newTestCmd(stdio), newFindingsCmd(stdio), newSkillCmd(stdio), newFlowCmd(stdio))
 	add("runs", newRunsCmd(stdio), newEventsCmd(stdio))
 	add("eval", newEvalCmd(stdio))

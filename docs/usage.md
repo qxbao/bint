@@ -91,6 +91,20 @@ bint status
 bint events ingest       # nạp spool thủ công
 ```
 
+**Dọn thư mục trạng thái** (`bint gc`). Thư mục trạng thái nằm ngoài repository (Windows:
+`%LOCALAPPDATA%\bint\state\<repo-id>`) và có thể phình lên hàng GB: worktree của tác vụ đã xong mà không ai gỡ,
+cùng cache Go/pnpm, tệp thực thi, thư mục tạm mà agent đặt vào đây.
+
+```sh
+bint gc --dry-run              # liệt kê: worktree mồ côi sẽ gỡ, mục lạ kèm dung lượng
+bint gc                        # gỡ worktree mồ côi của tác vụ đã kết thúc (cùng nhánh bint/<id>); mục lạ chỉ liệt kê
+bint gc --foreign [--min-age 24h]   # xoá cả mục lạ không đổi trong --min-age gần nhất (chỉ người dùng)
+```
+
+Worktree còn tệp chưa commit, commit chưa gộp hoặc thay đổi chưa đưa về thì được giữ kèm lý do. Mục lạ là
+tệp/thư mục không do Bint tạo ngay dưới `<state>`, `<state>/runtime` và thư mục gốc chung chứa trạng thái mọi
+repository (chỉ khi `state.dir` là mặc định). gc không đụng tới cơ sở dữ liệu, tri thức hay hồ sơ tác vụ.
+
 **Hiện diện trong Git** (`--git`, nhớ theo máy, lần init đầu thì hỏi): `track` (mặc định) để tệp
 của Bint được commit cho cả nhóm, tệp riêng của máy vào khối bint của `.gitignore`. `local` dành cho
 dùng riêng: tệp/thư mục chưa được Git theo dõi (`.bint/`, skill đã xuất bản, hook, `.mcp.json`…) vào
