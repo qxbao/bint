@@ -115,11 +115,11 @@ Re-run Step 0's check if `nlm` was missing. Round `i` (max 4):
 
    ```sh
    nlm notebook query <alias> "<prompt>" --source-ids "<ids>" --new-conversation --timeout 300 --json > "<scratch>/critique_r<i>.json"
-   python -I "<skill dir>/scripts/nlm_answer.py" "<scratch>/critique_r<i>.json" "<scratch>/critique_r<i>.md"
+   sh "<skill dir>/scripts/nlm-answer.sh" "<scratch>/critique_r<i>.json" "<scratch>/critique_r<i>.md"
    ```
 
-   Use `python3` where `python` is not Python 3. Write the output to a file and extract the answer with the script: the answer is long and shell quoting of
-   inline JSON parsing fails.
+   Write the output to a file and extract the answer with the script (needs Python 3 on PATH): the answer is long and shell quoting of inline JSON
+   parsing fails.
 
    Round 1 prompt: "Bạn là người phản biện khó tính. Rà nguồn 'DRAFT_v1_…' đối chiếu với TẤT CẢ nguồn còn lại. Tìm: (a) quyết định hoặc con số mâu thuẫn với
    nguồn; (b) giả định chưa có bằng chứng; (c) rủi ro hoặc edge case bị bỏ sót; (d) chỗ làm thừa hoặc có cách đơn giản hơn. Trả bảng: mức độ
@@ -163,7 +163,7 @@ child tickets for a multi-phase plan), printed, not run; or hand over to `/b-do`
 | Apply a Notebook point about the code as is | It never saw the repo. Read the code first; it is wrong sometimes and right often. |
 | Query round 2 over all drafts | Old drafts make it re-flag fixed issues. Exclude them with `--source-ids`. |
 | `nlm` missing, so self-critique instead | Stop at Step 4 and wait for the user to install and log in. |
-| Parse the query answer with inline `python -c` | Quoting breaks; use `scripts/nlm_answer.py` on a saved file. |
+| Parse the query answer with inline `python -c` | Quoting breaks; use `scripts/nlm-answer.sh` on a saved file. |
 
 <!-- bint:anchor project-rules -->
 <!-- bint:anchor-end project-rules -->
