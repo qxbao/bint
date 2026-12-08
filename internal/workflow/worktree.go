@@ -335,9 +335,9 @@ func copyFile(src, dst string, perm fs.FileMode) error {
 // Runner sang đó. Gọi sau khi đã nhận quyền điều phối, với r.Root = cây gốc. Trả false nếu workflow phải dừng
 // (đã đặt trạng thái failed/blocked/interrupted).
 //
-// Các bước: ảnh chụp cây gốc dưới khoá chia sẻ (chờ b-feat đang chạy của tác vụ khác xong để base không chứa tệp
-// dở dang) → commit "bint base <id>" cha HEAD → refs/bint/tasks/<id>/base → git worktree add -b bint/<id> →
-// chép tệp cục bộ → setup_command. Lỗi ở bất kỳ bước nào: dọn phần đã tạo rồi failed (resume tạo lại từ đầu).
+// Các bước: ảnh chụp cây gốc (worktreeBaseTree) → commit "bint base <id>" cha HEAD → refs/bint/tasks/<id>/base →
+// git worktree add -b bint/<id> → chép tệp cục bộ → setup_command. Lỗi ở bất kỳ bước nào: dọn phần đã tạo rồi failed
+// (resume tạo lại từ đầu).
 func (r *Runner) ensureWorktree(ctx context.Context, rs *runState) bool {
 	st := &rs.t.State
 	if st.Isolation() != task.IsolationWorktree || st.Origin != "" || st.Landed != nil {
@@ -368,11 +368,10 @@ func (r *Runner) ensureWorktree(ctx context.Context, rs *runState) bool {
 	// Dọn dấu vết của lần tạo dở trước đó (Origin còn rỗng nghĩa là chưa từng tạo xong).
 	r.cleanupWorktree(ctx, id, origin, wt)
 
-	lock, ok := r.lockStep(ctx, rs, "worktree", LockShared)
+	snap, ok, err := r.worktreeBaseTree(ctx, rs, origin)
 	if !ok {
 		return false
 	}
-	snap, err := WorktreeSnapshot(ctx, origin)
 	var base string
 	if err == nil {
 		base, err = commitTree(ctx, origin, snap, "bint base "+id)
@@ -380,7 +379,6 @@ func (r *Runner) ensureWorktree(ctx context.Context, rs *runState) bool {
 	if err == nil {
 		_, err = gitrepo.Run(ctx, origin, "update-ref", baseRef(id), base)
 	}
-	lock.Release()
 	if err != nil {
 		return fail("chụp cây gốc để tạo worktree: %v", err)
 	}
@@ -427,6 +425,36 @@ func (r *Runner) ensureWorktree(ctx context.Context, rs *runState) bool {
 	cp.Root = wt
 	r.Env = &cp
 	return true
+}
+
+// worktreeBaseTree chọn cây làm base của worktree mới: ảnh chụp cây gốc (kể cả thay đổi chưa commit) dưới khoá chia sẻ, để
+// base không chứa tệp dở dang của bước đang sửa cây gốc. Khoá đang bị bước có quyền ghi của tác vụ khác giữ (b-feat của
+// tác vụ shared) mà bước đó đã công bố ảnh chụp trước khi sửa (Lock.PublishTree) thì dùng ảnh chụp đó, không chờ: tác vụ
+// worktree chạy song song được, chỉ thiếu thay đổi chưa commit phát sinh ở cây gốc sau thời điểm đó (ghi chú cho người
+// dùng). Không có ảnh chụp công bố thì chờ khoá như cũ. ok=false: workflow phải dừng (lockStep đã đặt trạng thái).
+func (r *Runner) worktreeBaseTree(ctx context.Context, rs *runState, origin string) (tree string, ok bool, err error) {
+	owner := rs.t.State.ID + " worktree"
+	lock, aerr := AcquireLock(r.Tasks.Dir, origin, owner, LockShared)
+	if aerr != nil && errors.Is(aerr, ErrLocked) {
+		if held, by := stableHolderTree(r.Tasks.Dir, origin); held != "" {
+			if _, cerr := gitrepo.Run(ctx, origin, "cat-file", "-e", held+"^{tree}"); cerr == nil {
+				note := fmt.Sprintf("worktree: cây gốc đang bị %s giữ khoá có quyền ghi; tạo worktree từ ảnh chụp cây gốc ngay trước bước đó (không chờ khoá), "+
+					"thay đổi chưa commit ở cây gốc phát sinh sau thời điểm đó không có trong worktree", by)
+				r.logf("%s", note)
+				rs.res.Notes = append(rs.res.Notes, note)
+				return held, true, nil
+			}
+		}
+	}
+	if aerr != nil {
+		var ok bool
+		if lock, ok = r.lockStep(ctx, rs, "worktree", LockShared); !ok {
+			return "", false, nil
+		}
+	}
+	defer lock.Release()
+	tree, err = WorktreeSnapshot(ctx, origin)
+	return tree, true, err
 }
 
 // cleanupWorktree gỡ mọi thứ Bint đã tạo cho tác vụ id: worktree, nhánh bint/<id>, ref base, tệp khoá của
