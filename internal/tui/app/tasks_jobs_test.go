@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -35,6 +37,11 @@ func (f *fixture) protectedFeat() {
 func TestConfirmNoWritesNoApproval(t *testing.T) {
 	for _, yes := range []bool{false, true} {
 		f := newFixture(t, Options{})
+		// Lệnh kiểm chứng trùng eval.test_command nên đã được xác nhận mà không cần VerifyApproval: phiếu có lệnh chưa xác nhận bị chặn
+		// sớm trước b-feat (preflightVerifyConfirm) và không tới được câu hỏi vùng bảo vệ mà test này kiểm.
+		if err := os.WriteFile(filepath.Join(f.root, ".bint", "local.yml"), []byte("eval:\n  test_command: \"git --version\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		f.protectedFeat()
 		id := f.newTask("Đổi app.txt", func(o *bintappTaskNew) { o.NoPlan = true; o.VerifyCommand = "git --version" })
 		f.selectTask(id)
