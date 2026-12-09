@@ -177,9 +177,12 @@ func (e *Env) WorktreePath(id string) string { return filepath.Join(e.worktreesD
 func BranchFor(id string) string { return "bint/" + id }
 
 // localManagedFiles là tệp cục bộ do Bint quản lý, thường bị gitignore (phạm vi local của hook, lớp cấu hình
-// local): không có trong commit gốc nên phải chép sang worktree, nếu không agent mất hook (spool, guardrail)
-// và lớp cấu hình riêng của máy này.
+// local), cùng bgraph.toml: không có trong commit gốc (bị gitignore hoặc .git/info/exclude, nên cũng không vào ảnh
+// chụp cây gốc) nên phải chép sang worktree, nếu không agent mất hook (spool, guardrail) và lớp cấu hình riêng của
+// máy này. Thiếu bgraph.toml thì bgraph mất `[index] exclude` và luật riêng, nới phạm vi chọn test ngoài ý muốn
+// (kiểm chứng đỏ giả). Chỉ chép khi đích chưa có, nên bgraph.toml đã theo dõi (có sẵn trong commit) không bị ảnh hưởng.
 var localManagedFiles = []string{
+	"bgraph.toml", // cấu hình bgraph đọc từ thư mục gốc repo (bgraph/internal/rules.FileName)
 	".bint/local.yml",
 	".claude/settings.local.json",
 	".codex/hooks.json",

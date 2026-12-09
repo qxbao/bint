@@ -52,6 +52,7 @@ func TestRunWorkflowReqThenDoSnapshotsConfiguredImplementerModel(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			ws, _, id := taskRepo(t)
+			approveVerify(t, ws, id) // lệnh đã xác nhận: không thì Bint chặn sớm trước b-feat
 			cfg := &ws.K.Config
 			cfg.Harnesses.Enabled = append(cfg.Harnesses.Enabled, "codex")
 			cfg.Roles.Implementer = "codex"

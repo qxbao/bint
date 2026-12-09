@@ -45,7 +45,7 @@ func ViewFindings(t *task.Task) ([]FindingView, error) {
 	if err != nil {
 		return nil, err
 	}
-	st := task.FindingStatuses(rev, out, t.State.FixedReviewRound)
+	st := task.FindingStatuses(rev, out, t.State.FixedReviewRound, t.State.AnswerFixedRound)
 	var views []FindingView
 	for _, r := range rev.Rounds {
 		for _, f := range r.Findings {
@@ -68,7 +68,7 @@ func (e *Env) lookupFinding(id string) (*task.Task, FindingView, error) {
 	}
 	status := task.StatusOpen
 	if rev, err := t.LoadReview(); err == nil {
-		status = cmp.Or(task.FindingStatuses(rev, out, t.State.FixedReviewRound)[f.ID], status)
+		status = cmp.Or(task.FindingStatuses(rev, out, t.State.FixedReviewRound, t.State.AnswerFixedRound)[f.ID], status)
 	}
 	return t, FindingView{TaskID: t.State.ID, Round: round.Round, Finding: *f, Outcome: out.Effective(f.ID),
 		History: out.History(f.ID), Status: status}, nil

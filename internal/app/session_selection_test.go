@@ -39,6 +39,7 @@ func TestSessionNextUsesSnapshot(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ws, _, id := taskRepo(t)
+			approveVerify(t, ws, id) // lệnh đã xác nhận: không thì Bint chặn sớm trước b-feat
 			if tc.disabled {
 				ws.Cfg.Harnesses.Enabled = []string{"claude"}
 			} else {

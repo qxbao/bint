@@ -12,8 +12,9 @@ import (
 // Mốc xong của giai đoạn 2 (docs/tui-plan.md mục 9): từ TUI tạo tác vụ, chạy b-do, duyệt, xem review đến done, với
 // agent giả (b-req ghi ba tài liệu hợp lệ, b-feat sửa app.txt, b-review ghi vòng không có phát hiện chặn).
 //
-// Kịch bản: tạo tác vụ bằng form (kèm lệnh kiểm chứng luôn trả 0) → chạy b-do → blocked vì lệnh kiểm chứng chưa được
-// người xác nhận → `a` (hộp duyệt hiện đúng lệnh) → tiếp tục → thẻ Review hiện vòng của b-review → done.
+// Kịch bản: tạo tác vụ bằng form (kèm lệnh kiểm chứng luôn trả 0) → chạy b-do → blocked ngay sau b-req vì lệnh kiểm chứng chưa
+// được người xác nhận (chặn sớm, trước b-goal/b-feat) → `a` (hộp duyệt hiện đúng lệnh) → tiếp tục → thẻ Review hiện vòng của
+// b-review → done.
 func TestMilestoneTaskToDone(t *testing.T) {
 	f := newFixture(t, Options{})
 	// Kịch bản theo thứ tự bước của luồng classic (b-goal trước b-feat); B′ là mặc định nên ghim variant.
@@ -51,8 +52,8 @@ func TestMilestoneTaskToDone(t *testing.T) {
 	if tk.State.Status != task.StatusBlocked || !strings.Contains(tk.State.Reason, "xác nhận") {
 		t.Fatalf("phải blocked vì lệnh kiểm chứng chưa được xác nhận: %s — %s", tk.State.Status, tk.State.Reason)
 	}
-	if strings.Join(f.calls, ",") != "b-req,b-goal,b-feat,b-review" {
-		t.Fatalf("các bước đã chạy: %v", f.calls)
+	if strings.Join(f.calls, ",") != "b-req" {
+		t.Fatalf("lệnh chưa xác nhận phải chặn ngay sau b-req, trước b-goal/b-feat: %v", f.calls)
 	}
 	if tk.State.VerifyApproval != nil {
 		t.Fatal("chưa duyệt thì chưa có VerifyApproval")
@@ -95,7 +96,7 @@ func TestMilestoneTaskToDone(t *testing.T) {
 		t.Fatalf("thông báo khi xong việc kiểm chứng: %q", f.m.toast)
 	}
 
-	// 5. Tiếp tục (c): mã không đổi nên không review lại, tác vụ tới done nhờ bằng chứng.
+	// 5. Tiếp tục (c): chạy tiếp từ bước bị chặn (không chạy lại b-req) tới done.
 	f.press("esc", "c")
 	if out := plain(f.m.Render()); !strings.Contains(out, "bint run resume "+id) {
 		t.Fatalf("form tiếp tục phải hiện dòng lệnh tương đương:\n%s", out)
@@ -107,7 +108,7 @@ func TestMilestoneTaskToDone(t *testing.T) {
 		t.Fatalf("phải done sau khi duyệt và tiếp tục: %s — %s", tk.State.Status, tk.State.Reason)
 	}
 	if strings.Join(f.calls, ",") != "b-req,b-goal,b-feat,b-review" {
-		t.Fatalf("tiếp tục không được chạy lại b-feat, không review lại khi mã không đổi: %v", f.calls)
+		t.Fatalf("tiếp tục chạy b-goal, b-feat, b-review đúng một lần, không chạy lại b-req: %v", f.calls)
 	}
 
 	// 6. Xem review: thẻ Review hiện vòng của b-review kèm phát hiện của nó.

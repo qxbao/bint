@@ -648,6 +648,12 @@ type State struct {
 	// FixedReviewRound là vòng review cao nhất mà vòng sửa theo nó (b-feat sau quyết định review) đã chạy xong: phát hiện nghiêm trọng
 	// của các vòng tới đây chưa được review kết luận thì mang trạng thái fixed-unverified (FindingStatuses).
 	FixedReviewRound int `json:"fixed_review_round,omitempty"`
+	// AnswerSentRound: vòng review mới nhất mà lượt `--answer` đang chờ chạy (hoặc đang chạy) đã gửi phát hiện không chặn mức medium trở lên
+	// cho b-feat (applyResume, đề bài nêu chúng); 0 = không có. Máy-cục-bộ: chuyển thành AnswerFixedRound khi b-feat kết thúc bình thường.
+	AnswerSentRound int `json:"answer_sent_round,omitempty"`
+	// AnswerFixedRound là vòng review cao nhất mà lượt b-feat chạy theo `--answer` (chỉ dẫn người) đã nhận phát hiện của nó và kết thúc bình
+	// thường: phát hiện (kể cả không chặn) mức medium trở lên của các vòng tới đây chưa được review kết luận thì fixed-unverified (FindingStatuses).
+	AnswerFixedRound int `json:"answer_fixed_round,omitempty"`
 	// HeldStep là bước chỉ đọc (plan/review) đã kết thúc bình thường nhưng cây làm việc đổi trong lúc nó chạy: tác vụ
 	// blocked để người xem, kết quả của bước (artifact b-req, vòng review) được giữ. Resume đi tiếp bằng cổng sau bước
 	// của chính bước này (không chạy lại agent), tương tự AwaitingCheck của bước implement. nil = không có.

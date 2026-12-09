@@ -191,6 +191,13 @@ worktree không đổi kể từ lúc đó thì KHÔNG mở lượt b-review m�
 `verification` có `reason` "tiếp tục sau khi finalize bị chặn…") rồi áp cổng `done`. Worktree đã đổi, hoặc `--rerun`, thì
 review lại như cũ. Dấu vân tay bị xoá khi lần kiểm chứng chạy lại xong hoặc khi tác vụ bị chặn vì lý do khác.
 
+**Chặn sớm khi lệnh kiểm chứng chưa xác nhận.** Phiếu có `verify.command` mà người chưa xác nhận (agent đề xuất lúc lập phiếu hay ở b-req) thì finalize
+chắc chắn dừng `verify_command_unconfirmed` (với `security.require_approval_for_commands` bật thì suốt thời gian đó kiểm chứng còn bị bỏ qua). Để khỏi tốn b-feat và các vòng review rồi mới bị chặn,
+`preflightVerifyConfirm` (`run.go`, gọi ở `beginStep` trước bước ghi mã đầu tiên, tức khi tác vụ chưa từng `in_progress`) dừng ngay sau b-req và trước
+b-goal/b-feat, với lý do nêu lệnh, `bint task approve <id>` và lệnh tiếp tục. Áp cho cả phiếu có lẫn không có planning contract, cả `bint run` và
+`bint run next`, cả đường nhanh, bất kể `security.require_approval_for_commands` (cờ đó chỉ quyết có chạy lệnh chưa xác nhận, cổng hoàn thành vẫn đòi xác nhận). Resume sau khi duyệt đi thẳng vào bước đó (không chạy lại
+b-req); resume mà chưa duyệt thì bị chặn lại.
+
 Dấu vân tay chỉ được nhớ khi lần kiểm chứng cuối không qua, hoặc **chưa có lần kiểm chứng nào** VÀ lý do chặn duy nhất là lệnh kiểm
 chứng chưa được người xác nhận (Bint không chạy; `blockedOnlyByUnconfirmedVerify` trong `run.go`): sau `bint task approve` rồi
 `bint run resume`, cây không đổi thì Bint chạy `verify.command` đúng một lần và không mở lượt b-review mới (không tính thêm vòng
@@ -619,7 +626,10 @@ trên cùng cây sau phần tử đầu của lịch (driver session chạy lạ
 đã sửa / chưa sửa; chưa sửa thì được mang sang vòng đó), `fixed` / `wontfix` / `deferred` (kết cục fixed / rejected / deferred). Trạng thái có trong
 `open_findings` (trường `status`, thêm mới; người đọc phân biệt được "đã sửa, chưa xác nhận" với "chưa sửa"), `bint findings list` (`--json`: `status`)
 và `unaddressed_findings` của kết quả `bint run`/`run next` khi tác vụ `done`/`blocked`/`failed`: các phát hiện **không chặn mức medium trở lên** còn
-`open` ở mọi vòng (vòng sửa tự động chỉ nhắm phát hiện nghiêm trọng); lúc hoàn tất `notes` cũng liệt kê chúng.
+`open` ở mọi vòng (vòng sửa tự động chỉ nhắm phát hiện nghiêm trọng); lúc hoàn tất `notes` cũng liệt kê chúng. Lối ra để b-feat sửa chúng là
+`bint run resume <id> --answer "<chỉ dẫn>"` (`--fix-round` chỉ dùng khi hết vòng sửa review, và thông báo từ chối nêu gợi ý này): đề bài b-feat của lượt đó
+liệt kê các phát hiện không chặn mức medium trở lên còn open (`State.answer_sent_round` ghi vòng cao nhất đã gửi); b-feat kết thúc bình thường thì
+`State.answer_fixed_round` nhận vòng đó và chúng thành `fixed-unverified` (không còn nằm trong `unaddressed_findings`) cho tới khi review kết luận.
 
 **Điểm verify xanh (`last_green`).** Mỗi lần kiểm chứng qua (không tính scope `none`) mà có ảnh chụp cây (`Verification.Tree`, tác vụ có theo
 dõi tệp riêng) thì Bint ghim ảnh chụp bằng ref `refs/bint/tasks/<id>/green` (commit-tree, như base-tree) để `git gc` không dọn; ref xoá cùng
@@ -909,7 +919,7 @@ không có mã thì trường vắng (`omitempty`). Dừng chờ người hay d�
 | `slice_error` | Lát không chốt hoặc quay về được (không ghim được cây, thiếu điểm xanh) | `slice.go` |
 | `slices_unfinished` | Còn lát chưa chốt khi finalize | `finalize` |
 | `verify_command_missing` | Chưa có lệnh kiểm chứng mà bước cần (rủi ro cao, cổng đỏ, phiếu không có bằng chứng nào) | `askVerify`, `preflightRepro`, `doneBlockCode` |
-| `verify_command_unconfirmed` | Lệnh kiểm chứng chưa được người xác nhận (`bint task approve`) | `preflightRepro`, `doneBlockCode` |
+| `verify_command_unconfirmed` | Lệnh kiểm chứng chưa được người xác nhận (`bint task approve`): chặn sớm trước bước ghi mã đầu tiên (b-goal/b-feat), hoặc ở finalize | `preflightVerifyConfirm`, `preflightRepro`, `doneBlockCode` |
 | `setup_command_unconfirmed` | `workflow.worktree.setup_command` chưa được xác nhận | `ensureWorktree` (`worktree.go`) |
 | `repro_gate` | Cổng đỏ của bước `expect: fail` không đạt (test chưa tái hiện lỗi, không chạy được, quá giờ) | `redGate` |
 | `protected_paths` | Thay đổi chạm đường dẫn bảo vệ / deny / ngoài phạm vi / chồng lấn tác vụ khác, chờ `bint task approve` | `checkScope`, `endStep`, `doneBlockCode` |

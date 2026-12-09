@@ -71,6 +71,17 @@ func (w *WorktreeSource) Files() []string {
 	return w.files
 }
 
+// OnDisk cho biết rel (tệp hoặc thư mục, đường dẫn tương đối hợp lệ, không phải .git) có thật trong cây làm việc, kể cả
+// khi bị .gitignore/.git/info/exclude loại khỏi Files(). Dùng để chấp nhận phạm vi là tên cụ thể của tệp chỉ có trên máy.
+func (w *WorktreeSource) OnDisk(rel string) bool {
+	rel = cleanRel(rel)
+	if rel == "" || rel == "." || ValidRelPath(rel) != nil || rel == ".git" || strings.HasPrefix(rel, ".git/") {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(w.Root, filepath.FromSlash(rel)))
+	return err == nil
+}
+
 // CommitSource đọc trạng thái tại một commit.
 type CommitSource struct {
 	RepoDir string

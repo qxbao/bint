@@ -163,17 +163,25 @@ func openFinding(v FindingView) OpenFinding {
 // ai xử lý (trạng thái open) ở mọi vòng review: vòng sửa tự động chỉ nhắm phát hiện nghiêm trọng nên chúng đi thẳng tới hoàn tất nếu
 // không nêu rõ. nil khi không có.
 func unaddressedFindings(t *task.Task) []OpenFinding {
+	var out []OpenFinding
+	for _, v := range unaddressedViews(t) {
+		out = append(out, openFinding(v))
+	}
+	return out
+}
+
+// unaddressedViews là các phát hiện của unaddressedFindings dưới dạng FindingView (đủ bằng chứng, vị trí để đưa vào đề bài --answer).
+func unaddressedViews(t *task.Task) []FindingView {
 	views, err := ViewFindings(t)
 	if err != nil {
 		return nil
 	}
-	var out []OpenFinding
+	var out []FindingView
 	for _, v := range views {
-		f := v.Finding
-		if v.Status != task.StatusOpen || f.Blocking() || !slices.Contains([]string{"critical", "high", "medium"}, f.Severity) {
+		if v.Status != task.StatusOpen || v.Finding.Blocking() || !v.Finding.AtLeastMedium() {
 			continue
 		}
-		out = append(out, openFinding(v))
+		out = append(out, v)
 	}
 	return out
 }

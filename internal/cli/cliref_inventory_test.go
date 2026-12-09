@@ -140,6 +140,7 @@ var litsrUsage = []struct{ file, contains string }{
 	{"workflow/gate.go", "--accept và --fix-round loại trừ nhau"},
 	{"workflow/gate.go", "--accept/--fix-round chỉ dùng khi tác vụ"},
 	{"workflow/gate.go", "--answer chỉ dùng khi tác vụ"},
+	{"workflow/gate.go", "`--answer \"<chỉ dẫn, vd. sửa các phát hiện %s>\"` (b-feat chạy lại"},
 	{"workflow/gate.go", "đang chờ người quyết định sau khi hết vòng sửa review"},
 	{"workflow/gate.go", "(sửa thêm một vòng rồi review lại) — chỉ người dùng chạy được"},
 	{"workflow/ops.go", "--answer rỗng"},

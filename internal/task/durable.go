@@ -41,6 +41,7 @@ type Durable struct {
 	Artifacts               map[string]string      `json:"artifacts,omitempty"`
 	ReviewDecided           int                    `json:"review_decided,omitempty"`
 	FixedReviewRound        int                    `json:"fixed_review_round,omitempty"`
+	AnswerFixedRound        int                    `json:"answer_fixed_round,omitempty"`
 	// Trạng thái chờ người của b-do (câu hỏi b-feat và câu trả lời, hết vòng sửa): là quyết định nghiệp vụ như Errors, và lý do
 	// blocked đã chiếu nêu lệnh --answer/--accept/--fix-round cần các cờ này để dùng được trên máy nhập phiếu.
 	Questions       []StepQuestion `json:"questions,omitempty"`
@@ -84,7 +85,7 @@ func ToDurable(s State) Durable {
 	d := Durable{Schema: s.Schema, ID: s.ID, Status: s.Status, Workflow: s.Workflow, FlowSHA: s.FlowSHA,
 		CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt, Base: s.Base, Reason: s.Reason, ReasonCode: s.ReasonCode, ResumeFrom: s.ResumeFrom,
 		PlanningContractVersion: s.PlanningContractVersion, ReviewRounds: s.ReviewRounds, Parent: s.Parent,
-		NextFinding: s.NextFinding, ReviewDecided: s.ReviewDecided, FixedReviewRound: s.FixedReviewRound,
+		NextFinding: s.NextFinding, ReviewDecided: s.ReviewDecided, FixedReviewRound: s.FixedReviewRound, AnswerFixedRound: s.AnswerFixedRound,
 		Questions: slices.Clone(s.Questions), AwaitingAnswer: s.AwaitingAnswer, ReviewExhausted: s.ReviewExhausted, ExtraFixRounds: s.ExtraFixRounds, FastFixed: s.FastFixed,
 		History:             append([]Transition{}, s.History...),
 		Criteria:            slices.Clone(s.Criteria),
@@ -130,6 +131,7 @@ func (d Durable) ApplyTo(s *State) {
 	s.ReasonCode = d.ReasonCode
 	s.PlanningContractVersion, s.ReviewRounds, s.Parent = d.PlanningContractVersion, d.ReviewRounds, d.Parent
 	s.NextFinding, s.ReviewDecided, s.FixedReviewRound = d.NextFinding, d.ReviewDecided, d.FixedReviewRound
+	s.AnswerFixedRound = d.AnswerFixedRound
 	s.Questions, s.AwaitingAnswer, s.ReviewExhausted, s.ExtraFixRounds = slices.Clone(d.Questions), d.AwaitingAnswer, d.ReviewExhausted, d.ExtraFixRounds
 	s.FastFixed = d.FastFixed
 	s.AgentChoices, s.Artifacts = cloneMap(d.AgentChoices), cloneMap(d.Artifacts)

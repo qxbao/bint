@@ -29,6 +29,29 @@ func (rs *runState) planSizeGated() bool {
 	return rs.flow.Name == StepDo && rs.flow.IsBuiltin() && rs.flow.HasKind(flow.KindPlan)
 }
 
+// Hệ số ngưỡng của kế hoạch B′ so với workflow.small_plan_max_files (mặc định 5; không thêm khoá cấu hình). Kế hoạch B′ gọn hơn b-do đầy đủ:
+// tasks.md chỉ có vài dòng TSK, plan.md vài dòng, không có mục Bề mặt/Cỡ kế hoạch để đo chặt từng tệp, và tệp ở đây chỉ là các đường dẫn nêu
+// trong văn bản (đếm thiếu hơn là thừa). Vì vậy nới hơn nhánh đầy đủ (≤ ngưỡng tệp): chỉ coi là lớn khi tệp > bprimeFilesFactor × ngưỡng hoặc
+// việc > bprimeTasksFactor × ngưỡng (mặc định: > 15 tệp hoặc > 10 việc). Số tệp là tín hiệu chính (phiếu thật: 10 việc, ~40 tệp); số việc
+// chặn trường hợp ít tệp nêu tên nhưng quá nhiều việc.
+const (
+	bprimeFilesFactor = 3
+	bprimeTasksFactor = 2
+)
+
+func bprimeMaxFiles(smallMax int) int { return bprimeFilesFactor * smallMax }
+func bprimeMaxTasks(smallMax int) int { return bprimeTasksFactor * smallMax }
+
+// bprimeMeasure đo kế hoạch B′ trên tài liệu: số việc TSK riêng biệt trong tasks.md và số đường dẫn tệp riêng biệt nêu trong plan.md và
+// tasks.md. tasks.md không đọc được thì tính 0 việc/không tệp từ nó (lint đã chặn tác vụ thiếu tasks.md trước cổng này).
+func bprimeMeasure(t *task.Task, plan string) (nTasks, nFiles int) {
+	tasks, err := os.ReadFile(t.ArtifactPath("tasks"))
+	if err != nil {
+		tasks = nil
+	}
+	return task.TaskCount(string(tasks)), len(task.PlanFileRefs(plan, string(tasks)))
+}
+
 // planSizeReasons đo kế hoạch của tác vụ; rỗng khi kế hoạch là nhỏ, ngược lại là từng lý do kế hoạch lớn (mỗi lý do một cụm ngắn).
 func (r *Runner) planSizeReasons(t *task.Task) []string {
 	maxFiles := r.Cfg.Workflow.SmallPlanMaxFiles
@@ -37,12 +60,29 @@ func (r *Runner) planSizeReasons(t *task.Task) []string {
 		return []string{"không đọc được plan.md"}
 	}
 	if task.IsBPrime(t) {
-		// Luồng B′: kế hoạch gọn không có Cỡ kế hoạch/Bề mặt/Kiểm tra mục tiêu; chỉ đường dẫn được bảo vệ cần người xem.
+		// Luồng B′: kế hoạch gọn không có Cỡ kế hoạch/Bề mặt/Kiểm tra mục tiêu; Bint đo việc và tệp trực tiếp trên plan.md/tasks.md
+		// (bprimeMeasure), rồi vẫn xét đường dẫn được bảo vệ.
+		var why []string
+		if maxFiles > 0 {
+			// small_plan_max_files <= 0: với B′ giữ hành vi cũ là không đo (khác nhánh đầy đủ, nơi 0 nghĩa là không kế hoạch nào nhỏ), để không
+			// đổi hành vi của người đã tắt ngưỡng.
+			nTasks, nFiles := bprimeMeasure(t, string(plan))
+			maxT, maxF := bprimeMaxTasks(maxFiles), bprimeMaxFiles(maxFiles)
+			if nTasks > maxT {
+				why = append(why, fmt.Sprintf("%d việc (TSK) trong tasks.md, vượt ngưỡng %d (= %d × workflow.small_plan_max_files = %d)", nTasks, maxT, bprimeTasksFactor, maxFiles))
+			}
+			if nFiles > maxF {
+				why = append(why, fmt.Sprintf("%d tệp nêu trong plan.md/tasks.md, vượt ngưỡng %d (= %d × workflow.small_plan_max_files = %d)", nFiles, maxF, bprimeFilesFactor, maxFiles))
+			}
+			if len(why) > 0 {
+				why = append(why, "luồng B′ không chia lát: chia thành nhiều phiếu nhỏ nối bằng depends_on (mỗi phiếu một nhóm việc, vài tệp) rồi chạy từng phiếu")
+			}
+		}
 		_, files := task.PlanSizeDecl(string(plan))
 		if prot := r.planProtected(t, files); len(prot) > 0 {
-			return []string{"chạm đường dẫn được bảo vệ (" + strings.Join(prot, ", ") + ")"}
+			why = append(why, "chạm đường dẫn được bảo vệ ("+strings.Join(prot, ", ")+")")
 		}
-		return nil
+		return why
 	}
 	var why []string
 	verdict, files := task.PlanSizeDecl(string(plan))
@@ -89,6 +129,19 @@ func (r *Runner) planSizeReasons(t *task.Task) []string {
 		why = append(why, "chạm đường dẫn được bảo vệ ("+strings.Join(prot, ", ")+")")
 	}
 	return why
+}
+
+// bprimeSmallNote là ghi chú "cỡ kế hoạch: nhỏ" của luồng B′: nêu số đo thật (việc, tệp) và ngưỡng, không nhắc nhóm bề mặt hay kết luận của b-req
+// (B′ không có hai thứ đó).
+func (r *Runner) bprimeSmallNote(t *task.Task) string {
+	maxFiles := r.Cfg.Workflow.SmallPlanMaxFiles
+	if maxFiles <= 0 {
+		return "cỡ kế hoạch (luồng B′): không đo (workflow.small_plan_max_files <= 0); chạy b-feat ngay, kiểm chứng và review giữ nguyên"
+	}
+	plan, _ := os.ReadFile(t.ArtifactPath("plan"))
+	nTasks, nFiles := bprimeMeasure(t, string(plan))
+	return fmt.Sprintf("cỡ kế hoạch: nhỏ (luồng B′: %d việc, %d tệp; kế hoạch lớn khi > %d việc hoặc > %d tệp, theo workflow.small_plan_max_files = %d): "+
+		"chạy b-feat ngay, kiểm chứng và review giữ nguyên", nTasks, nFiles, bprimeMaxTasks(maxFiles), bprimeMaxFiles(maxFiles), maxFiles)
 }
 
 // planProtected là các mẫu limits.protected_paths mà phạm vi phiếu hoặc một tệp liệt kê trong plan chạm tới (dùng chung task.Assess:
@@ -145,8 +198,12 @@ func (r *Runner) planSizeGate(rs *runState) bool {
 	}
 	why := r.planSizeReasons(rs.t)
 	if len(why) == 0 {
-		rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("cỡ kế hoạch: nhỏ (kết luận của b-req khớp số đo của Bint; tối đa %d tệp/nhóm bề mặt): chạy b-feat ngay, "+
-			"kiểm chứng, review và Kiểm tra mục tiêu giữ như đường đầy đủ", r.Cfg.Workflow.SmallPlanMaxFiles))
+		if task.IsBPrime(rs.t) {
+			rs.res.Notes = append(rs.res.Notes, r.bprimeSmallNote(rs.t))
+		} else {
+			rs.res.Notes = append(rs.res.Notes, fmt.Sprintf("cỡ kế hoạch: nhỏ (kết luận của b-req khớp số đo của Bint; tối đa %d tệp/nhóm bề mặt): chạy b-feat ngay, "+
+				"kiểm chứng, review và Kiểm tra mục tiêu giữ như đường đầy đủ", r.Cfg.Workflow.SmallPlanMaxFiles))
+		}
 		r.setPlanSize(rs, planSizePassed)
 		return true
 	}

@@ -403,7 +403,7 @@ func newRunStatusCmd(stdio IO) *cobra.Command {
 				fmt.Fprintf(w, " — %s", t.State.Reason)
 			}
 			fmt.Fprintf(w, "\n  %s\n", t.Ticket.Goal)
-			printIsolationLines(w, "  ", t)
+			printIsolationLines(w, "  ", t, ws.Tasks)
 			for _, n := range ws.ScopeOverlapNotes(t) {
 				fmt.Fprintf(w, "  ! %s\n", n)
 			}
