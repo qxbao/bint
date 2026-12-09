@@ -164,6 +164,7 @@ func TestRunCustomFlowThroughService(t *testing.T) {
 		t.Fatalf("task new --workflow testfirst: %v", err)
 	}
 	id := c.Task.State.ID
+	approveVerify(t, ws, id) // người xác nhận lệnh kiểm chứng: không thì Bint chặn sớm trước bước ghi mã đầu tiên
 	if c.Task.State.Workflow != "testfirst" || !strings.HasPrefix(c.Task.State.FlowSHA, "sha256:") {
 		t.Fatalf("phiếu: %+v", c.Task.State)
 	}
@@ -187,7 +188,8 @@ func TestRunCustomFlowThroughService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Lệnh kiểm chứng chưa được người xác nhận ⇒ blocked sau bước implement cuối, nhưng cả hai bước implement đã chạy.
+	// Agent giả ghi cùng một tệp ở cả hai bước nên green không đổi gì ⇒ blocked sau bước implement cuối, nhưng cả hai bước implement đã chạy
+	// (lệnh kiểm chứng đã được xác nhận bằng approveVerify: không thì Bint chặn sớm trước red).
 	if res.Status != task.StatusBlocked {
 		t.Fatalf("kết quả: %+v", res)
 	}

@@ -40,6 +40,16 @@ func taskRepo(t *testing.T) (*TaskWS, string, string) {
 	return ws, root, c.Task.State.ID
 }
 
+// approveVerify đóng vai người xác nhận lệnh kiểm chứng của phiếu (bint task approve). Bint chặn sớm trước bước ghi mã đầu tiên khi lệnh chưa
+// được xác nhận (preflightVerifyConfirm), nên test muốn chạy tới b-feat phải duyệt trước.
+func approveVerify(t *testing.T, ws *TaskWS, id string) {
+	t.Helper()
+	asHuman(t)
+	if _, _, err := ApproveTask(context.Background(), ws, TaskApproveOptions{Ref: id}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOpenTasksNeedsInit(t *testing.T) {
 	testutil.Isolate(t)
 	root := testutil.NewRepo(t, map[string]string{"a.go": "package a\n"})
@@ -315,13 +325,14 @@ func TestRunWorkflowServiceCallbacksAndRuns(t *testing.T) {
 		Agent:   func(workflow.StepSpec, *float64, *int) (eval.Agent, error) { return fakeStepAgent{root}, nil },
 		Confirm: func(workflow.Question) bool { t.Error("không có gì cần hỏi"); return false }}
 	o := RunWorkflowDefaults(ws.K.Config)
+	approveVerify(t, ws, id) // lệnh đã xác nhận: không thì Bint chặn sớm trước b-feat
 	o.Workflow, o.Task, o.NoReview = "b-do", id, true
 	o.RunCallbacks = cb
 	res, err := RunWorkflow(ctx, ws, o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.TaskID != id || res.Status != task.StatusBlocked { // lệnh kiểm chứng chưa được người xác nhận
+	if res.TaskID != id || res.Status != task.StatusDone { // lệnh kiểm chứng đã được người xác nhận (approveVerify) nên kiểm chứng chạy và qua
 		t.Fatalf("kết quả: %+v", res)
 	}
 	if len(steps) != 2 || steps[0].Step != "b-feat" || steps[0].Done || !steps[1].Done || steps[1].Status != "completed" {

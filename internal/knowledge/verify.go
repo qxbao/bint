@@ -417,10 +417,20 @@ func (v Verifier) Verify(it *Item) Result {
 	return r
 }
 
+// onDiskSource là Source có thể xác nhận một đường dẫn cụ thể có thật trên đĩa dù không nằm trong Files()
+// (cây làm việc: tệp bị .gitignore hoặc .git/info/exclude, vd. bgraph.toml chỉ có trên máy).
+type onDiskSource interface {
+	OnDisk(rel string) bool
+}
+
 func matchFiles(src Source, pattern string, limit int) []string {
 	pattern = strings.TrimSuffix(cleanRel(pattern), "/")
 	var out []string
 	if !pathglob.HasMeta(pattern) {
+		if od, ok := src.(onDiskSource); ok && !HasFileOrDir(src, pattern) && od.OnDisk(pattern) {
+			// Tên cụ thể có thật trên đĩa nhưng bị ignore: phạm vi hợp lệ (glob giữ nguyên, chỉ theo Files()).
+			return []string{pattern}
+		}
 		if HasFileOrDir(src, pattern) {
 			prefix := pattern + "/"
 			for _, f := range src.Files() {

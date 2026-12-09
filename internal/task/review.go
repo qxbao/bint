@@ -63,6 +63,12 @@ func (f Finding) Blocking() bool {
 	return f.Kind != "suggestion" && (f.Severity == "critical" || f.Severity == "high")
 }
 
+// AtLeastMedium: mức medium trở lên (kể cả critical/high của suggestion, không chặn): ngưỡng phát hiện mà ghi chú hoàn tất nêu khi
+// chưa ai xử lý và mà lượt `--answer` gửi cho b-feat.
+func (f Finding) AtLeastMedium() bool {
+	return f.Severity == "critical" || f.Severity == "high" || f.Severity == "medium"
+}
+
 // ReviewRound là một vòng review.
 type ReviewRound struct {
 	Round    int       `json:"round"`

@@ -48,7 +48,7 @@ func TestResolveChecksCarriesNotFixed(t *testing.T) {
 	}
 
 	rev, _ = tk.LoadReview()
-	st := FindingStatuses(rev, Outcomes{}, 1)
+	st := FindingStatuses(rev, Outcomes{}, 1, 0)
 	want := map[string]string{id + ".1": StatusVerifiedFixed, id + ".2": StatusNotFixed, id + ".3": StatusOpen, r2.Findings[0].ID: StatusOpen}
 	for k, v := range want {
 		if st[k] != v {
@@ -80,14 +80,42 @@ func TestFindingStatusesFixedUnverified(t *testing.T) {
 		{ID: "T.4", Kind: "bug", Severity: "high"},
 	}}}}
 	out := Outcomes{Records: []OutcomeRecord{{Finding: "T.3", Outcome: OutcomeRejected}, {Finding: "T.4", Outcome: OutcomeFixed, Commit: "c"}}}
-	if st := FindingStatuses(rev, out, 0); st["T.1"] != StatusOpen {
+	if st := FindingStatuses(rev, out, 0, 0); st["T.1"] != StatusOpen {
 		t.Fatalf("chưa có vòng sửa: %v", st)
 	}
-	st := FindingStatuses(rev, out, 1)
+	st := FindingStatuses(rev, out, 1, 0)
 	want := map[string]string{"T.1": StatusFixedUnverified, "T.2": StatusOpen, "T.3": StatusWontfix, "T.4": StatusFixed}
 	for k, v := range want {
 		if st[k] != v {
 			t.Errorf("%s: %q, muốn %q", k, st[k], v)
 		}
+	}
+}
+
+// Lượt b-feat chạy theo --answer đã nhận phát hiện của vòng ≤ AnswerFixedRound: phát hiện medium trở lên (kể cả không chặn) thành
+// fixed-unverified; phát hiện thấp, vòng sau và kết cục người đặt không bị đổi.
+func TestFindingStatusesAnswerFixedRound(t *testing.T) {
+	rev := &Review{Rounds: []ReviewRound{
+		{Round: 1, Findings: []Finding{
+			{ID: "T.1", Kind: "bug", Severity: "medium"},
+			{ID: "T.2", Kind: "suggestion", Severity: "high"},
+			{ID: "T.3", Kind: "bug", Severity: "low"},
+			{ID: "T.4", Kind: "bug", Severity: "medium"},
+		}},
+		{Round: 2, Findings: []Finding{{ID: "T.5", Kind: "bug", Severity: "medium"}}},
+	}}
+	out := Outcomes{Records: []OutcomeRecord{{Finding: "T.4", Outcome: OutcomeRejected, Reason: "không sửa"}}}
+	if st := FindingStatuses(rev, out, 0, 0); st["T.1"] != StatusOpen || st["T.2"] != StatusOpen {
+		t.Fatalf("chưa có lượt --answer: %v", st)
+	}
+	st := FindingStatuses(rev, out, 0, 1)
+	want := map[string]string{"T.1": StatusFixedUnverified, "T.2": StatusFixedUnverified, "T.3": StatusOpen, "T.4": StatusWontfix, "T.5": StatusOpen}
+	for k, v := range want {
+		if st[k] != v {
+			t.Errorf("%s: %q, muốn %q (%v)", k, st[k], v, st)
+		}
+	}
+	if st := FindingStatuses(rev, out, 0, 2); st["T.5"] != StatusFixedUnverified {
+		t.Errorf("vòng 2 ≤ 2: %v", st)
 	}
 }

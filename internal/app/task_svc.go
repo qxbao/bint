@@ -1216,10 +1216,33 @@ func TaskRuns(ctx context.Context, ws *TaskWS, o TaskRunsOptions) (TaskRunsResul
 		}
 		res.Runs = append(res.Runs, row)
 	}
+	markOrphanRuns(t, res.Runs)
 	attachLastEvents(ctx, s.DB, res.Runs)
 	res.Steps, res.TotalUSD, res.TotalPartial = StepCosts(res.Runs, flowStepIDs(ws, t.State.Workflow))
 	res.TotalSource = totalCostSource(res.Runs)
 	return res, nil
+}
+
+// markOrphanRuns hiển thị lượt còn ghi "running" của tiến trình điều phối đã chết là interrupted. Đối chiếu (Reconcile) chỉ đóng lượt
+// của chính tiến trình điều phối (Runner.RunID) bằng sự kiện qua spool, còn các lượt bước con (b-do, b-review...) không ai đóng và nằm
+// "running" tới khi quá DefaultStaleAfter (12 giờ): sau khi máy tắt giữa chừng, `bint run status` vừa báo tác vụ interrupted vừa liệt kê
+// các lượt con đang "running". Lượt bị coi là mồ côi khi tiến trình điều phối đã chết (Runner còn ghi nhưng RunnerAlive sai), hoặc không
+// có Runner mà tác vụ đã dừng (blocked/interrupted/failed/done/cancelled); Runner còn sống (kể cả tác vụ blocked vừa resume) thì giữ
+// nguyên. Chỉ đổi cách hiển thị (không ghi cơ sở dữ liệu); không dựa vào PID để thu hồi khoá nào.
+func markOrphanRuns(t *task.Task, rows []TaskRunRow) {
+	r := t.State.Runner
+	if r != nil && task.RunnerAlive(r) || r == nil && task.Active(t.State.Status) {
+		return
+	}
+	for i := range rows {
+		if rows[i].Status != "running" {
+			continue
+		}
+		rows[i].Status = "interrupted"
+		if rows[i].Reason == "" {
+			rows[i].Reason = "tiến trình điều phối kết thúc bất thường"
+		}
+	}
 }
 
 // TaskRunLastEvent là sự kiện mới nhất của một lượt đang chạy (hoạt động cuối của agent).

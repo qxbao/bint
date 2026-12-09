@@ -581,6 +581,7 @@ func (r *Runner) Next(ctx context.Context, o NextOptions) (*SessionAction, error
 	if !r.ensureWorktree(ctx, rs) {
 		return stop()
 	}
+	r.refreshSharedBase(ctx, rs) // tác vụ shared chưa bắt đầu: mốc Base theo HEAD lúc chạy, không phải lúc lập phiếu
 	if a := r.Assess(rs.t); len(a.Questions) > 0 && strings.TrimSpace(rs.t.Ticket.Verify.Command) == "" {
 		if !r.askVerify(rs, a) {
 			return stop()

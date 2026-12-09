@@ -197,7 +197,7 @@ của tác vụ khi tác vụ done (kèm dòng "Bint-Task: <id>"); --no-commit �
 				fmt.Fprintf(w, "  Classify:  %s\n", c.Reason)
 				printDepthLine(w, "  Phân tích: ", c)
 			}
-			printIsolationLine(w, "  Cô lập:    ", t)
+			printIsolationLine(w, "  Cô lập:    ", t, isolationTasks(t))
 			printDriverLines(w, "  ", t)
 			if c := t.State.Classification; c != nil && !c.AutoCommit() {
 				fmt.Fprintf(w, "  Commit:    tắt (%s): thay đổi để chưa commit\n", c.CommitReason)
@@ -438,7 +438,7 @@ func printTask(w io.Writer, env *workflow.Env, t *task.Task, a task.Assessment, 
 		fmt.Fprintf(w, "  Classify:   %s\n", c.Reason)
 		printDepthLine(w, "  Phân tích:  ", c)
 	}
-	printIsolationLines(w, "  ", t)
+	printIsolationLines(w, "  ", t, env.Tasks)
 	printDriverLines(w, "  ", t)
 	printCommitLine(w, "  ", t)
 	printLastStepLine(w, "  ", t)
@@ -1160,15 +1160,32 @@ func isolationTasks(t *task.Task) []string {
 	return nil
 }
 
-// printIsolationLine in một dòng chế độ cô lập lúc lập phiếu (task new).
-func printIsolationLine(w io.Writer, prefix string, t *task.Task) {
+// liveIsolationTasks lọc lại IsolationTasks của phiếu shared: chỉ giữ tác vụ hiện vẫn chưa kết thúc (nạp lại từng ID; ID không còn hoặc đã
+// done/cancelled thì bỏ). Phiếu worktree giữ nguyên danh sách vì dòng đó giải thích vì sao đã chọn worktree lúc lập phiếu.
+func liveIsolationTasks(tasks task.Store, t *task.Task) []string {
+	ids := isolationTasks(t)
+	if t.State.Isolation() != task.IsolationShared {
+		return ids
+	}
+	var out []string
+	for _, id := range ids {
+		if o, err := tasks.Load(id); err == nil && !task.Terminal(o.State.Status) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// printIsolationLine in một dòng chế độ cô lập. ids là các tác vụ khác trên cây cần nêu: lúc lập phiếu (task new) là ảnh chụp của Classification;
+// task show/run status truyền danh sách đã lọc lại (liveIsolationTasks) vì ảnh chụp cũ nêu cả tác vụ đã xong.
+func printIsolationLine(w io.Writer, prefix string, t *task.Task, ids []string) {
 	mode := t.State.Isolation()
 	reason := isolationReason(t)
 	if reason == "" {
 		reason = "phiếu lập trước khi có chế độ cô lập"
 	}
 	fmt.Fprintf(w, "%s%s (%s)\n", prefix, mode, reason)
-	if ids := isolationTasks(t); len(ids) > 0 {
+	if len(ids) > 0 {
 		if mode == task.IsolationShared {
 			fmt.Fprintf(w, "%s  CẢNH BÁO: cây này đang có tác vụ shared khác chưa kết thúc: %s; hai tác vụ cùng ghi một cây dễ ghi chồng nhau và lượt chạy sau bị chặn (shared_tree_busy). Nên đổi sang --worktree (bint task set %s --worktree)\n",
 				prefix, strings.Join(ids, ", "), t.State.ID)
@@ -1182,9 +1199,9 @@ func printIsolationLine(w io.Writer, prefix string, t *task.Task) {
 }
 
 // printIsolationLines in chế độ cô lập, nơi chạy và trạng thái đưa về (task show, run status).
-func printIsolationLines(w io.Writer, indent string, t *task.Task) {
+func printIsolationLines(w io.Writer, indent string, t *task.Task, tasks task.Store) {
 	st := t.State
-	printIsolationLine(w, indent+"Cô lập:     ", t)
+	printIsolationLine(w, indent+"Cô lập:     ", t, liveIsolationTasks(tasks, t))
 	if st.Origin == "" {
 		return
 	}

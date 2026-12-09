@@ -928,6 +928,32 @@ func TestCopyIntoWorktreeGlobs(t *testing.T) {
 	}
 }
 
+// bgraph.toml chưa theo dõi (bị ignore/exclude) ở cây gốc được chép sang worktree để bgraph giữ luật riêng của máy;
+// bản đã có ở worktree (đã theo dõi) không bị ghi đè.
+func TestCopyIntoWorktreeBgraphToml(t *testing.T) {
+	origin, wt := t.TempDir(), t.TempDir()
+	if err := writeAt(origin, "bgraph.toml", "[index]\nexclude = [\"**/*.csproj\"]\n"); err != nil {
+		t.Fatal(err)
+	}
+	copied, _, err := copyIntoWorktree(origin, wt, nil)
+	if err != nil || !slices.Equal(copied, []string{"bgraph.toml"}) {
+		t.Fatalf("đã chép %v %v, mong [bgraph.toml]", copied, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(wt, "bgraph.toml")); !strings.Contains(string(b), "exclude") {
+		t.Fatalf("bgraph.toml ở worktree = %q", b)
+	}
+	wt2 := t.TempDir()
+	if err := writeAt(wt2, "bgraph.toml", "da-theo-doi"); err != nil {
+		t.Fatal(err)
+	}
+	if copied, _, err = copyIntoWorktree(origin, wt2, nil); err != nil || len(copied) != 0 {
+		t.Fatalf("bgraph.toml đã có ở worktree không được chép đè: %v %v", copied, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(wt2, "bgraph.toml")); string(b) != "da-theo-doi" {
+		t.Fatalf("bgraph.toml bị ghi đè: %q", b)
+	}
+}
+
 func TestConflictFilesParsing(t *testing.T) {
 	stderr := "error: patch failed: a.txt:3\nerror: a.txt: patch does not apply\nerror: new.txt: already exists in working directory\nerror: lạ.txt: patch does not apply\n"
 	got := conflictFiles(stderr, []string{"a.txt", "new.txt", "ok.txt"})

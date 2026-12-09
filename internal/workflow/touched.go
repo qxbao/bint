@@ -161,8 +161,18 @@ func (r *Runner) beginTouched(ctx context.Context, rs *runState, firstFeat bool)
 		r.dropTouched(rs, "giữ cây gốc của tác vụ: "+err.Error())
 		return ""
 	}
+	// Tác vụ shared lập trước (chuỗi phiếu depends_on) chạy sau khi phiếu trước đã commit: mốc Base lúc lập phiếu đã cũ so với BaseTree vừa chụp
+	// (mixedFiles coi tệp đã commit ở phiếu trước là thay đổi có sẵn của người dùng, kiểm hẹp tính cả tệp của phiếu trước). Dời Base về HEAD
+	// cùng lúc đặt BaseTree để hai mốc cùng một thời điểm.
+	head, oldBase := "", rs.t.State.Base
+	if sharedOwnTree(&rs.t.State) {
+		head = gitrepo.HeadCommit(ctx, r.Root)
+	}
 	t, err := r.Tasks.Update(id, r.now(), func(t *task.Task) error {
 		t.State.BaseTree, t.State.Touched = snap, nil
+		if head != "" && sharedOwnTree(&t.State) {
+			t.State.Base = head
+		}
 		return nil
 	})
 	if err != nil {
@@ -170,7 +180,55 @@ func (r *Runner) beginTouched(ctx context.Context, rs *runState, firstFeat bool)
 		return ""
 	}
 	rs.t = t
+	if t.State.Base != oldBase {
+		rs.res.Notes = append(rs.res.Notes, baseMovedNote(oldBase, t.State.Base))
+	}
 	return snap
+}
+
+// sharedOwnTree: tác vụ chạy thẳng trên cây gốc (shared, chưa có worktree riêng, chưa đưa về). Tác vụ worktree có Base riêng là commit
+// "bint base <id>" do ensureWorktree dựng từ cây gốc, không được dời.
+func sharedOwnTree(st *task.State) bool {
+	return st.Isolation() != task.IsolationWorktree && st.Origin == "" && st.Landed == nil
+}
+
+// baseMovedNote là ghi chú khi mốc Base của tác vụ shared dời từ commit cũ sang HEAD hiện tại.
+func baseMovedNote(from, to string) string {
+	short := func(s string) string {
+		if len(s) > 7 {
+			return s[:7]
+		}
+		return s
+	}
+	return "mốc tác vụ (base) dời từ " + short(from) + " sang HEAD " + short(to) + ": có commit mới sau khi lập phiếu"
+}
+
+// refreshSharedBase dời Base của tác vụ shared chưa bắt đầu (chưa từng in_progress, chưa có BaseTree/Touched) về HEAD hiện tại ở đầu lượt
+// chạy, để các bước trước b-feat (b-req, ghi chú chồng phạm vi, b-goal) cùng dùng mốc mới với b-feat. Lỗi ghi phiếu thì giữ Base cũ:
+// beginTouched còn dời lần nữa khi đặt BaseTree.
+func (r *Runner) refreshSharedBase(ctx context.Context, rs *runState) {
+	st := &rs.t.State
+	if !sharedOwnTree(st) || st.EverInProgress() || st.BaseTree != "" || len(st.Touched) > 0 {
+		return
+	}
+	head := gitrepo.HeadCommit(ctx, r.Root)
+	if head == "" || head == st.Base {
+		return
+	}
+	old := st.Base
+	t, err := r.Tasks.Update(st.ID, r.now(), func(t *task.Task) error {
+		if sharedOwnTree(&t.State) && !t.State.EverInProgress() && t.State.BaseTree == "" && len(t.State.Touched) == 0 {
+			t.State.Base = head
+		}
+		return nil
+	})
+	if err != nil {
+		return
+	}
+	rs.t = t
+	if t.State.Base != old {
+		rs.res.Notes = append(rs.res.Notes, baseMovedNote(old, t.State.Base))
+	}
 }
 
 // endTouched chụp cây sau agent b-feat (kể cả khi agent lỗi hoặc bị huỷ: ctx của lần chụp không bị

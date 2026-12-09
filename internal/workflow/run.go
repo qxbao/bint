@@ -606,6 +606,7 @@ func (r *Runner) Run(ctx context.Context, o RunOptions) (*Result, error) {
 	if !r.ensureWorktree(ctx, rs) {
 		return rs.res, nil
 	}
+	r.refreshSharedBase(ctx, rs) // tác vụ shared chưa bắt đầu: mốc Base theo HEAD lúc chạy, không phải lúc lập phiếu
 	if !rs.session {
 		// Lựa chọn của người với lát đang giữ (--slice keep|discard|more) áp TRƯỚC khi thôi chia lát: discard vẫn khôi phục cây về điểm xanh.
 		if !r.applySliceChoice(ctx, rs, o.Slice) {
@@ -1370,6 +1371,9 @@ func (r *Runner) beginStep(ctx context.Context, rs *runState, step string, sessi
 	switch kind {
 	case flow.KindImplement, flow.KindGoal:
 		if sd, _ := rs.flow.StepByID(step); sd.ExpectsFail() && !r.preflightRepro(rs, step) {
+			return nil, false
+		}
+		if !r.preflightVerifyConfirm(rs, step) {
 			return nil, false
 		}
 		if !r.preflightFeat(rs) {
@@ -2290,13 +2294,22 @@ func (r *Runner) implementDone(ctx context.Context, rs *runState, step string, n
 
 // markFixedRound ghi State.FixedReviewRound khi bước implement cuối xong sau một quyết định review (vòng sửa): phát hiện nghiêm trọng
 // của vòng đó trở thành fixed-unverified cho tới khi một vòng review kết luận (checks).
+//
+// Lượt b-feat chạy theo `--answer` (State.AnswerSentRound, đề bài nêu phát hiện không chặn mức medium trở lên) kết thúc bình thường thì vòng
+// cao nhất đã gửi chuyển sang State.AnswerFixedRound: các phát hiện đó thành fixed-unverified (FindingStatuses), không còn bị ghi chú hoàn
+// tất gọi là "chưa được vòng sửa nào xử lý".
 func (r *Runner) markFixedRound(rs *runState) {
 	d := rs.t.State.ReviewDecided
-	if d <= rs.t.State.FixedReviewRound {
+	sent := rs.t.State.AnswerSentRound
+	if d <= rs.t.State.FixedReviewRound && sent == 0 {
 		return
 	}
 	if t, err := r.Tasks.Update(rs.t.State.ID, r.now(), func(t *task.Task) error {
 		t.State.FixedReviewRound = max(t.State.FixedReviewRound, d)
+		if s := t.State.AnswerSentRound; s > 0 {
+			t.State.AnswerFixedRound = max(t.State.AnswerFixedRound, s)
+			t.State.AnswerSentRound = 0
+		}
 		return nil
 	}); err == nil {
 		rs.t = t
@@ -2320,6 +2333,26 @@ func (r *Runner) preflightRepro(rs *runState, step string) bool {
 		return false
 	}
 	return true
+}
+
+// preflightVerifyConfirm chặn sớm, trước bước agent ĐẦU TIÊN ghi mã (tác vụ chưa từng in_progress), khi phiếu có verify.command mà
+// người chưa xác nhận. Điều kiện này khiến finalize chắc chắn dừng `verify_command_unconfirmed` (task.DoneBlockersTyped:
+// BlockVerifyUnconfirm), còn suốt thời gian đó kiểm chứng bị bỏ qua (Verify: "lệnh chưa được người xác nhận"): chặn ở cuối nghĩa là
+// đã tốn b-feat, b-goal và các vòng review mới đến lượt người duyệt. Bắn bất kể security.require_approval_for_commands: cờ đó chỉ quyết
+// Bint có chạy lệnh chưa xác nhận hay không, còn cổng hoàn thành luôn đòi lệnh đã xác nhận (DoneInput.VerifyConfirmed), nên cờ tắt vẫn
+// dừng ở finalize. Đặt giữa b-req và b-feat nên lệnh do b-req tự đề xuất đã có mặt; resume sau `bint task approve` đi thẳng vào bước
+// này (không chạy lại b-req), resume mà chưa duyệt thì chặn lại. Trả true nếu chạy tiếp được.
+func (r *Runner) preflightVerifyConfirm(rs *runState, step string) bool {
+	t := rs.t
+	cmd := strings.TrimSpace(t.Ticket.Verify.Command)
+	if cmd == "" || t.State.EverInProgress() || r.VerifyConfirmed(t) {
+		return true
+	}
+	id := t.State.ID
+	r.block(rs, task.CodeVerifyCommandUnconf, fmt.Sprintf("lệnh kiểm chứng `%s` của phiếu chưa được người xác nhận (hoàn tất đòi lệnh đã xác nhận, nên finalize sẽ dừng ở đây): "+
+		"chặn sớm trước bước %s để người duyệt một lần, khỏi tốn b-feat và review rồi mới bị chặn — `bint task approve %s`, rồi %s",
+		cmd, step, id, r.resumeCmd(rs)))
+	return false
 }
 
 // redGate là cổng sau bước implement có expect: fail (bước viết test tái hiện lỗi): kiểm chứng phải KHÔNG qua. Hỏng thì

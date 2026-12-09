@@ -110,9 +110,11 @@ func TestCriteriaNudgeSkipped(t *testing.T) {
 		procSetup(t)
 		h := newHarness(t)
 		h.claudeLike(nil)
+		verify := "true"
+		h.cfg.Eval.TestCommand = &verify // lệnh đã được người xác nhận: không thì Bint chặn sớm trước b-feat (preflightVerifyConfirm)
 		h.behave = func(ctx context.Context, step string, e *Env, id string) error { return h.happy(ctx, step, e, id) }
 		if _, err := h.runner().Run(context.Background(), RunOptions{Workflow: StepDo, Request: "Đổi app.txt", Plan: ptr(false),
-			Edit: TicketEdit{Criteria: []string{"app.txt ghi v2"}, VerifyCommand: ptr("true")}}); err != nil {
+			Edit: TicketEdit{Criteria: []string{"app.txt ghi v2"}, VerifyCommand: ptr(verify)}}); err != nil {
 			t.Fatal(err)
 		}
 		if n := countCalls(h, StepFeat); n != 1 {

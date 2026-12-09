@@ -184,7 +184,20 @@ func checkResumeFlags(t *task.Task, answer string, accept, fixRound bool, maxRou
 	st := &t.State
 	paused := task.Paused(st.Status)
 	if (accept || fixRound) && !(paused && st.ReviewExhausted) {
-		return fmt.Errorf("--accept/--fix-round chỉ dùng khi tác vụ %s đang chờ người sau khi hết vòng sửa review (bint task show %s)", st.ID, st.ID)
+		hint := ""
+		if fixRound && paused && (st.ResumeFrom == task.StatusInProgress || st.ResumeFrom == task.StatusInReview) {
+			// Phát hiện không chặn (medium trở lên) còn open không thuộc vòng sửa tự động: lối ra là chỉ dẫn --answer cho b-feat.
+			if vs := unaddressedViews(t); len(vs) > 0 {
+				ids := make([]string, len(vs))
+				for i, v := range vs {
+					ids[i] = v.Finding.ID
+				}
+				hint = fmt.Sprintf("; tác vụ còn %d phát hiện không chặn mức medium trở lên chưa ai xử lý (%s): muốn b-feat sửa chúng thì "+
+					"`--answer \"<chỉ dẫn, vd. sửa các phát hiện %s>\"` (b-feat chạy lại kèm các phát hiện đó rồi kiểm chứng, review, hoàn tất như thường)",
+					len(vs), strings.Join(ids, ", "), strings.Join(ids, " "))
+			}
+		}
+		return fmt.Errorf("--accept/--fix-round chỉ dùng khi tác vụ %s đang chờ người sau khi hết vòng sửa review (bint task show %s)%s", st.ID, st.ID, hint)
 	}
 	if paused && st.ReviewExhausted && !accept && !fixRound {
 		// Hết vòng sửa là quyết định của người (chấp nhận rủi ro còn lại hay trả thêm một vòng): kiểm chứng xanh lại sau khi sửa tay
@@ -244,8 +257,15 @@ func (r *Runner) applyResume(rs *runState, answer string, fixRound, note bool, f
 			rs.t = t
 		}
 	}
+	// Lượt --answer: đề bài b-feat nêu các phát hiện không chặn mức medium trở lên còn open (answerFindingsBlock); nhớ vòng cao nhất đã gửi để khi
+	// b-feat kết thúc bình thường (markFixedRound) chúng thành fixed-unverified thay vì mãi "chưa được vòng sửa nào xử lý".
+	sent := 0
+	if note && !fixRound {
+		sent = answerSentRound(rs.t)
+	}
 	if t, err := r.Tasks.Update(id, r.now(), func(t *task.Task) error {
 		t.State.ReviewExhausted, t.State.AwaitingAnswer = false, false
+		t.State.AnswerSentRound = sent
 		if fixRound {
 			t.State.ExtraFixRounds++
 			t.State.FlowStep = fix
@@ -390,8 +410,50 @@ func blockingFindingsBlock(t *task.Task) string {
 			fmt.Fprintf(&b, "- [%s] %s/%s %s%s — %s — %s%s\n", f.ID, f.Kind, f.Severity, f.Title, crit, loc, f.Evidence, repro)
 		}
 	}
+	b.WriteString(answerFindingsBlock(t))
 	b.WriteString(verifyRedBlock(t))
 	return b.String()
+}
+
+// answerFindingsMax là số phát hiện tối đa answerFindingsBlock nêu một dòng; còn lại chỉ đếm (đề bài ngắn gọn).
+const answerFindingsMax = 12
+
+// answerFindingsBlock nêu các phát hiện không chặn mức medium trở lên còn open vào đề bài lượt b-feat chạy theo `--answer` (State.AnswerSentRound
+// > 0, đặt ở applyResume): vòng sửa tự động chỉ nhắm phát hiện nghiêm trọng nên không có khối này thì chỉ dẫn của người phải tự đọc `bint task show`
+// mới biết phát hiện nào đang bàn. Rỗng khi không phải lượt đó.
+func answerFindingsBlock(t *task.Task) string {
+	if t.State.AnswerSentRound == 0 {
+		return ""
+	}
+	vs := unaddressedViews(t)
+	if len(vs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "\nPhát hiện review KHÔNG chặn mức medium trở lên còn open (%d; chưa vòng sửa nào xử lý). Chỉ dẫn của người ở trên quyết định phát hiện nào cần "+
+		"sửa; phát hiện nào bạn không sửa thì nêu lý do trong báo cáo cuối bước:\n", len(vs))
+	for i, v := range vs {
+		if i == answerFindingsMax {
+			fmt.Fprintf(&b, "- … và %d phát hiện khác (xem `bint task show %s`)\n", len(vs)-i, t.State.ID)
+			break
+		}
+		f := v.Finding
+		loc := f.Path
+		if f.Lines != "" {
+			loc += ":" + f.Lines
+		}
+		fmt.Fprintf(&b, "- [%s] %s/%s %s — %s — %s\n", f.ID, f.Kind, f.Severity, truncate(f.Title, 120), loc, truncate(strings.TrimSpace(f.Evidence), 300))
+	}
+	return b.String()
+}
+
+// answerSentRound là vòng review cao nhất trong các phát hiện answerFindingsBlock sẽ nêu; 0 khi không có phát hiện nào.
+func answerSentRound(t *task.Task) int {
+	n := 0
+	for _, v := range unaddressedViews(t) {
+		n = max(n, v.Round)
+	}
+	return n
 }
 
 // verifyRedBlock nêu lần kiểm chứng cuối không qua (rỗng khi qua hoặc chưa có): vòng sửa mở vì kiểm chứng đỏ phải sửa tới khi lệnh

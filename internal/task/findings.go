@@ -142,9 +142,11 @@ const (
 )
 
 // FindingStatuses tính trạng thái của mọi phát hiện trong rev. fixedThrough là vòng review cao nhất mà vòng sửa theo nó đã chạy xong
-// (State.FixedReviewRound). Thứ tự ưu tiên: kết cục đã ghi (fixed/rejected/deferred) → kết luận kiểm lại mới nhất ở vòng sau → phát
-// hiện nghiêm trọng của vòng đã qua vòng sửa (fixed-unverified) → open.
-func FindingStatuses(rev *Review, out Outcomes, fixedThrough int) map[string]string {
+// (State.FixedReviewRound); answerFixedThrough là vòng review cao nhất mà lượt b-feat chạy theo `--answer` đã nhận phát hiện của nó và
+// kết thúc bình thường (State.AnswerFixedRound). Thứ tự ưu tiên: kết cục đã ghi (fixed/rejected/deferred) → kết luận kiểm lại mới nhất ở
+// vòng sau → phát hiện nghiêm trọng của vòng đã qua vòng sửa, hoặc phát hiện medium trở lên (kể cả không chặn) của vòng đã gửi cho lượt
+// --answer (fixed-unverified) → open.
+func FindingStatuses(rev *Review, out Outcomes, fixedThrough, answerFixedThrough int) map[string]string {
 	st := map[string]string{}
 	if rev == nil {
 		return st
@@ -171,6 +173,8 @@ func FindingStatuses(rev *Review, out Outcomes, fixedThrough int) map[string]str
 			case hasCheck:
 				s = StatusNotFixed
 			case f.Blocking() && fixedThrough >= r.Round:
+				s = StatusFixedUnverified
+			case f.AtLeastMedium() && answerFixedThrough >= r.Round:
 				s = StatusFixedUnverified
 			}
 			st[f.ID] = s
