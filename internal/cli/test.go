@@ -109,7 +109,7 @@ thêm một vòng cho HEAD mới, tối đa 5 vòng.`,
 		},
 	}
 	f := c.Flags()
-	f.StringSliceVar(&ecos, "eco", nil, "chỉ ghi các hệ sinh thái này (python,node,jvm,dotnet,ruby,php,go); lặp cờ hoặc ngăn cách bằng dấu phẩy")
+	f.StringSliceVar(&ecos, "eco", nil, "chỉ ghi các hệ sinh thái này (python,node,jvm,dotnet,ruby,php,go,rust,dart,elixir); lặp cờ hoặc ngăn cách bằng dấu phẩy")
 	f.StringVar(&units, "units", "", "chỉ ghi các đơn vị test khớp glob này")
 	f.IntVar(&jobs, "jobs", 0, "số đơn vị chạy song song (mặc định theo bgraph)")
 	f.DurationVar(&timeout, "timeout", 0, "giới hạn thời gian mỗi đơn vị (mặc định theo bgraph: 10 phút)")

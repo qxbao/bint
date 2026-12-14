@@ -30,7 +30,7 @@ import (
 )
 
 // Ecos là các hệ sinh thái có lớp dynamic mà `bgraph dynamic status` kiểm tra được (thứ tự của bgraph).
-var Ecos = []string{"python", "node", "jvm", "dotnet", "ruby", "php", "go"}
+var Ecos = []string{"python", "node", "jvm", "dotnet", "ruby", "php", "go", "rust", "dart", "elixir"}
 
 // Thời gian chờ giữa hai lượt làm mới nền, theo kết cục lượt trước.
 const (
